@@ -1,4 +1,10 @@
+node_modules/
+dist/
 build/
+.agent/
+assets-raw/
+*.log
+.env
 
 # OS and editor noise
 .DS_Store

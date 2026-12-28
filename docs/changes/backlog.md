@@ -15,19 +15,37 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ---
 
-## In progress
+## Next: Characters and assets
 
-- [ ] [WIP 80%] TODO
+- [ ] [BACKLOG 0%] Trim Meshy clips to the game timing in a build step (now done with playback speed and start offset)
+- [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
+- [ ] [BACKLOG 0%] Raw asset storage: Git LFS or object storage for `assets-raw/` (git-lfs is not installed)
+- [ ] [BACKLOG 0%] Environment map for metal reflections; real fingers on the guard's staff grip
 
-## Next: <Epic 1 name>
+## Next: Visual quality (target: dense, detailed night scene with reflections)
 
-- [ ] [BACKLOG 0%] TODO
+- [ ] [BACKLOG 0%] Buildings and walls as detailed models (Meshy or modular kit) in place of textured boxes
+- [ ] [BACKLOG 0%] Screen-space reflections and ambient occlusion (SSR, GTAO nodes), anti-aliasing with post-processing (TRAA/SMAA)
+- [ ] [BACKLOG 0%] PBR texture sets (normal, roughness) for ground, plaster, wood, roof; decals (moss, cracks, leaves)
+- [ ] [BACKLOG 0%] More light sources with light budget: hanging lanterns, window light, light cookies; rain splashes and ripples
+- [ ] [BACKLOG 0%] Trees, foliage and hills as detailed models; volumetric fog around lights
+- [ ] [BACKLOG 0%] Quality presets (low/medium/high) with measured frame budgets
 
-## Next: <Epic 2 name>
+## Next: Gameplay
 
-- [ ] [BACKLOG 0%] TODO
+- [ ] [BACKLOG 0%] Enemy balance: the bot clears the courtyard with no damage (stagger lock)
+- [ ] [BACKLOG 0%] Guns (hitscan + projectile), ammo and pickups
+- [ ] [BACKLOG 0%] Navmesh (recast-navigation) and enemy path following
+- [ ] [BACKLOG 0%] Interactive world: doors, switches, destructible props, usable objects
+- [ ] [BACKLOG 0%] Level format built from glTF `extras`; first real level
+- [ ] [BACKLOG 0%] Audio (positional sound, hero one-liners), menus, save/load
+
+## Next: Tooling
+
+- [ ] [BACKLOG 0%] CLI daemon (keep Vite + Chrome alive), golden image diff, replay record/playback from the browser
+- [ ] [BACKLOG 0%] Baked lighting, performance budgets as test assertions
+- [ ] [BACKLOG 0%] Code-split the client bundle (three.js + Rapier WASM is one chunk of more than 4 MB)
 
 ## Parked, blocked, deferred or decisions
 
-- [ ] [BLOCKED 0%] TODO
-- [ ] [DEFERRED 0%] TODO
+- [ ] [DEFERRED 0%] Verify the software-only Chrome profile (`--software`) and CI on GitHub Actions

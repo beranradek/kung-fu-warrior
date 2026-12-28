@@ -1,0 +1,78 @@
+/** Level description as plain data. A build step can make it from glTF `extras` later; test levels are written in code. */
+export interface BoxDef {
+  /** Centre of the box. */
+  pos: [number, number, number];
+  size: [number, number, number];
+  color: number;
+  /** Material name for the view (for example 'stone', 'wood', 'paper'). */
+  material?: string;
+  yaw?: number;
+}
+
+/** View-only decoration without collision. Use `blockers` or `boxes` when the player must not walk through it. */
+export interface DecorDef {
+  shape: 'box' | 'cylinder' | 'cone' | 'sphere';
+  /** Centre of the shape. */
+  pos: [number, number, number];
+  /** Full size on X, Y, Z. For round shapes X and Z are the diameter. */
+  size: [number, number, number];
+  color: number;
+  material?: string;
+  yaw?: number;
+  /** Tilt around the Z axis, applied after yaw. */
+  roll?: number;
+}
+
+/** View-only model from the prop catalogue of the client, for example a stone lantern. It has no collision of its own. */
+export interface ModelDef {
+  model: string;
+  /** Bottom centre of the model. */
+  pos: [number, number, number];
+  /** Height in metres; the model keeps its proportions. */
+  height: number;
+  yaw?: number;
+}
+
+/** Axis-aligned play area. An entity that leaves it is put back to a safe place - a safety net behind the blockers. */
+export interface BoundsDef {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+/** Look of the level: sky, light, weather and post-processing. The simulation does not read it. */
+export interface EnvironmentDef {
+  /** Sky gradient from the horizon to the zenith. */
+  sky: { horizon: number; mid: number; zenith: number };
+  fog: { color: number; density: number };
+  /** Main directional light (sun or moon). `pos` is the direction the light comes from. */
+  key: { pos: [number, number, number]; color: number; intensity: number };
+  ambient: { sky: number; ground: number; intensity: number };
+  /** Strength of reflections from the sky. */
+  reflections: number;
+  /** Colour and strength of the light from glowing boxes (lanterns). */
+  glow: { color: number; intensity: number; range: number };
+  /** 0 = dry, 1 = soaked: lower roughness and puddles on the ground. */
+  wetness: number;
+  /** Number of rain streaks around the camera; 0 = no rain. */
+  rain: number;
+  exposure: number;
+  bloom: { strength: number; radius: number; threshold: number };
+}
+
+export interface LevelDef {
+  id: string;
+  name: string;
+  playerStart: { pos: [number, number, number]; yaw: number };
+  /** Static geometry. */
+  boxes: BoxDef[];
+  /** Physics-driven boxes that the player can push or hit. */
+  props: BoxDef[];
+  /** Invisible static colliders that keep characters inside the play area. */
+  blockers: { pos: [number, number, number]; size: [number, number, number] }[];
+  decor: DecorDef[];
+  models: ModelDef[];
+  bounds: BoundsDef;
+  enemies: { kind: string; pos: [number, number, number]; yaw: number }[];
+  /** Hints for the view only. */
+  environment: EnvironmentDef;
+}

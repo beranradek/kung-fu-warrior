@@ -1,0 +1,43 @@
+{
+  "name": "kung-fu-warrior",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Original first-person action game: katana, shurikens, interactive 3D world",
+  "author": "Radek Beran <radek.beran@etnetera.cz> (Etnetera)",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "game": "node tools/game.ts",
+    "meshy": "node tools/meshy.ts",
+    "assets": "node tools/assets.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-deterministic-compat": "0.21.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/three": "^0.188.0",
+    "eslint": "^10.17.0",
+    "meshoptimizer": "^1.3.0",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "sharp": "^0.35.6",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

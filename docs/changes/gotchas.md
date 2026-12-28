@@ -13,3 +13,63 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 
 - TODO
 -->
+
+## Headless Chrome needs the full WebGPU flag set (2026-12-28)
+
+- `--enable-unsafe-webgpu` alone gives a blank canvas without an error. Use the flags in `tools/game.ts` and check `shots[].blank`.
+
+## WebGPU needs `http://localhost` (2026-12-28)
+
+- `navigator.gpu` exists only in a secure context. Serve from `localhost`, not from an IP address.
+
+## Node runs `tools/*.ts` with type stripping (2026-12-28)
+
+- Only erasable TypeScript works: no enums, no constructor parameter properties, imports with the `.ts` extension.
+  `erasableSyntaxOnly` in `tsconfig.json` reports violations.
+
+## `--cam` with a negative first number (2026-12-28)
+
+- `node:util parseArgs` reads `--cam -14,...` as a new option. Write `--cam=-14,7,14:0,1,-4`.
+
+## ffmpeg `xstack` layout (2026-12-28)
+
+- Positions are sums (`w0+w0`), not products (`w0*2`). A product is accepted without error and tiles overlap.
+
+## Meshy files expire (2026-12-28)
+
+- Meshy result URLs are valid for 3 days and each create call costs credits.
+  `tools/meshy.ts` downloads at once and never repeats a create call.
+
+## Meshy GLB details (2026-12-28)
+
+- Bones are named `mixamorig:<Name>` (28 bones). The armature node has a 90 degree X rotation, so mesh bounding boxes are wrong;
+  measure height from bone world positions.
+- Library clips are long (attack 2.8 s, hit 1.6 s). Set `tuning` (speed, start) in the character catalogue to match simulation timing.
+- The Meshy key is read from the `MESHY_API_KEY` environment variable only. Do not write it to the repository.
+
+## glTF-Transform and skinned meshes (2026-12-28)
+
+- Do not use `simplify`, `join`, `flatten` or the CLI `optimize` defaults on rigged characters - they break the rig.
+  `tools/assets.ts` uses only dedup, prune, resample, textureCompress and meshopt.
+- Runtime GLB files are meshopt-compressed; `GLTFLoader` needs `setMeshoptDecoder(MeshoptDecoder)`.
+
+## Level edges (2026-12-28)
+
+- An opening in the visible walls needs a blocker. Each level with `blockers` is checked by the "Level is closed" test.
+  The bounds safety net (`out-of-bounds` event) is the last defence, not the main one.
+
+## Merged static geometry (2026-12-28)
+
+- `mergeGeometries` needs the same attributes and the same indexed/non-indexed form in all parts. Icosahedron geometry has no index.
+
+## Post-processing and environment (2026-12-28)
+
+- Bloom needs values above the threshold: glow materials multiply their colour above 1 (`staticGeometry.ts`).
+- Metal looks black without `scene.environment`. The environment map is made from the sky scene in `SceneView.buildEnvironment`.
+- Stdout of CLI tools must be one JSON object: set library loggers to warnings only (glTF-Transform `Logger`).
+- A TypeScript error makes the Vite page fail to start and `npm run game` waits for its time limit. Run `npx tsc --noEmit` first.
+
+## Meshy props (2026-12-28)
+
+- Generated models have any scale and origin. `loadModel` measures the bounds; level data gives the height in metres.
+- `meshy-n1` textures have no PBR maps; set roughness per prop in `propModels`.

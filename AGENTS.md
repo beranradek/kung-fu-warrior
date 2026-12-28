@@ -1,0 +1,146 @@
+# Instructions for agents
+
+## Documentation of final product
+
+- Docs in `docs/product`
+
+Conventions in docs:
+- Diagrams: Mermaid (never ASCII art)
+- Language: English for all code and documentation
+
+## Feature tracking and memory files
+
+Files in `docs/changes/` carry cross-session knowledge. **Read them at the start of each session. A hook will prompt you to update them at
+the end.**
+
+| File | Contents |
+|---|---|
+| `docs/changes/backlog.md` | Roadmap/changelog of features to be developed (tracking of plans). Only new and in-progress (WIP) plans, ordered by planned implementation (top = next). It works as the roadmap of what is still missing. No closing dates. |
+| `docs/changes/changelog.md` | Changelog of features (plans) completed. Only completed features, newest closed first, grouped under the closing date (`## YYYY-MM-DD`). Same one-liner format as in the backlog. |
+| `docs/changes/gotchas.md` | Recurring bugs, framework traps, infra limitations, race conditions, flaky test explanations, CI/deploy caveats |
+| `docs/changes/lessons-learned.md` | High-level distilled principles useful for future sessions (cap ~20 entries) |
+| `docs/decisions/...` | Architectural decisions and deviations from the original analysis, with rationale. One file per decision. |
+
+**Rules for keeping these files healthy:**
+- **Evergreen** — remove entries that no longer apply; update stale ones
+- **Deduplicated** — merge similar entries instead of appending
+- **High-signal** — only add if genuinely useful for a future agent session
+- **Brief** — one to three sentences per entry; no narrative prose
+- **Actionable** — state what to do or avoid, not just what happened
+
+Both backlog and changelog MUST BE UPDATED BEFORE AND AFTER implementing any feature.
+When an issue is completed, remove it from backlog.md and add it at the top of changelog.md under today's date (one move, never leave it
+in both files).
+Not intended to track detailed implementation tasks or subtasks here,
+one record per implementation plan or bigger bugfix is enough. Common bugfixing after review is not there and is done within the session
+directly.
+
+## Product/feature requirements
+
+Are stored in `docs/product/requirements/...`
+More detailed specifications of these requirements - specifications of features - are stored in
+`docs/changes/<YYYY-MM-DD-feature-name>/spec.md`, detailed implementation plans (designs)
+in `docs/changes/<YYYY-MM-DD-feature-name>/plan.md` files
+(`docs/changes/completed/<YYYY-MM-DD-feature-name>/` once done).
+Both spec.md and plan.md files are referenced/tracked from backlog.md (open) and changelog.md (done) (as markdown links at the end of
+feature line).
+Keep tasks in both files very brief, one-liners, details belong to spec.md or plan.md.
+
+These documents serve as a living up-to-date implementation log for the project.
+
+## Repository structure
+
+| Path | Contents |
+|---|---|
+| `src/engine/sim` | Reusable, pure simulation core: seeded RNG, ECS `World`, fixed stepper, state hash, physics wrapper (Rapier) |
+| `src/engine/view` | Reusable presentation: renderer set-up, characters (rig + clips), `Animator`, debug draw |
+| `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
+| `src/game/client` | Browser client: input, `SceneView`, HUD, asset viewer, automation bridge `window.__game` |
+| `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
+| `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
+| `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
+| `public/` | Runtime assets served as they are (`/characters/<name>.glb`) |
+| `docs/research` | Research reports that the architecture is based on |
+| `.agent/`, `assets-raw/` | Gitignored work directories (screenshots, raw downloads) |
+
+## System modules (target architecture)
+
+```mermaid
+flowchart LR
+  tools[tools] --> client[game/client]
+  client --> gsim[game/sim]
+  client --> eview[engine/view]
+  gsim --> esim[engine/sim]
+  eview --> esim
+```
+
+- Dependencies go only in the arrow direction. `engine/*` must not import `game/*`.
+  `*/sim` must not import three.js, `view` or `client`.
+- The simulation runs at a fixed 60 Hz tick. Its only inputs are level, seed and one `ActionFrame` per tick.
+- The view reads `game.world` and `game.events` after each step and never changes simulation state.
+
+## Technology stack
+
+- TypeScript (strict), Node 24, Vite, Vitest, ESLint
+- three.js 0.188 (`three/webgpu`, WebGL2 fallback) - pinned version, renderer set-up only in `src/engine/view/renderer.ts`
+- Rapier 0.21 deterministic build - used only through `src/engine/sim/physics.ts`
+- Playwright (`playwright-core`) with the installed Chrome (`CHROME_PATH`, default `/usr/bin/google-chrome`)
+
+## Coding standards
+
+### Programming language
+- TypeScript with erasable syntax only (no enums, no parameter properties). Relative imports with the `.ts` extension.
+- Lines max 140 characters. English in code and docs.
+
+### Testing
+- Game rules: Vitest tests in Node next to the code (`*.test.ts`). Each new rule needs a test.
+  Keep the determinism test and the bot smoke test green.
+- Visual work: check with `npm run game` and read the PNG. Numeric result (`ok`, `blank`, `consoleErrors`) first, image second.
+- Bug fixes: reproduce first through the CLI (`smoke`, `run --script`) in the same way a player sees the bug.
+
+### Naming conventions
+- Components `C<Name>` (`CTransform`), systems `<name>System`, data definitions `<Name>Def`.
+- Distances in metres, time in ticks inside the simulation and in seconds in the view.
+- Yaw 0 looks along -Z; character models face +Z.
+
+### Dependencies
+- Add a dependency only when it removes real work. Wrap engine-level libraries behind an own interface.
+
+### Build & test commands
+
+- `npm run dev` - play in the browser (click the canvas; WASD, mouse, LMB katana, RMB shuriken, Space, R restart)
+- `npm run check` - type-check + lint + tests (run before each hand-over)
+- `npm run build` - production build
+- `npm run game -- help` - agent control CLI
+- `npm run assets` - build optimised runtime assets from `assets-raw/` into `public/`
+- `npm run meshy -- character --name guard --prompt "..."` - Meshy pipeline (dry run without `--yes`; needs `MESHY_API_KEY`)
+
+## Assets
+
+- Flow: `npm run meshy -- character ...` (raw GLB to `assets-raw/`) -> add a line to `ASSETS` in `tools/assets.ts` -> `npm run assets`
+  -> add the character to `src/game/client/characters.ts` -> check with `npm run game -- asset --character <id> --sheet 6`.
+- Static props: `npm run meshy -- prop --name <name> --prompt "..." --no-pbr --yes` -> `prop()` line in `tools/assets.ts`
+  -> `npm run assets` -> entry in `propModels` -> `models` in the level definition (+ a blocker for collision).
+- Look of a level (sky, light, rain, wetness, bloom) is data: `EnvironmentDef` in `src/game/sim/level.ts`.
+- Never load raw files in the game. Storage rules: `docs/decisions/2026-12-28-asset-storage.md`.
+- Level content: `boxes` (visible + solid), `props` (physics), `decor` (visible only), `blockers` (solid only), `bounds` (safety net).
+
+## Automatized validation of implementation
+
+The agent validates its own work with `npm run game -- <command>`.
+Each command prints one JSON object and writes PNG files to `.agent/`.
+
+| Command | Use |
+|---|---|
+| `shot` | One screenshot. Options: `--steps`, `--bot`, `--action "moveZ=1"`, `--cam=x,y,z:tx,ty,tz`, `--debug colliders,skeleton,wireframe` |
+| `views` | First person + three overview cameras in one image |
+| `seq` | Sequence of frames in one tiled image (`--frames 8 --every 30 --bot 1`) |
+| `state` | Game state JSON with state hash, no image |
+| `perf` | Simulation and render time per frame, draw calls, triangles |
+| `asset` | Character viewer: `--sheet 6` gives all clips as a contact sheet; `--skeleton`; `--view front` |
+| `smoke` | Real-time loop + real keyboard input (end-to-end check) |
+| `run` | Script of operations from a JSON file |
+
+- `ok: true` means: no console errors and no blank image. Then read the PNG to judge the look.
+- `--gl` checks the WebGL2 fallback.
+- In the browser, `?harness=1` stops the real-time loop; `window.__game` then drives the simulation tick by tick.

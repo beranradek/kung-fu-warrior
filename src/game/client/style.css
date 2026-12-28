@@ -1,0 +1,18 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+#game { display: block; width: 100vw; height: 100vh; }
+
+.hud {
+  position: fixed; inset: 0; pointer-events: none; user-select: none;
+  font: 700 18px/1 "Trebuchet MS", "Segoe UI", sans-serif; letter-spacing: 0.08em; color: #f6e7c8;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
+}
+.hud-hp, .hud-ammo, .hud-enemies { position: absolute; bottom: 28px; padding: 10px 14px; background: rgba(20, 12, 8, 0.55);
+  border-left: 4px solid #c8452c; }
+.hud-hp { left: 28px; }
+.hud-hp.low { color: #ff6a4d; }
+.hud-ammo { right: 28px; border-left: none; border-right: 4px solid #c8452c; }
+.hud-enemies { top: 28px; right: 28px; bottom: auto; border-left: none; border-right: 4px solid #c8452c; }
+.hud-message { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-size: 28px; }
+.hud-crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
+  background: #f6e7c8; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55); }
+.hud-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 40%, #b3140a 100%); }
