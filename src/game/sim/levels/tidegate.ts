@@ -102,7 +102,7 @@ export const tidegate: LevelDef = rockLevel(p, {
     { kind: 'brawler', pos: [4, 0.1, -2], yaw: Math.PI },
     { kind: 'guard', pos: [-1, courtY(-12) + 0.2, -12], yaw: Math.PI },
     { kind: 'ninja', pos: [-6, UPPER + 0.1, -21], yaw: Math.PI },
-    { kind: 'archer', pos: [7, UPPER + 0.1, -22.5], yaw: Math.PI },
+    { kind: 'archer', pos: [7.6, UPPER + 0.1, -21.4], yaw: Math.PI },
     { kind: 'brute', pos: [0, UPPER + 0.1, -20], yaw: Math.PI },
   ],
   exit: {

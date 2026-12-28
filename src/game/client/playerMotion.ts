@@ -4,6 +4,9 @@ import type { Transform } from '../sim/index.ts';
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
+/** Longest step of the landing spring, in seconds. */
+const SPRING_STEP = 1 / 120;
+
 function angleDelta(a: number, b: number): number {
   let d = a - b;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -103,9 +106,17 @@ export class PlayerMotion {
     this.stridePhase += dt * 11 * this.stride;
     this.breath += dt * (1.7 + this.stride * 1.6);
 
-    // Damped spring for the landing dip.
-    this.landingSpeed += (-190 * this.landing - 17 * this.landingSpeed) * dt;
-    this.landing = clamp(this.landing + this.landingSpeed * dt, -0.22, 0.05);
+    // Damped spring for the landing dip. Small steps keep it stable: with one step per frame it swings without end
+    // when a frame is longer than about 0.1 s.
+    const steps = Math.ceil(dt / SPRING_STEP);
+    const h = dt / Math.max(1, steps);
+    for (let i = 0; i < steps; i++) {
+      this.landingSpeed += (-190 * this.landing - 17 * this.landingSpeed) * h;
+      const next = this.landing + this.landingSpeed * h;
+      this.landing = clamp(next, -0.22, 0.05);
+      // At a limit the head stops: it does not keep the speed for a bounce.
+      if (this.landing !== next) this.landingSpeed = 0;
+    }
     const decay = Math.exp(-dt * 7);
     this.kickPitch *= decay;
     this.kickRoll *= decay;

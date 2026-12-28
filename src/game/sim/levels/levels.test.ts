@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { idleAction } from '../actions.ts';
+import { Layer } from '../../../engine/sim/physics.ts';
 import { CHealth, CPlayer } from '../components.ts';
 import { Game } from '../game.ts';
 import type { LevelDef } from '../level.ts';
@@ -128,4 +129,23 @@ describe('Mountain shrine', () => {
     walk(game, 60 * 2, { crouch: true });
     expect(game.summary().player.z).toBeLessThan(-6.4);
   });
+});
+
+describe('Enemies of a level', () => {
+  // An enemy inside a house cannot die, so the door of the level never opens.
+  it.each(Object.values(levels).map((level) => [level.id, level] as const))(
+    '%s: each enemy starts and patrols in free space', async (_id, level) => {
+      const game = await Game.create({ level });
+      const inside: string[] = [];
+      for (const enemy of level.enemies) {
+        const [x, y, z] = enemy.pos;
+        for (const [px, pz] of [[x, z], ...(enemy.patrol ?? [])]) {
+          // A ray that starts in a solid thing hits it at distance 0.
+          const hit = game.physics.raycast({ x: px!, y: y + 1, z: pz! }, { x: 0, y: 1, z: 0 }, 0.3, undefined, Layer.World);
+          if (hit && hit.distance < 0.01) inside.push(`${enemy.kind} at ${px}, ${y}, ${pz}`);
+        }
+      }
+      expect(inside).toEqual([]);
+    },
+  );
 });

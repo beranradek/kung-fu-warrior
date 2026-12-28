@@ -209,7 +209,8 @@ export const cloister: LevelDef = rockLevel(p, {
     zone: { pos: [31, -1.5, EXIT_Z], size: [1.8, 3, WALK] },
     next: 'ramparts',
     approach: [
-      [0, 12.6], [0, 7.4], [0, SOUTH - WALK / 2], [EAST - WALK / 2, SOUTH - WALK / 2], [EAST - WALK / 2, EXIT_Z], [16, EXIT_Z],
+      // Round the walk by its west side: the bot then meets the enemies of all four sides.
+      [0, 12.6], [0, 7.4], [0, SOUTH - WALK / 2], [WEST + WALK / 2, SOUTH - WALK / 2], [WEST + WALK / 2, EXIT_Z], [16, EXIT_Z],
       [25.5, EXIT_Z], [29, EXIT_Z],
     ],
   },

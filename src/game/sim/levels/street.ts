@@ -36,7 +36,7 @@ path(p, STEPS, { width: 4, left: 'wall', right: 'parapet', wallHeight: 4 });
 wall(p, [-7, 47], [7, 47], -2, 7, 1.2);
 p.decor.push({ shape: 'box', pos: [0, 1.8, 46.36], size: [3.4, 3.6, 0.12], color: OAK, material: 'door' });
 
-// Church square.
+// Church square. The two houses at its west side take x from -6 to 0: the open square is x from 0 to 18.
 floor(p, [-7, -34], [19, -52.5], SQUARE, 'cobble');
 house(p, [-6, -34], [-6, -43], -1, { base: SQUARE, floors: 2, sign: 0x2b3a55 });
 house(p, [-6, -43], [-6, -52], -1, { base: SQUARE, floors: 1, plaster: 0xd9c7a6 });
@@ -76,7 +76,7 @@ fence(p, [10.3, -51], [10.3, -53], SQUARE, SQUARE + 6);
 torch(p, -1.9, 2.9, 37);
 torch(p, -3.6, 6.9, 10.5);
 torch(p, 2.9, 10.0, -15.5);
-torch(p, -5.6, SQUARE + 2.9, -43);
+torch(p, 0.4, SQUARE + 2.9, -43);
 torch(p, 10.75, TOP + 2.6, -67);
 torch(p, 8.4, SQUARE + 2.9, -34.4);
 
@@ -100,7 +100,7 @@ export const street: LevelDef = rockLevel(p, {
   playerStart: { pos: [0, 0, 44], yaw: 0 },
   props: [
     lift(barrel(0, 0), on(0, 0.6, 1.6)), lift(barrel(0, 0, 1.2), on(0, 0.75, 1.5)), crate(on(2, 0.5, -1.6)),
-    lift(barrel(0, 0, 0.5), on(4, 0.3, 1.5)), crate([-3.5, SQUARE, -47]), crate([-3.3, SQUARE, -48.2]),
+    lift(barrel(0, 0, 0.5), on(4, 0.3, 1.5)), crate([1, SQUARE, -50.6]), crate([1.2, SQUARE, -49.4]),
     lift(barrel(0, 0, 2.1), [15.5, SQUARE, -36.5]),
   ],
   breakables: [],
@@ -112,7 +112,7 @@ export const street: LevelDef = rockLevel(p, {
     { kind: 'guard', pos: on(4, 0.6, -1), yaw: Math.PI },
     { kind: 'brawler', pos: on(5, 0.7), yaw: Math.PI },
     { kind: 'archer', pos: [15, SQUARE + 0.1, -47], yaw: Math.PI },
-    { kind: 'ninja', pos: [-2, SQUARE + 0.1, -40], yaw: Math.PI, patrol: [[-2, -40], [-2, -48], [9, -48], [9, -40]] },
+    { kind: 'ninja', pos: [2, SQUARE + 0.1, -40], yaw: Math.PI, patrol: [[2, -40], [2, -47.5], [10, -47.5], [10, -40]] },
     { kind: 'brute', pos: [8, SQUARE + 0.1, -46], yaw: Math.PI },
     { kind: 'archer', pos: [12.5, TOP + 0.1, -66.5], yaw: Math.PI },
   ],

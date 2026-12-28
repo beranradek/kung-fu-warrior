@@ -89,9 +89,10 @@ export function botAction(game: Game): ActionFrame {
     if (!exit || game.status !== 'playing') return idleAction(t.yaw, t.pitch);
     // Walk the way to find the next enemy, or to go out when the level is clear. A jump now and then takes the bot over
     // a low thing in its way.
-    // With the door shut and no enemy in view, the bot walks the way to and fro until it sees one.
-    const back = nearest !== undefined && Math.floor(game.tick / 1200) % 2 === 1;
-    const next = nextOnWay(game, t.x, t.z, back);
+    // With the door shut and no enemy in view, the bot walks the way to and fro until it sees one. Each third turn it
+    // goes straight to the nearest enemy: that finds an enemy that stands beside the way.
+    const turn = nearest === undefined ? 0 : Math.floor(game.tick / 1200) % 4;
+    const next: [number, number] = turn === 3 ? [nearest!.x, nearest!.z] : nextOnWay(game, t.x, t.z, turn === 1);
     return {
       ...idleAction(yawTowards(t, { x: next[0], y: t.y, z: next[1] }), 0), moveZ: 1, weapon: 'katana', jump: game.tick % 70 === 0,
     };

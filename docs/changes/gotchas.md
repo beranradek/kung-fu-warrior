@@ -156,3 +156,15 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - The staff is in `WEAPONS` but the player has it only after a pickup (`Player.staff`): the simulation ignores `weapon: 'staff'`
   without it, `PlayerInput.canUse` skips it, the CLI needs `--staff`. A string with backticks inside the help template of
   `tools/game.ts` breaks the file.
+
+## Enemy inside a solid thing (2026-12-28)
+
+- `house()` builds its body at the `side` of the line, which can be the side of the square. An enemy placed there cannot die and
+  the exit door never opens. The test "each enemy starts and patrols in free space" finds it; run `travel --level <id>` after
+  level changes.
+
+## Springs in the view and long frames (2026-12-28)
+
+- A spring with one explicit step per frame gets unstable when `damping * dt` comes near 2 (frames of 0.1 s, `dt` goes up to 0.25).
+  Integrate view springs in steps of 1/120 s or less (`PlayerMotion.advance`), and test them with long frames.
+
