@@ -15,6 +15,16 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ---
 
+## Next: Tide Rock look and the last level (asked by the user, top priority)
+
+- [ ] [BACKLOG 0%] Cloister garden: more varied textures (grass, paths, beds), more flowers and bushes
+- [ ] [BACKLOG 0%] Nicer view of the sea: more detail in the background (islands, coast, boats, waves, sky)
+- [ ] [BACKLOG 0%] Walls of the abbey and the ramparts: more varied textures, not one uniform stone (moss, stains, courses, wear)
+- [ ] [BACKLOG 0%] Light effects in all levels, not only in the first one (lanterns, torches, window light, glow, light shafts)
+- [ ] [BACKLOG 0%] Festive last level after the stairs down from `ramparts` (now the game ends in a plain niche of the wall):
+  a colourful open garden in the style of the first outdoor level, with objects, trees, statues and pavilions, and a special,
+  tougher fighter (boss) that the player must kill to end the game
+
 ## Next: Characters and assets
 
 - [ ] [BACKLOG 0%] Trim Meshy clips to the game timing in a build step (now done with playback speed and start offset)
