@@ -42,6 +42,10 @@ export class PlayerMotion {
   crouch = 0;
   /** 0 = alive, 1 = lies on the ground. */
   death = 0;
+  /** Rise of the ground per metre along the way of the player (smoothed): positive = uphill, negative = downhill. */
+  grade = 0;
+  /** 0 = level ground or a slope, 1 = on a flight of stairs (smoothed). */
+  stairs = 0;
 
   private rawStrafe = 0;
   private rawForward = 0;
@@ -49,9 +53,14 @@ export class PlayerMotion {
   private rawTurnPitch = 0;
   private landingSpeed = 0;
   private kickSide = 1;
+  private rawGrade = 0;
+  private onStairs = false;
 
   /** Call one time per simulation tick with the player state before and after the step. */
-  step(prev: Transform, curr: Transform, grounded: boolean, velY: number, crouch: number): void {
+  step(prev: Transform, curr: Transform, grounded: boolean, velY: number, crouch: number, stairs = false): void {
+    const metres = Math.hypot(curr.x - prev.x, curr.z - prev.z);
+    this.rawGrade = grounded && this.grounded && metres > 0.01 && metres < 1 ? clamp((curr.y - prev.y) / metres, -1, 1) : 0;
+    this.onStairs = stairs && grounded;
     // The simulation value is linear; ease its two ends, as a body that starts and stops to move.
     this.crouch = crouch * crouch * (3 - 2 * crouch);
     const scale = 1 / (TICK_DT * Tuning.player.speed);
@@ -84,6 +93,8 @@ export class PlayerMotion {
     this.turnYaw += (this.rawTurnYaw - this.turnYaw) * follow;
     this.turnPitch += (this.rawTurnPitch - this.turnPitch) * follow;
     this.air += ((this.grounded ? 0 : 1) - this.air) * Math.min(1, dt * 9);
+    this.grade += (this.rawGrade - this.grade) * Math.min(1, dt * 7);
+    this.stairs += ((this.onStairs ? 1 : 0) - this.stairs) * Math.min(1, dt * 8);
 
     // A crouched walk is slow but still a full stride, with shorter steps.
     const speed = Math.min(1, Math.hypot(this.rawStrafe, this.rawForward) * (1 + this.crouch));
@@ -101,9 +112,15 @@ export class PlayerMotion {
     this.death = dead ? Math.min(1, this.death + dt / 0.85) : 0;
   }
 
-  /** Vertical head bob of the walk in metres: lowest when a foot takes the weight. */
+  /** Vertical head bob of the walk in metres: lowest when a foot takes the weight. Each step of a stair is a harder push. */
   get bobY(): number {
-    return Math.sin(this.stridePhase * 2) * 0.03 * this.stride;
+    return Math.sin(this.stridePhase * 2) * (0.03 + 0.022 * this.stairs + 0.012 * Math.min(1, Math.abs(this.grade) * 4)) * this.stride;
+  }
+
+  /** Lean of the back in radians for the slope: forward on the way up, a little back on the way down. */
+  get lean(): number {
+    const g = clamp(this.grade, -0.7, 0.7);
+    return (g > 0 ? g * 0.26 : g * 0.14) * this.stride;
   }
 
   /** Side shift of the head toward the foot that carries the weight, in metres. */

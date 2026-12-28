@@ -1,9 +1,10 @@
 import { clamp, Layer, lookDirection, TICK_DT } from '../../../engine/sim/index.ts';
 import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, transform } from '../components.ts';
-import type { Transform } from '../components.ts';
+import type { Player, StrikeKind, Transform } from '../components.ts';
 import { scratch } from '../context.ts';
 import type { GameContext, System } from '../context.ts';
-import { eyeHeight, Tuning } from '../tuning.ts';
+import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts';
+import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
 import { applyDamage } from './damage.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.05;
@@ -44,11 +45,14 @@ export const playerMoveSystem: System = (ctx, action) => {
   if (alive && action.crouch) p.crouch = Math.min(1, p.crouch + crouchStep);
   else if (p.crouch > 0 && hasHeadroom(ctx, t, p.crouch)) p.crouch = Math.max(0, p.crouch - crouchStep);
   ctx.physics.setCharacterHeight(ctx.player, cfg.height + (cfg.crouchHeight - cfg.height) * p.crouch);
-  const speed = cfg.speed * (1 + (cfg.crouchSpeed - 1) * p.crouch);
+  // A slope or stairs slow the player down, uphill more than downhill.
+  const ground = updateGround(ctx.world, ctx.physics, ctx.player, t.x, t.y, t.z);
+  const slope = p.grounded ? slopeSpeed(gradeAlong(ground, wishX, wishZ)) : 1;
+  const speed = cfg.speed * (1 + (cfg.crouchSpeed - 1) * p.crouch) * slope;
 
   const delta = scratch.a;
   delta.x = wishX * speed * TICK_DT;
-  delta.y = p.velY * TICK_DT;
+  delta.y = verticalStep(ground, t.y, cfg.radius, p.grounded, p.velY, TICK_DT);
   delta.z = wishZ * speed * TICK_DT;
   p.grounded = ctx.physics.moveCharacter(ctx.player, delta, t);
   if (p.grounded && p.velY < 0) p.velY = 0;
@@ -73,57 +77,150 @@ function hasHeadroom(ctx: GameContext, feet: Transform, crouch: number): boolean
   return true;
 }
 
-/** Katana: a swing starts on input and hits after a short wind-up. */
+interface StrikeDef {
+  damage: number;
+  range: number;
+  halfAngleCos: number;
+  windup: number;
+  cooldown: number;
+  pushImpulse: number;
+  /** Speed that an enemy gets from the strike. */
+  knock: number;
+}
+
+function strikeDef(kind: StrikeKind): StrikeDef {
+  const { katana, fists, kick, nunchaku, staff } = Tuning;
+  switch (kind) {
+    case 'katana':
+      return { ...katana, knock: 0 };
+    case 'nunchaku':
+      return nunchaku;
+    case 'spin':
+      return {
+        ...nunchaku, damage: nunchaku.finisherDamage, knock: nunchaku.finisherKnock, windup: nunchaku.finisherWindup,
+        cooldown: nunchaku.finisherCooldown, halfAngleCos: -1,
+      };
+    case 'staff':
+      return staff;
+    case 'thrust':
+      return {
+        ...staff, damage: staff.finisherDamage, knock: staff.finisherKnock, windup: staff.finisherWindup, cooldown: staff.finisherCooldown,
+        range: staff.finisherRange, halfAngleCos: staff.finisherHalfAngleCos,
+      };
+    case 'elbow':
+      return {
+        ...fists, damage: fists.finisherDamage, knock: fists.finisherKnock, windup: fists.finisherWindup, cooldown: fists.finisherCooldown,
+      };
+    case 'palms':
+      return { ...fists, knock: fists.pushKnock };
+    case 'jab':
+    case 'cross':
+      return { ...fists, knock: 0 };
+    case 'flying':
+      return { ...kick, damage: kick.damage * kick.flyingFactor };
+    default:
+      return kick;
+  }
+}
+
+const HAND_ROW: StrikeKind[] = ['jab', 'cross', 'palms'];
+
+/** Place of the next strike in a row of `length` strikes. A pause longer than `pause` ticks starts the row again. */
+function nextInRow(p: Player, length: number, pause: number): number {
+  if (p.comboTicks > pause) p.combo = 0;
+  p.combo++;
+  p.comboTicks = 0;
+  return (p.combo - 1) % length;
+}
+
+/**
+ * Close attacks of the player with the selected weapon: hand strikes in a row with a finisher, katana cut, nunchaku strikes
+ * with a spin, staff strikes with a thrust, and kicks (with each weapon). A strike hits after its wind-up.
+ * With `shuriken` the attack is a throw (`throwSystem`).
+ */
 export const meleeSystem: System = (ctx, action) => {
   const p = ctx.world.need(ctx.player, CPlayer);
-  const cfg = Tuning.katana;
   if (p.meleeCooldown > 0) p.meleeCooldown--;
+  if (p.comboTicks < 10000) p.comboTicks++;
   if (ctx.status === 'dead') return;
+  // The staff can be selected only after the player took one; without it the weapon stays as it is.
+  const wanted = action.weapon === 'staff' && !p.staff ? p.weapon : action.weapon;
+  if (p.weapon !== wanted) {
+    // A new weapon starts a new row of strikes.
+    p.weapon = wanted;
+    p.combo = 0;
+  }
+  const attack = action.attack && p.weapon !== 'shuriken';
 
-  if (action.melee && p.meleeCooldown === 0) {
-    p.meleeCooldown = cfg.cooldown;
-    p.meleeHitIn = cfg.windup;
-    ctx.events.push({ type: 'melee-swing', entity: ctx.player });
+  if (p.meleeCooldown === 0 && (action.kick || attack)) {
+    let kind: StrikeKind = 'katana';
+    if (action.kick) {
+      kind = !p.grounded ? 'flying' : p.crouch > 0.5 ? 'sweep' : p.kicks % 2 === 0 ? 'front' : 'roundhouse';
+      p.kicks++;
+    } else if (p.weapon === 'fists') {
+      const place = nextInRow(p, Tuning.fists.finisher, Tuning.fists.comboTicks);
+      kind = place === Tuning.fists.finisher - 1 ? 'elbow' : HAND_ROW[place % HAND_ROW.length]!;
+    } else if (p.weapon === 'nunchaku') {
+      const place = nextInRow(p, Tuning.nunchaku.finisher, Tuning.nunchaku.comboTicks);
+      kind = place === Tuning.nunchaku.finisher - 1 ? 'spin' : 'nunchaku';
+    } else if (p.weapon === 'staff') {
+      const place = nextInRow(p, Tuning.staff.finisher, Tuning.staff.comboTicks);
+      kind = place === Tuning.staff.finisher - 1 ? 'thrust' : 'staff';
+    }
+    const def = strikeDef(kind);
+    p.strike = kind;
+    p.meleeCooldown = def.cooldown;
+    p.meleeHitIn = def.windup;
+    ctx.events.push({ type: 'melee-swing', entity: ctx.player, strike: kind });
   }
   if (p.meleeHitIn > 0 && --p.meleeHitIn === 0) {
     p.meleeHitIn = -1;
-    resolveMeleeHit(ctx);
+    resolveStrike(ctx, p.strike);
   }
 };
 
-function resolveMeleeHit(ctx: GameContext): void {
-  const cfg = Tuning.katana;
+function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
+  const cfg = strikeDef(kind);
+  const blade = kind === 'katana';
   const t = ctx.world.need(ctx.player, CTransform);
   const eye = scratch.a;
   eye.x = t.x;
   eye.y = t.y + eyeHeight(ctx.world.need(ctx.player, CPlayer).crouch);
   eye.z = t.z;
-  const dir = lookDirection(t.yaw, t.pitch, scratch.b);
+  // A sweep goes flat along the ground, where the player looks or not.
+  const dir = lookDirection(t.yaw, kind === 'sweep' ? 0 : t.pitch, scratch.b);
   const to = scratch.c;
 
   for (const [entity, enemy] of ctx.world.each(CEnemy)) {
     if (enemy.state === 'dead') continue;
     const et = ctx.world.need(entity, CTransform);
+    const def = enemyKind(enemy.kind);
     to.x = et.x - eye.x;
-    to.y = et.y + Tuning.enemy.height * 0.6 - eye.y;
+    to.y = kind === 'sweep' ? 0 : et.y + def.height * 0.6 - eye.y;
     to.z = et.z - eye.z;
     const dist = Math.hypot(to.x, to.y, to.z);
-    if (dist > cfg.range || dist < 1e-4) continue;
+    // The range is to the surface of the body, so a wide enemy is not harder to reach.
+    if (dist > cfg.range + def.radius - 0.35 || dist < 1e-4) continue;
     to.x /= dist;
     to.y /= dist;
     to.z /= dist;
     if (to.x * dir.x + to.y * dir.y + to.z * dir.z < cfg.halfAngleCos) continue;
-    // Walls and crates between the blade and the target stop the hit.
+    // Walls and crates between the strike and the target stop the hit.
     const block = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (block) continue;
-    applyDamage(ctx, entity, ctx.player, cfg.damage, { x: et.x, y: et.y + 1.2, z: et.z });
+    if (cfg.knock > 0) {
+      const flat = Math.hypot(to.x, to.z) || 1;
+      enemy.knockX = (to.x / flat) * cfg.knock * def.knock;
+      enemy.knockZ = (to.z / flat) * cfg.knock * def.knock;
+    }
+    applyDamage(ctx, entity, ctx.player, cfg.damage, { x: et.x, y: et.y + (kind === 'sweep' ? 0.4 : 1.2), z: et.z });
   }
 
-  // Wooden props in the arc of the blade take damage and break at zero hit points.
+  // Wooden props in the arc of the strike take damage and break at zero hit points.
   for (const [entity, breakable] of ctx.world.each(CBreakable)) {
     const bt = ctx.world.need(entity, CTransform);
     to.x = bt.x - eye.x;
-    to.y = bt.y - eye.y;
+    to.y = kind === 'sweep' ? 0 : bt.y - eye.y;
     to.z = bt.z - eye.z;
     const dist = Math.hypot(to.x, to.y, to.z);
     // The range is to the surface of the prop, not to its centre.
@@ -133,6 +230,7 @@ function resolveMeleeHit(ctx: GameContext): void {
     to.y /= dist;
     to.z /= dist;
     if (to.x * dir.x + to.y * dir.y + to.z * dir.z < cfg.halfAngleCos) continue;
+    to.y = (bt.y - eye.y) / dist;
     const first = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (first && first.entity !== entity) continue;
     breakable.hp -= cfg.damage;
@@ -144,19 +242,19 @@ function resolveMeleeHit(ctx: GameContext): void {
 
   const hit = ctx.physics.raycast(eye, dir, cfg.range, ctx.player, Layer.World | Layer.Prop);
   if (!hit) return;
-  // Wood gives splinters (event `prop-hit`), not sparks.
-  if (!ctx.world.has(hit.entity, CBreakable)) ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
+  // Steel on stone gives sparks. Wood gives splinters (event `prop-hit`); a hand or a foot gives no sparks.
+  if (blade && !ctx.world.has(hit.entity, CBreakable)) ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
   if (ctx.world.get(hit.entity, CProp)?.dynamic) {
     ctx.physics.applyImpulse(hit.entity, { x: dir.x * cfg.pushImpulse, y: cfg.pushImpulse * 0.3, z: dir.z * cfg.pushImpulse }, hit.point);
   }
 }
 
-/** Shuriken throw: makes a projectile entity at the eye position. */
+/** Shuriken throw: the attack with the weapon `shuriken` makes a projectile entity at the eye position. */
 export const throwSystem: System = (ctx, action) => {
   const p = ctx.world.need(ctx.player, CPlayer);
   const cfg = Tuning.shuriken;
   if (p.throwCooldown > 0) p.throwCooldown--;
-  if (ctx.status === 'dead' || !action.throwShuriken || p.throwCooldown > 0 || p.shurikens <= 0) return;
+  if (ctx.status === 'dead' || !action.attack || action.weapon !== 'shuriken' || p.throwCooldown > 0 || p.shurikens <= 0) return;
 
   p.throwCooldown = cfg.cooldown;
   p.shurikens--;
@@ -166,6 +264,7 @@ export const throwSystem: System = (ctx, action) => {
   ctx.world.add(e, CTransform, transform(t.x + dir.x * 0.4, t.y + eyeHeight(p.crouch) - 0.1 + dir.y * 0.4, t.z + dir.z * 0.4, t.yaw));
   ctx.world.add(e, CProjectile, {
     owner: ctx.player, vx: dir.x * cfg.speed, vy: dir.y * cfg.speed, vz: dir.z * cfg.speed, ttl: cfg.ttl, damage: cfg.damage, stuck: false,
+    gravity: cfg.gravity,
   });
   ctx.world.add(e, CRenderable, { kind: 'shuriken' });
   ctx.events.push({ type: 'shuriken-thrown', entity: ctx.player, projectile: e });
@@ -173,7 +272,6 @@ export const throwSystem: System = (ctx, action) => {
 
 /** Moves projectiles with a swept ray, so that fast projectiles do not go through thin walls. */
 export const projectileSystem: System = (ctx) => {
-  const cfg = Tuning.shuriken;
   const dir = scratch.b;
   for (const [entity, proj] of ctx.world.each(CProjectile)) {
     if (--proj.ttl <= 0) {
@@ -182,7 +280,7 @@ export const projectileSystem: System = (ctx) => {
     }
     if (proj.stuck) continue;
     const t = ctx.world.need(entity, CTransform);
-    proj.vy -= cfg.gravity * TICK_DT;
+    proj.vy -= proj.gravity * TICK_DT;
     const speed = Math.hypot(proj.vx, proj.vy, proj.vz);
     const stepLen = speed * TICK_DT;
     dir.x = proj.vx / speed;
@@ -200,15 +298,17 @@ export const projectileSystem: System = (ctx) => {
     t.z = hit.point.z;
     ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
     if (ctx.world.has(hit.entity, CHealth)) {
-      applyDamage(ctx, hit.entity, proj.owner, proj.damage, hit.point);
+      // An arrow of an enemy does not hurt another enemy.
+      const friendly = ctx.world.has(proj.owner, CEnemy) && ctx.world.has(hit.entity, CEnemy);
+      if (!friendly) applyDamage(ctx, hit.entity, proj.owner, proj.damage, hit.point);
       ctx.world.destroy(entity);
     } else if (ctx.world.get(hit.entity, CProp)?.dynamic) {
-      const push = cfg.pushImpulse;
+      const push = Tuning.shuriken.pushImpulse;
       ctx.physics.applyImpulse(hit.entity, { x: dir.x * push, y: dir.y * push, z: dir.z * push }, hit.point);
       ctx.world.destroy(entity);
     } else {
       proj.stuck = true;
-      proj.ttl = cfg.stuckTtl;
+      proj.ttl = Tuning.shuriken.stuckTtl;
     }
   }
 };

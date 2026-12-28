@@ -1,11 +1,14 @@
-import { FixedStepper } from '../../engine/sim/index.ts';
+import { FixedStepper, TICK_DT } from '../../engine/sim/index.ts';
 import { createRenderer, loadCharacter, loadModel } from '../../engine/view/index.ts';
 import type { CharacterTemplate, ModelTemplate } from '../../engine/view/index.ts';
-import { CTransform, Game, getLevel } from '../sim/index.ts';
+import { CPlayer, CTransform, Game, getLevel, WEAPONS } from '../sim/index.ts';
 import { createBridge } from './bridge.ts';
 import type { GameBridge } from './bridge.ts';
 import { characters, propModels } from './characters.ts';
+import { Bindings } from './bindings.ts';
+import { HelpPanel } from './help.ts';
 import { Hud } from './hud.ts';
+import type { HudTexts } from './hud.ts';
 import { PlayerInput } from './input.ts';
 import { SceneView } from './sceneView.ts';
 import { startViewer } from './viewer.ts';
@@ -26,12 +29,19 @@ declare global {
 /**
  * URL parameters:
  * - `level`, `seed` - which game to start
+ * - `hp`, `stars`, `weapon`, `staff` - state that the player brings from the level before
  * - `harness=1` - no real-time loop; the simulation moves only through `window.__game` (deterministic)
  * - `gl=1` - force the WebGL2 backend
  * - `scene=viewer&character=guard` - asset viewer in place of the game
  * - `scene=hands` - hand viewer in place of the game
  */
-const HINT = 'CLICK TO PLAY - WASD MOVE, LMB KATANA, RMB SHURIKEN, SPACE JUMP, CTRL CROUCH, V VIEW';
+/** Time between the end of a level and the load of the next one, in seconds. */
+const NEXT_LEVEL_DELAY = 2.2;
+
+function numberParam(params: URLSearchParams, name: string): number | undefined {
+  const value = Number(params.get(name) ?? NaN);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
 
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -48,7 +58,11 @@ async function boot(): Promise<void> {
     return;
   }
 
-  const game = await Game.create({ level: getLevel(params.get('level') ?? 'courtyard'), seed: Number(params.get('seed') ?? 1) });
+  const game = await Game.create({
+    level: getLevel(params.get('level') ?? 'courtyard'),
+    seed: Number(params.get('seed') ?? 1),
+    player: { hp: numberParam(params, 'hp'), shurikens: numberParam(params, 'stars'), staff: params.get('staff') === '1' },
+  });
   const templates = new Map<string, CharacterTemplate>();
   for (const def of Object.values(characters)) templates.set(def.id, await loadCharacter(def));
   const models = new Map<string, ModelTemplate>();
@@ -56,16 +70,44 @@ async function boot(): Promise<void> {
   const view = new SceneView(handle, game, templates, models);
   const hud = new Hud(document.body);
   view.onPlayerDamage = () => hud.damageFlash();
+  const hasStaff = (): boolean => game.world.need(game.player, CPlayer).staff;
+  /** Set when the keyboard input exists: selects a weapon that the player took. */
+  let selectWeapon: (weapon: 'staff') => void = () => undefined;
+  view.onPickup = (kind, amount) => {
+    if (kind === 'health') hud.toast(`+${amount} HEALTH`, kind);
+    else if (kind === 'shurikens') hud.toast(`+${amount} SHURIKENS`, kind);
+    else {
+      hud.toast('YOU TOOK THE STAFF', kind);
+      selectWeapon('staff');
+    }
+  };
   const resize = (): void => view.resize(canvas.clientWidth, canvas.clientHeight);
   window.addEventListener('resize', resize);
   resize();
   view.trackPlayer();
   await view.precompile();
 
+  const bindings = new Bindings(harness ? undefined : window.localStorage);
+  const next = game.level.exit?.next;
+  const texts = (): HudTexts => ({
+    level: game.level.name,
+    hint: `${bindings.hint('help')} = HELP AND KEYS`,
+    hasNext: next !== undefined,
+    restartKey: bindings.hint('restart'),
+    weaponKeys: {
+      fists: bindings.hint('fists'), katana: bindings.hint('katana'), nunchaku: bindings.hint('nunchaku'),
+      shuriken: bindings.hint('shuriken'), staff: bindings.hint('staff'),
+    },
+  });
+  const help = new HelpPanel(document.body, bindings);
+
   const bridge = createBridge(game, view, handle.backend, {
-    setVisible: (visible) => hud.setVisible(visible),
+    setVisible: (visible) => {
+      hud.setVisible(visible);
+      help.setVisible(visible);
+    },
     refresh: () => {
-      if (harness) hud.update(game.summary(), 0, '');
+      if (harness) hud.update(game.summary(), 0, texts(), false);
     },
   });
   if (harness) {
@@ -74,25 +116,63 @@ async function boot(): Promise<void> {
     return;
   }
 
-  const input = new PlayerInput(canvas, game.world.need(game.player, CTransform).yaw);
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyR') location.reload();
-    if (e.code === 'KeyV' && !e.repeat) view.setThirdPerson(!view.isThirdPerson);
-  });
+  const wanted = WEAPONS.find((w) => w === params.get('weapon')) ?? 'katana';
+  const startWeapon = wanted === 'staff' && !hasStaff() ? 'katana' : wanted;
+  const input = new PlayerInput(canvas, bindings, game.world.need(game.player, CTransform).yaw, startWeapon);
+  input.canUse = (weapon) => weapon !== 'staff' || hasStaff();
+  selectWeapon = (weapon) => input.select(weapon);
+  help.onToggle = (open) => {
+    input.paused = open;
+    input.release();
+  };
+  /** Loads a level with a page load: all state of the old level goes away with the page. */
+  const load = (level: string, carry: boolean): void => {
+    const query = new URLSearchParams(location.search);
+    query.set('level', level);
+    for (const key of ['hp', 'stars', 'weapon', 'staff']) query.delete(key);
+    if (carry) {
+      const p = game.summary().player;
+      query.set('hp', String(p.hp));
+      // A new place gives a few stars back, so that the player never starts with an empty hand.
+      query.set('stars', String(Math.max(p.shurikens, 6)));
+      query.set('weapon', input.currentWeapon);
+      if (p.staff) query.set('staff', '1');
+    }
+    location.search = query.toString();
+  };
+  input.onCommand = (command) => {
+    if (command === 'help') help.toggle();
+    if (command === 'view') view.setThirdPerson(!view.isThirdPerson);
+    // After the last level, a restart begins the game again from the first level.
+    if (command === 'restart') {
+      if (game.status === 'won' && next === undefined) load('courtyard', false);
+      else location.reload();
+    }
+  };
   const stepper = new FixedStepper();
   let last = performance.now();
+  let wonFor = 0;
   const frame = (now: number): void => {
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
-    const alpha = stepper.advance(dt, () => {
+    // The game stands still while the help is open.
+    const alpha = help.open ? 1 : stepper.advance(dt, () => {
       view.beforeStep();
-      game.step(input.sample());
+      game.step(input.sample(TICK_DT));
       view.trackPlayer();
       view.afterStep();
     });
-    view.advance(dt);
+    if (!help.open) view.advance(dt);
     view.render(alpha);
-    hud.update(game.summary(), dt, input.locked ? '' : HINT);
+    hud.update(game.summary(), dt, texts(), !input.touched);
+    if (game.status === 'won' && next !== undefined) {
+      wonFor += dt;
+      if (wonFor > NEXT_LEVEL_DELAY - 1) hud.fadeOut();
+      if (wonFor > NEXT_LEVEL_DELAY) {
+        load(next, true);
+        return;
+      }
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

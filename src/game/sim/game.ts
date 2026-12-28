@@ -1,18 +1,24 @@
 import { EventBuffer, hashState, initPhysics, PhysicsWorld, Rng, World } from '../../engine/sim/index.ts';
 import type { BodyPose, Entity } from '../../engine/sim/index.ts';
 import type { ActionFrame } from './actions.ts';
-import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, transform } from './components.ts';
+import {
+  CBreakable, CEnemy, CHealth, CPickup, CPlayer, CProjectile, CProp, CRenderable, CStairs, CTransform, transform,
+} from './components.ts';
 import type { GameContext, GameStatus, System } from './context.ts';
 import type { GameEvent } from './events.ts';
-import type { LevelDef } from './level.ts';
+import type { BlockerDef, LevelDef, StairsDef } from './level.ts';
+import { stairsColliders, stairsShape } from './stairs.ts';
 import { applyDamage } from './systems/damage.ts';
 import { allEnemiesDead, enemySystem } from './systems/enemy.ts';
+import { pickupSystem } from './systems/pickup.ts';
 import { meleeSystem, playerMoveSystem, projectileSystem, throwSystem } from './systems/player.ts';
-import { Tuning } from './tuning.ts';
+import { enemyKind, Tuning } from './tuning.ts';
 
 export interface GameOptions {
   level: LevelDef;
   seed?: number;
+  /** State that the player brings from the level before. */
+  player?: { hp?: number; shurikens?: number; staff?: boolean };
 }
 
 /** Short, serialisable summary for the HUD, the CLI and tests. */
@@ -20,13 +26,19 @@ export interface GameSummary {
   tick: number;
   status: GameStatus;
   level: string;
-  player: { x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shurikens: number; grounded: boolean; crouch: number };
+  /** True when the door to the next level is open. */
+  exitOpen: boolean;
+  player: { x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shurikens: number; grounded: boolean; crouch: number;
+    weapon: string; staff: boolean;
+  };
   enemies: { id: Entity; kind: string; state: string; hp: number; x: number; y: number; z: number }[];
+  /** Things on the ground that the player can take. */
+  pickups: { kind: string; x: number; y: number; z: number }[];
   projectiles: number;
   hash: string;
 }
 
-const SYSTEMS: readonly System[] = [playerMoveSystem, meleeSystem, throwSystem, enemySystem, projectileSystem];
+const SYSTEMS: readonly System[] = [playerMoveSystem, meleeSystem, throwSystem, enemySystem, projectileSystem, pickupSystem];
 
 /**
  * The whole simulation. Inputs are the level, the seed and one ActionFrame per tick, nothing else.
@@ -41,6 +53,9 @@ export class Game implements GameContext {
   readonly player: Entity;
   tick = 0;
   status: GameStatus = 'playing';
+  /** True after all enemies are dead in a level with an exit: the door is gone, the player can leave. */
+  exitOpen = false;
+  private exitDoor: Entity | undefined;
   private readonly pose: BodyPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 
   static async create(options: GameOptions): Promise<Game> {
@@ -55,8 +70,10 @@ export class Game implements GameContext {
     for (const box of this.level.boxes) this.addBox(box, false);
     for (const box of this.level.props) this.addBox(box, true);
     for (const box of this.level.breakables) this.addBox(box, false);
-    for (const b of this.level.blockers) this.addBlocker(b.pos, b.size);
-    this.player = this.addPlayer();
+    for (const b of this.level.blockers) this.addBlocker(b.pos, b.size, b);
+    for (const s of this.level.stairs ?? []) this.addStairs(s);
+    if (this.level.exit) this.exitDoor = this.addBox(this.level.exit.door, false);
+    this.player = this.addPlayer(options.player);
     for (const e of this.level.enemies) this.spawnEnemy(e.kind, e.pos[0], e.pos[1], e.pos[2], e.yaw, e.patrol);
     // One empty physics step so that queries see all colliders from tick 0.
     this.physics.step();
@@ -70,20 +87,41 @@ export class Game implements GameContext {
     this.syncProps();
     this.keepInBounds();
     for (const e of this.world.flush()) this.physics.remove(e);
-    if (this.status === 'playing' && allEnemiesDead(this)) {
-      this.status = 'won';
-      this.events.push({ type: 'game-over', result: 'won' });
+    if (this.status !== 'playing') return;
+    const exit = this.level.exit;
+    // A level with an exit and without enemies is open from the start.
+    const clear = allEnemiesDead(this) || (exit !== undefined && this.level.enemies.length === 0 && this.tick === 1);
+    if (!this.exitOpen && clear) {
+      if (!exit) return this.win();
+      this.exitOpen = true;
+      const [x, y, z] = exit.door.pos;
+      this.events.push({ type: 'exit-open', centre: { x, y, z }, size: exit.door.size });
+      if (this.exitDoor !== undefined) this.world.destroy(this.exitDoor);
     }
+    if (this.exitOpen && exit) {
+      const t = this.world.need(this.player, CTransform);
+      const inside = [t.x, t.y + 0.9, t.z].every((v, i) => Math.abs(v - exit.zone.pos[i]!) <= exit.zone.size[i]! / 2);
+      if (inside) this.win();
+    }
+  }
+
+  private win(): void {
+    this.status = 'won';
+    this.events.push({ type: 'game-over', result: 'won' });
   }
 
   spawnEnemy(kind: string, x: number, y: number, z: number, yaw = 0, patrol: [number, number][] = []): Entity {
     const e = this.world.create();
     this.world.add(e, CTransform, transform(x, y, z, yaw));
     const state = patrol.length > 0 ? 'patrol' : 'idle';
-    this.world.add(e, CEnemy, { kind, state, stateTicks: 0, velY: 0, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0 });
-    this.world.add(e, CHealth, { hp: Tuning.enemy.hp, max: Tuning.enemy.hp });
+    const def = enemyKind(kind);
+    this.world.add(e, CEnemy, {
+      kind, state, stateTicks: 0, velY: 0, grounded: false, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0, knockX: 0,
+      knockZ: 0, attacks: 0,
+    });
+    this.world.add(e, CHealth, { hp: def.hp, max: def.hp });
     this.world.add(e, CRenderable, { kind: 'character', character: kind });
-    this.physics.addCharacter(e, { x, y, z }, Tuning.enemy.radius, Tuning.enemy.height);
+    this.physics.addCharacter(e, { x, y, z }, def.radius, def.height);
     return e;
   }
 
@@ -107,15 +145,23 @@ export class Game implements GameContext {
         id, kind: enemy.kind, state: enemy.state, hp: this.world.need(id, CHealth).hp, x: round(et.x), y: round(et.y), z: round(et.z),
       });
     }
+    const pickups: GameSummary['pickups'] = [];
+    for (const [id, pickup] of this.world.each(CPickup)) {
+      const pt = this.world.need(id, CTransform);
+      pickups.push({ kind: pickup.kind, x: round(pt.x), y: round(pt.y), z: round(pt.z) });
+    }
     return {
       tick: this.tick,
       status: this.status,
       level: this.level.id,
+      exitOpen: this.exitOpen,
       player: {
         x: round(t.x), y: round(t.y), z: round(t.z), yaw: round(t.yaw), pitch: round(t.pitch),
         hp: this.world.need(this.player, CHealth).hp, shurikens: p.shurikens, grounded: p.grounded, crouch: round(p.crouch),
+        weapon: p.weapon, staff: p.staff,
       },
       enemies,
+      pickups,
       projectiles: this.world.count(CProjectile),
       hash: this.hash(),
     };
@@ -123,21 +169,23 @@ export class Game implements GameContext {
 
   /** Hash of the full simulation state. Same level + seed + actions must give the same hash. */
   hash(): string {
-    return hashState({ tick: this.tick, status: this.status, rng: this.rng.state, world: this.world.snapshot() });
+    return hashState({ tick: this.tick, status: this.status, exitOpen: this.exitOpen, rng: this.rng.state, world: this.world.snapshot() });
   }
 
   dispose(): void {
     this.physics.free();
   }
 
-  private addPlayer(): Entity {
+  private addPlayer(carried: GameOptions['player'] = {}): Entity {
     const [x, y, z] = this.level.playerStart.pos;
     const e = this.world.create();
     this.world.add(e, CTransform, transform(x, y, z, this.level.playerStart.yaw));
     this.world.add(e, CPlayer, {
-      velY: 0, grounded: false, meleeCooldown: 0, meleeHitIn: -1, throwCooldown: 0, shurikens: Tuning.player.shurikens, crouch: 0,
+      velY: 0, grounded: false, meleeCooldown: 0, meleeHitIn: -1, throwCooldown: 0, crouch: 0,
+      shurikens: carried.shurikens ?? Tuning.player.shurikens, staff: carried.staff ?? false,
+      strike: 'katana', weapon: 'katana', combo: 0, comboTicks: 10000, kicks: 0,
     });
-    this.world.add(e, CHealth, { hp: Tuning.player.hp, max: Tuning.player.hp });
+    this.world.add(e, CHealth, { hp: Math.min(Tuning.player.hp, carried.hp ?? Tuning.player.hp), max: Tuning.player.hp });
     this.physics.addCharacter(e, { x, y, z }, Tuning.player.radius, Tuning.player.height);
     return e;
   }
@@ -151,17 +199,26 @@ export class Game implements GameContext {
     this.world.add(e, CRenderable, { kind: 'box', sx, sy, sz, color: box.color, material: box.material ?? 'default' });
     this.world.add(e, CProp, { dynamic });
     if (dynamic) this.physics.addDynamicBox(e, { x, y, z }, { x: sx, y: sy, z: sz });
-    else this.physics.addStaticBox(e, { x, y, z }, { x: sx, y: sy, z: sz }, box.yaw ?? 0);
+    else this.physics.addStaticBox(e, { x, y, z }, { x: sx, y: sy, z: sz }, box.yaw ?? 0, box.pitch ?? 0);
     if (box.hp !== undefined) this.world.add(e, CBreakable, { hp: box.hp, size: [sx, sy, sz] });
     return e;
   }
 
   /** Invisible solid box. Levels use it for walls of the play area; tests use it for obstacles. */
-  addBlocker(pos: [number, number, number], size: [number, number, number]): void {
+  addBlocker(pos: [number, number, number], size: [number, number, number], turn: Pick<BlockerDef, 'yaw' | 'pitch'> = {}): Entity {
     const e = this.world.create();
     this.world.add(e, CTransform, transform(pos[0], pos[1], pos[2]));
     this.world.add(e, CProp, { dynamic: false });
-    this.physics.addStaticBox(e, { x: pos[0], y: pos[1], z: pos[2] }, { x: size[0], y: size[1], z: size[2] });
+    this.physics.addStaticBox(e, { x: pos[0], y: pos[1], z: pos[2] }, { x: size[0], y: size[1], z: size[2] }, turn.yaw, turn.pitch);
+    return e;
+  }
+
+  /** A flight of stairs: a slope collider that knows its steps, and a flat cap at the top. The view draws the steps. */
+  addStairs(def: StairsDef): void {
+    const shape = stairsShape(def);
+    const { slope, cap } = stairsColliders(shape);
+    this.world.add(this.addBlocker(slope.pos, slope.size, slope), CStairs, shape);
+    this.addBlocker(cap.pos, cap.size, cap);
   }
 
   /** Safety net: a character outside the level bounds goes back to the player start (player) or dies (enemy). */

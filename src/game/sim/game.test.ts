@@ -46,11 +46,11 @@ describe('Game simulation', () => {
     const game = await Game.create({ level: arena });
     const enemy = game.spawnEnemy('guard', 0, 0, 6.2);
     game.world.need(enemy, CEnemy).state = 'recover';
-    game.step({ ...idleAction(), melee: true });
+    game.step({ ...idleAction(), attack: true });
     run(game, 10, () => idleAction());
     expect(game.world.need(enemy, CHealth).hp).toBe(50);
     run(game, 30, () => idleAction());
-    game.step({ ...idleAction(), melee: true });
+    game.step({ ...idleAction(), attack: true });
     run(game, 10, () => idleAction());
     expect(game.world.need(enemy, CEnemy).state).toBe('dead');
     expect(game.status).toBe('won');
@@ -59,7 +59,7 @@ describe('Game simulation', () => {
   it('does not hit an enemy behind the player', async () => {
     const game = await Game.create({ level: arena });
     const enemy = game.spawnEnemy('guard', 0, 0, 9.5);
-    game.step({ ...idleAction(), melee: true });
+    game.step({ ...idleAction(), attack: true });
     run(game, 10, () => idleAction());
     expect(game.world.need(enemy, CHealth).hp).toBe(100);
   });
@@ -67,7 +67,7 @@ describe('Game simulation', () => {
   it('damages an enemy with a shuriken and uses ammunition', async () => {
     const game = await Game.create({ level: arena });
     const enemy = game.spawnEnemy('guard', 0, 0, -2);
-    game.step({ ...idleAction(0, -0.03), throwShuriken: true });
+    game.step({ ...idleAction(0, -0.03), weapon: 'shuriken', attack: true });
     expect(game.summary().projectiles).toBe(1);
     run(game, 30, () => idleAction(0, -0.03));
     expect(game.world.need(enemy, CHealth).hp).toBe(75);
@@ -77,7 +77,7 @@ describe('Game simulation', () => {
 
   it('sticks a shuriken in a wall', async () => {
     const game = await Game.create({ level: courtyard });
-    game.step({ ...idleAction(Math.PI / 2, 0), throwShuriken: true });
+    game.step({ ...idleAction(Math.PI / 2, 0), weapon: 'shuriken', attack: true });
     run(game, 90, () => idleAction(Math.PI / 2, 0));
     expect(game.summary().projectiles).toBe(1);
   });
@@ -174,13 +174,13 @@ describe('Game simulation', () => {
     const game = await Game.create({ level: arena });
     const barrel = game.addBox({ pos: [0, 0.53, 6.6], size: [0.72, 1.05, 0.72], color: 0, material: 'barrel', hp: 100 }, true);
     run(game, 20, () => idleAction());
-    game.step({ ...idleAction(), throwShuriken: true });
+    game.step({ ...idleAction(), weapon: 'shuriken', attack: true });
     run(game, 40, () => idleAction());
     expect(game.world.need(barrel, CBreakable).hp).toBe(100);
     // The player looks straight ahead; the barrel is lower than the eye and still in the arc of the blade.
     const events: string[] = [];
     for (let hit = 0; hit < 2; hit++) {
-      game.step({ ...idleAction(), melee: true });
+      game.step({ ...idleAction(), attack: true });
       for (let i = 0; i < 40; i++) {
         game.step(idleAction());
         for (const e of game.events.all) if (e.type === 'prop-hit') events.push(e.broken ? 'broken' : 'hit');
@@ -232,7 +232,8 @@ describe.each(Object.values(levels).filter((l) => l.blockers.length > 0))('Level
         expect(game.events.all.some((e) => e.type === 'out-of-bounds'), `direction ${d}, tick ${i}`).toBe(false);
       }
       const p = game.summary().player;
-      expect(p.y).toBeGreaterThan(-0.5);
+      // Not below the lowest floor of the level (a level of the rock goes down from its start).
+      expect(p.y).toBeGreaterThan(level.bounds.min[1] + 0.5);
       game.dispose();
     }
   }, 60_000);

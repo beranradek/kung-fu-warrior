@@ -1,5 +1,7 @@
 import { defineComponent } from '../../engine/sim/index.ts';
 import type { Entity } from '../../engine/sim/index.ts';
+import type { Weapon } from './actions.ts';
+import type { StairsShape } from './stairs.ts';
 
 /** Position (feet for characters, centre for boxes) and orientation. `q*` is set for physics-driven props only. */
 export interface Transform {
@@ -26,11 +28,31 @@ export interface Player {
   meleeCooldown: number;
   /** Ticks until the active swing hits. -1 = no swing in progress. */
   meleeHitIn: number;
+  /** The strike that is in progress or was last. */
+  strike: StrikeKind;
+  weapon: Weapon;
+  /** Number of strikes in the row that runs now (fists, nunchaku). Each `finisher`-th strike of the weapon is a finisher. */
+  combo: number;
+  /** Ticks since the last hand strike started; a long pause ends the row. */
+  comboTicks: number;
+  /** Number of kicks made; front kick and roundhouse kick alternate. */
+  kicks: number;
   throwCooldown: number;
   shurikens: number;
+  /** True after the player took a staff from a dead guard. Only then the weapon `staff` can be selected. */
+  staff: boolean;
   /** 0 = stands, 1 = full crouch. It changes over some ticks; the collider height and the eye height follow it. */
   crouch: number;
 }
+
+/**
+ * Strikes of the player. Hand strikes of a row: `jab` (left), `cross` (right), `palms` (push with two hands),
+ * then the finisher `elbow` (thrust elbow with a step in).
+ * Kicks: `front`; `roundhouse` each second time; `sweep` from a crouch; `flying` in the air.
+ * Staff: `staff` (wide strikes from the two sides), then the finisher `thrust`.
+ */
+export type StrikeKind =
+  | 'katana' | 'nunchaku' | 'spin' | 'staff' | 'thrust' | 'jab' | 'cross' | 'elbow' | 'palms' | 'front' | 'roundhouse' | 'sweep' | 'flying';
 
 export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'dead';
 
@@ -40,9 +62,15 @@ export interface Enemy {
   /** Ticks spent in the current state. */
   stateTicks: number;
   velY: number;
+  grounded: boolean;
   /** Waypoints (x, z) that the enemy walks between while it has not seen the player. Empty = stands still. */
   patrol: [number, number][];
   patrolIndex: number;
+  /** Speed from a push (kick), in metres per second. It fades in some ticks. */
+  knockX: number;
+  knockZ: number;
+  /** Number of attacks made; the view uses it to change the attack motion. */
+  attacks: number;
 }
 
 export interface Projectile {
@@ -55,16 +83,33 @@ export interface Projectile {
   damage: number;
   /** True after the projectile hit the world - it stays in place as decoration until `ttl` ends. */
   stuck: boolean;
+  /** Fall acceleration in metres per second squared. */
+  gravity: number;
 }
 
 /** What the view draws for the entity. The simulation does not use it. */
 export type Renderable =
   | { kind: 'box'; sx: number; sy: number; sz: number; color: number; material: string }
   | { kind: 'character'; character: string }
-  | { kind: 'shuriken' };
+  | { kind: 'shuriken' }
+  | { kind: 'pickup'; pickup: PickupKind }
+  | { kind: 'arrow' };
 
 export interface Prop {
   dynamic: boolean;
+}
+
+/**
+ * The ground below a character, read again each tick. `gx` and `gz` are the slope: metres of height per metre along X and Z.
+ * The view uses it for the lean of the body and for the feet.
+ */
+export interface Ground {
+  gx: number;
+  gz: number;
+  /** True on a flight of stairs. */
+  stairs: boolean;
+  /** Height of the ground below the middle of the character, or `NaN` when there is none near the feet. */
+  y: number;
 }
 
 /** A prop that the katana can break (wooden barrel, crate, training post). At zero `hp` the entity is removed. */
@@ -74,6 +119,16 @@ export interface Breakable {
   size: [number, number, number];
 }
 
+/** A thing on the ground that the player takes when they walk over it. Dead enemies leave them. */
+export type PickupKind = 'health' | 'shurikens' | 'staff';
+
+export interface Pickup {
+  kind: PickupKind;
+  /** Health points or number of stars. */
+  amount: number;
+}
+
+export const CPickup = defineComponent<Pickup>('pickup');
 export const CTransform = defineComponent<Transform>('transform');
 export const CHealth = defineComponent<Health>('health');
 export const CPlayer = defineComponent<Player>('player');
@@ -82,6 +137,8 @@ export const CProjectile = defineComponent<Projectile>('projectile');
 export const CRenderable = defineComponent<Renderable>('renderable');
 export const CProp = defineComponent<Prop>('prop');
 export const CBreakable = defineComponent<Breakable>('breakable');
+export const CGround = defineComponent<Ground>('ground');
+export const CStairs = defineComponent<StairsShape>('stairs');
 
 export const transform = (x: number, y: number, z: number, yaw = 0): Transform => ({
   x, y, z, yaw, pitch: 0, qx: 0, qy: Math.sin(yaw / 2), qz: 0, qw: Math.cos(yaw / 2),

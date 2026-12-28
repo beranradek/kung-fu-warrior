@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { idleAction } from '../actions.ts';
+import { CHealth, CPlayer } from '../components.ts';
+import { Game } from '../game.ts';
+import type { LevelDef } from '../level.ts';
+import { EnemyKinds } from '../tuning.ts';
+import { alley, arena, courtyard, levels, shrine } from './index.ts';
+
+function walk(game: Game, ticks: number, extra: Partial<ReturnType<typeof idleAction>> = {}): void {
+  for (let i = 0; i < ticks; i++) game.step({ ...idleAction(), moveZ: 1, ...extra });
+}
+
+/** Arena with a door 4 m in front of the player and one guard between the player and the door. */
+const gated: LevelDef = {
+  ...arena,
+  id: 'gated',
+  enemies: [{ kind: 'guard', pos: [0, 0, 6.4], yaw: 0 }],
+  boxes: [...arena.boxes, { pos: [-16, 1.5, 4], size: [28, 3, 0.4], color: 0 }, { pos: [16, 1.5, 4], size: [28, 3, 0.4], color: 0 }],
+  exit: { door: { pos: [0, 1.5, 4], size: [4, 3, 0.4], color: 0 }, zone: { pos: [0, 1, 2], size: [4, 2, 2] }, next: 'arena' },
+};
+
+describe('Level exit', () => {
+  it('keeps the door shut while an enemy lives and ends the level in the zone behind it', async () => {
+    const game = await Game.create({ level: gated });
+    const enemy = [...game.world.each(CHealth)].map(([e]) => e).find((e) => e !== game.player)!;
+    // The guard stands in the way; move it out of the way and try the door.
+    game.world.need(enemy, CHealth).hp = 100;
+    walk(game, 20);
+    expect(game.exitOpen).toBe(false);
+    expect(game.status).toBe('playing');
+
+    let opened = false;
+    for (let i = 0; i < 400 && !opened; i++) {
+      game.step({ ...idleAction(), attack: true });
+      opened = game.events.all.some((e) => e.type === 'exit-open');
+    }
+    expect(opened).toBe(true);
+    expect(game.summary().exitOpen).toBe(true);
+    // The level is clear, but it does not end before the player goes through the door.
+    expect(game.status).toBe('playing');
+    walk(game, 120);
+    expect(game.status).toBe('won');
+    expect(game.summary().player.z).toBeLessThan(3.2);
+  });
+
+  it('holds the player at the shut door', async () => {
+    const game = await Game.create({ level: { ...gated, enemies: [{ kind: 'guard', pos: [20, 0, 20], yaw: 0 }] } });
+    walk(game, 120);
+    expect(game.summary().player.z).toBeGreaterThan(4.4);
+    expect(game.status).toBe('playing');
+  });
+
+  it('carries health and shurikens to the next level', async () => {
+    const game = await Game.create({ level: arena, player: { hp: 40, shurikens: 2 } });
+    expect(game.summary().player.hp).toBe(40);
+    expect(game.summary().player.shurikens).toBe(2);
+    expect(game.world.need(game.player, CPlayer).weapon).toBe('katana');
+  });
+
+  it('links the campaign levels and uses known enemy kinds', () => {
+    expect(courtyard.exit?.next).toBe('alley');
+    expect(alley.exit?.next).toBe('shrine');
+    expect(shrine.exit).toBeDefined();
+    expect(shrine.exit?.next).toBe('tidegate');
+    for (const level of Object.values(levels)) {
+      if (level.exit?.next) expect(levels[level.exit.next]).toBeDefined();
+      for (const e of level.enemies) expect(EnemyKinds[e.kind], `${level.id}: ${e.kind}`).toBeDefined();
+    }
+    const kinds = new Set([courtyard, alley, shrine].flatMap((l) => l.enemies.map((e) => e.kind)));
+    expect([...kinds].sort()).toEqual(['archer', 'brawler', 'brute', 'guard', 'ninja']);
+  });
+});
+
+describe('Lantern market', () => {
+  const empty: LevelDef = { ...alley, enemies: [] };
+
+  it('stops a standing player at the collapsed house', async () => {
+    const game = await Game.create({ level: empty });
+    walk(game, 60 * 8);
+    expect(game.summary().player.z).toBeGreaterThan(0.6);
+  });
+
+  it('lets a crouched player crawl below the beam and reach the exit', async () => {
+    const game = await Game.create({ level: empty });
+    walk(game, 60 * 4);
+    walk(game, 60 * 3, { crouch: true });
+    expect(game.summary().player.z).toBeLessThan(-1);
+    walk(game, 60 * 6);
+    expect(game.status).toBe('won');
+  });
+
+  it('keeps an enemy on its side of the collapsed house', async () => {
+    const game = await Game.create({ level: { ...empty, exit: undefined } });
+    game.spawnEnemy('ninja', 0, 0, -3);
+    game.teleportPlayer(0, 0, 4);
+    for (let i = 0; i < 60 * 5; i++) game.step(idleAction());
+    expect(game.summary().enemies[0]!.z).toBeLessThan(-0.5);
+    expect(game.summary().player.hp).toBe(100);
+  });
+});
+
+describe('Mountain shrine', () => {
+  const empty: LevelDef = { ...shrine, enemies: [] };
+
+  it('lets the player walk up the stairs to the shrine and end the level at the inner door', async () => {
+    const game = await Game.create({ level: empty });
+    walk(game, 60 * 5);
+    const p = game.summary().player;
+    expect(p.z).toBeLessThan(4);
+    expect(p.y).toBeGreaterThan(1.95);
+    // Around the altar, then to the door.
+    for (const [x, z] of shrine.exit!.approach!.slice(2)) {
+      for (let i = 0; i < 300; i++) {
+        const s = game.summary().player;
+        if (Math.hypot(x - s.x, z - s.z) < 0.4) break;
+        game.step({ ...idleAction(Math.atan2(-(x - s.x), -(z - s.z))), moveZ: 1 });
+      }
+    }
+    walk(game, 60 * 3);
+    expect(game.status).toBe('won');
+  });
+
+  it('has a low gate that only a crouched player can pass', async () => {
+    const game = await Game.create({ level: empty });
+    game.teleportPlayer(-11.8, 2.1, -2);
+    walk(game, 60 * 2);
+    expect(game.summary().player.z).toBeGreaterThan(-5.6);
+    walk(game, 60 * 2, { crouch: true });
+    expect(game.summary().player.z).toBeLessThan(-6.4);
+  });
+});

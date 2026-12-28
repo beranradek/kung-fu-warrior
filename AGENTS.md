@@ -55,7 +55,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `src/engine/sim` | Reusable, pure simulation core: seeded RNG, ECS `World`, fixed stepper, state hash, physics wrapper (Rapier) |
 | `src/engine/view` | Reusable presentation: renderer set-up, characters (rig + clips), `Animator`, rig tools (layers, IK), debug draw |
 | `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
-| `src/game/client` | Browser client: input, `SceneView`, hands (`Hand`), hero model, player motion, effects, HUD, viewers, bridge |
+| `src/game/client` | Browser client: input, key bindings, help, `SceneView`, hands (`Hand`), weapons, hero model, effects, HUD, bridge |
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
@@ -109,8 +109,9 @@ flowchart LR
 
 ### Build & test commands
 
-- `npm run dev` - play in the browser (click the canvas; WASD, mouse, LMB katana, RMB shuriken, Space jump, Ctrl or C crouch,
-  V camera behind the player, R restart)
+- `npm run dev` - play in the browser with the keyboard only (H = help with all keys and key settings; arrows move and turn,
+  Page Up / Page Down step aside, Enter or F attack, G kick, 1-5 weapon (bare hands, katana, nunchaku, shurikens, staff after you take one), Q or Tab next
+  weapon, Space jump, Ctrl or C crouch, V camera behind the player, R restart). The mouse is optional (click the canvas: look, LMB attack, RMB kick, wheel weapon)
 - `npm run check` - type-check + lint + tests (run before each hand-over)
 - `npm run build` - production build
 - `npm run game -- help` - agent control CLI
@@ -130,9 +131,24 @@ flowchart LR
 - Never load raw files in the game. Storage rules: `docs/decisions/2026-12-28-asset-storage.md`.
 - Level content: `boxes` (visible + solid), `props` (physics), `breakables` (static, break under the katana), `decor` (visible only),
   `blockers` (solid only), `bounds` (safety net). A box with `hp` breaks under the katana (event `prop-hit`).
+- Levels of the campaign are `courtyard` -> `alley` -> `shrine` -> `tidegate` -> `street` -> `stairs` -> `cloister` -> `ramparts`
+  (`src/game/sim/levels/`, shared parts in `kit.ts`; the five levels of the Tide Rock use `rock.ts`). `exit` in the level
+  definition gives the door, the zone, the next level and the way of the bot (`approach`, in order).
+- Height in a level: `ramp()` (sloped box, `pitch`), `stairs` (`StairsDef`: slope for the physics, steps for the eye), and
+  `path()` in `rock.ts` (nodes with heights; sides `houses`, `wall`, `cliff`, `parapet`, `open`). Materials of the rock:
+  `granite`, `cobble`, `slate`, `timber`, `grass`, `sand`, `sea`, `glass`. Test ground: `--level hill`.
+- Characters on slopes and stairs: `Footing` (`src/engine/view/footing.ts`) puts the feet on the visible ground; `Animator.stand`
+  for enemies (`rig` in the character definition), `HeroView.update` for the hero. Ground data of the simulation: `CGround`.
+- Enemy kinds: numbers in `EnemyKinds` (`src/game/sim/tuning.ts`), model and clips in `characters.ts`, weapon and hands in
+  `enemyGear` (same file). Strikes of the player: `StrikeKind` (sim), `STRIKES` in `heroView.ts`, poses in `viewModel.ts`.
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
   (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` (finger bones, poses in `HAND_POSES`) and
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
+- Things from dead enemies (health, stars, staff of a guard): `dropLoot` and `pickupSystem` in `src/game/sim/systems/pickup.ts`,
+  numbers in `Tuning.pickup`, models in `pickups.ts`. The CLI option `--staff` gives the staff from the start.
+- Weapons of the player: list `WEAPONS` (`src/game/sim/actions.ts`), numbers in `Tuning`, keys in `bindings.ts`, HUD bar and icons
+  in `hud.ts`, hands in `viewModel.ts`, hero in `heroView.ts`. The nunchaku model and its swing are in `nunchaku.ts`.
+  Which hand holds the nunchaku (pass to the left hand, hold in two hands) is view-only state: `NunchakuHands` (`nunchakuHands.ts`).
 
 ## Automatized validation of implementation
 
@@ -146,10 +162,11 @@ Each command prints one JSON object and writes PNG files to `.agent/`.
 | `seq` | Sequence of frames in one tiled image (`--frames 8 --every 30 --bot 1`) |
 | `state` | Game state JSON with state hash, no image |
 | `perf` | Simulation and render time per frame, draw calls, triangles |
-| `asset` | Character viewer: `--sheet 6` gives all clips as a contact sheet; `--skeleton`; `--view front` |
+| `asset` | Character viewer: `--sheet 6` = contact sheet (`--clip a,b --range 0.5,1.2` = a part); `--skeleton`. JSON: `groundSpeed`, `reach` |
 | `hands` | One hand from six sides: `--pose grip\|pinch\|fist\|open\|relaxed`, `--left`, `--prop` (katana or star) |
-| `smoke` | Real-time loop + real keyboard input (end-to-end check) |
-| `run` | Script of operations from a JSON file |
+| `smoke` | Real-time loop + real keyboard input: movement keys, help panel, change of a key (end-to-end check) |
+| `travel` | Real-time build: the bot clears the level and goes through the exit; the next level must load |
+| `run` | Script of operations from a JSON file; `camera` takes `follow` ("player" or an enemy index) and `fov` |
 
 - `ok: true` means: no console errors and no blank image. Then read the PNG to judge the look.
 - `--gl` checks the WebGL2 fallback.

@@ -108,7 +108,8 @@ function restChains(): Chain[] {
 }
 
 /** Skin and cloth of the right hand in the rest pose, with bone weights. Built one time. */
-function buildGeometry(chains: Chain[]): THREE.BufferGeometry {
+/** `cell` is the size of a surface cell in metres: a smaller cell gives a smoother hand with more triangles. */
+function buildGeometry(chains: Chain[], cell: number): THREE.BufferGeometry {
   const base: SkinPart = { bones: [], blobs: [] };
   const fingers: SkinPart[] = [];
   const flush: { at: Triple; radius: number }[] = [];
@@ -146,11 +147,12 @@ function buildGeometry(chains: Chain[]): THREE.BufferGeometry {
   base.blobs!.push({ c: [0.032, -0.006, -0.043], r: [0.0125, 0.012, 0.031] });
   base.blobs!.push({ c: [0, -0.001, 0.004], r: [0.0275, 0.021, 0.034] });
 
-  const skin = createSkin({ base, fingers, blend: 0.008, cell: 0.0014, color: SKIN, flush, nails, shade: 0.6 });
+  const skin = createSkin({ base, fingers, blend: 0.008, cell, color: SKIN, flush, nails, shade: 0.6 });
   const wrap = { thickness: WRAP.thickness, axis: 2, min: WRAP.min, max: WRAP.max } as const;
-  const cloth = createSkin({ fingers: [base], blend: 0.008, cell: 0.0015, color: CLOTH, cloth: wrap, shade: 0.5 });
+  const cloth = createSkin({ fingers: [base], blend: 0.008, cell: cell + 0.0001, color: CLOTH, cloth: wrap, shade: 0.5 });
   const geometry = mergeGeometries([skin, cloth], false);
   const skinCount = skin.getAttribute('position').count;
+  geometry.userData.skinCount = skinCount;
 
   // Bone 0 is the wrist; then three bones for each finger and the thumb.
   const position = geometry.getAttribute('position');
@@ -204,13 +206,39 @@ function mirror(source: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 let chainsCache: Chain[] | undefined;
-const geometryCache = new Map<number, THREE.BufferGeometry>();
+/** `high` is for the hands of the player, close to the camera. `low` has about a third of the triangles, for other characters. */
+export type HandDetail = 'high' | 'low';
+const CELL: Record<HandDetail, number> = { high: 0.0014, low: 0.0025 };
+const geometryCache = new Map<string, THREE.BufferGeometry>();
 
-function handGeometry(side: 1 | -1): THREE.BufferGeometry {
+const clothCache = new Map<string, THREE.BufferGeometry>();
+
+/** Geometry of a hand. `cloth` gives the wrap a different colour; the positions and weights are shared data. */
+function handGeometry(side: 1 | -1, cloth?: number, detail: HandDetail = 'high'): THREE.BufferGeometry {
   chainsCache ??= restChains();
-  if (!geometryCache.has(1)) geometryCache.set(1, buildGeometry(chainsCache));
-  if (!geometryCache.has(side)) geometryCache.set(side, mirror(geometryCache.get(1)!));
-  return geometryCache.get(side)!;
+  const right = `1:${detail}`;
+  const own = `${side}:${detail}`;
+  if (!geometryCache.has(right)) geometryCache.set(right, buildGeometry(chainsCache, CELL[detail]));
+  if (!geometryCache.has(own)) geometryCache.set(own, mirror(geometryCache.get(right)!));
+  const base = geometryCache.get(own)!;
+  if (cloth === undefined || cloth === CLOTH) return base;
+  const key = `${own}:${cloth}`;
+  let geometry = clothCache.get(key);
+  if (!geometry) {
+    geometry = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(base.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setIndex(base.getIndex());
+    // The vertex colours hold the shading of the cloth: keep it and change the hue.
+    const from = new THREE.Color(CLOTH);
+    const to = new THREE.Color(cloth);
+    const color = base.getAttribute('color').clone();
+    for (let v = base.userData.skinCount as number; v < color.count; v++) {
+      color.setXYZ(v, (color.getX(v) / from.r) * to.r, (color.getY(v) / from.g) * to.g, (color.getZ(v) / from.b) * to.b);
+    }
+    geometry.setAttribute('color', color);
+    clothCache.set(key, geometry);
+  }
+  return geometry;
 }
 
 let sharedMaterial: THREE.MeshStandardMaterial | undefined;
@@ -227,10 +255,13 @@ export class Hand {
   private readonly qa = new THREE.Quaternion();
   private readonly qb = new THREE.Quaternion();
 
-  /** `side`: 1 = right hand, -1 = left hand. `tint` multiplies the colour, to match the skin of a character. */
-  constructor(side: 1 | -1, tint?: THREE.Color) {
+  /**
+   * `side`: 1 = right hand, -1 = left hand. `tint` multiplies the colour, to match the skin of a character.
+   * `cloth` is the colour of the wrap around the palm (the default is red).
+   */
+  constructor(side: 1 | -1, tint?: THREE.Color, cloth?: number, detail: HandDetail = 'high') {
     this.side = side;
-    const geometry = handGeometry(side);
+    const geometry = handGeometry(side, cloth, detail);
     const chains = chainsCache!;
     sharedMaterial ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64 });
     const material = tint === undefined
@@ -312,6 +343,13 @@ export const KATANA_IN_HAND = {
     new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)),
     ),
+  ),
+};
+/** The same grip for the left hand: the mirror image. */
+export const KATANA_IN_LEFT_HAND = {
+  position: new THREE.Vector3(-KATANA_IN_HAND.position.x, KATANA_IN_HAND.position.y, KATANA_IN_HAND.position.z),
+  quaternion: new THREE.Quaternion(
+    KATANA_IN_HAND.quaternion.x, -KATANA_IN_HAND.quaternion.y, -KATANA_IN_HAND.quaternion.z, KATANA_IN_HAND.quaternion.w,
   ),
 };
 

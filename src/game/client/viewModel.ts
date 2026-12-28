@@ -2,10 +2,16 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { keepOutOfSurfaceBuffers } from '../../engine/view/index.ts';
 import type { PlayerMotion } from './playerMotion.ts';
-import { Hand, HAND_POSES, KATANA_IN_HAND, STAR_IN_HAND } from './hand.ts';
+import { Hand, HAND_POSES, KATANA_IN_HAND, KATANA_IN_LEFT_HAND, STAR_IN_HAND } from './hand.ts';
 import { bake, ball, mesh } from './shapes.ts';
 import type { Triple } from './shapes.ts';
 import { getTexture } from './textures.ts';
+import type { StrikeKind, Weapon } from '../sim/index.ts';
+import { Nunchaku, OTHER_STICK } from './nunchaku.ts';
+import { NunchakuHands } from './nunchakuHands.ts';
+import type { HandSide } from './nunchakuHands.ts';
+import { isKick, STRIKE_SECONDS } from './strikes.ts';
+import { createWeapon } from './weapons.ts';
 
 export const SWING_SECONDS = 0.5;
 /** Parts of the swing as a fraction of its time: raise, cut, hold, then return. The simulation hits in the middle of the cut. */
@@ -23,6 +29,7 @@ const BLADE_LENGTH = 0.72;
 const HAND_STAR_SCALE = 0.6;
 
 const DOWN = new THREE.Vector3(0, -1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 const SKIN = 0xc8946c;
 const SLEEVE = 0x1d2433;
@@ -72,11 +79,77 @@ const CUTS: { wind: Grip; end: Grip }[] = [
 ];
 /** Number of different cuts. */
 export const CUT_COUNT = CUTS.length;
+/**
+ * Nunchaku. The frame is the frame of the katana: the chain end of the held stick looks where the blade looks.
+ * At rest the stick leans forward, so that the free stick hangs in front of the hand.
+ */
+const NUNCHAKU_REST = gripAt([0.21, -0.2, -0.42], [-0.18, 0.62, -0.75], [0.1, -0.75, -0.6]);
+/** Strikes of the nunchaku, used one after the other: the hand goes on the path of a katana cut, the free stick follows it. */
+const NUNCHAKU_STRIKES = [CUTS[0]!, CUTS[1]!, CUTS[4]!];
+export const NUNCHAKU_STRIKE_COUNT = NUNCHAKU_STRIKES.length;
+/** Parts of a nunchaku strike as fractions of its time. The simulation hits in the middle of the strike. */
+const N_RAISE = 0.12;
+const N_STRIKE = 0.38;
+const N_HOLD = 0.52;
+/**
+ * Spin: the hand is in front of the chest, the held stick points up and its chain end goes `SPIN_TURNS` times around
+ * a circle (a turn of the wrist). `SPIN_LEAN` is the sine of the angle of the stick against the vertical.
+ */
+const SPIN = gripAt([0.1, -0.2, -0.52], [0, 1, 0], [0, 0, -1]);
+const SPIN_LEAN = 0.72;
+const SPIN_TURNS = 1.5;
+const SPIN_FROM = 0.12;
+const SPIN_TO = 0.72;
+/**
+ * Staff, in two hands. The frame is the frame of the katana in the right hand (the rear hand): the long end of the staff
+ * looks where the blade looks. The left hand holds the staff `STAFF_HANDS` metres nearer to that end.
+ */
+const STAFF_REST = gripAt([0.25, -0.31, -0.3], [-0.42, 0.42, -0.8], [0.1, -0.8, -0.55]);
+export const STAFF_HANDS = 0.42;
+/** Wide strikes of the staff, used in turn: down from the right shoulder, then flat from the left to the right. */
+const STAFF_STRIKES = [
+  cut([0.3, -0.1, -0.3], [0.45, 0.85, -0.15], [0.06, -0.3, -0.4], [-0.8, -0.3, -0.55]),
+  cut([0.02, -0.26, -0.3], [-0.9, 0.2, -0.25], [0.28, -0.24, -0.4], [0.75, 0.02, -0.65]),
+];
+/** Thrust: the staff goes back along its line, then out to the target. */
+const STAFF_THRUST = cut([0.27, -0.2, -0.1], [-0.14, 0.04, -1], [0.17, -0.17, -0.62], [-0.1, 0.02, -1], [0.1, -0.8, -0.55]);
+/** Parts of a staff strike as fractions of its time. The simulation hits at the end of the strike part. */
+const S_RAISE = 0.16;
+const S_STRIKE = 0.36;
+const S_HOLD = 0.5;
 // Left hand: thumb up, palm to the centre, a star between thumb and fingers. Cocked across the body, then flicked out.
 const LEFT_REST: Pose = [-0.23, -0.25, -0.42, 0.55, -0.35, 2.35];
 const LEFT_EMPTY: Pose = [-0.27, -0.27, -0.4, 0.75, -0.35, 1.6];
+/** Left hand when the right hand has a weapon: open and low, ready for balance. */
+const LEFT_FREE: Pose = [-0.27, -0.3, -0.4, 0.85, -0.3, 1.45];
+/**
+ * Nunchaku in two hands: the sticks in one line in front of the chest, the chain tight between them.
+ * This is the frame of the stick in the right hand; `otherStick()` gives the frame of the stick in the left hand.
+ */
+export const NUNCHAKU_BOTH = gripAt([0.2, -0.18, -0.5], [-1, 0.1, 0.05], [0, 0.6, -0.8]);
 const LEFT_COCKED: Pose = [-0.02, -0.2, -0.34, 0.35, -1, 1.9];
 const LEFT_OUT: Pose = [-0.2, -0.16, -0.62, 0.15, 0.25, 0.7];
+
+/**
+ * Bare hands. All poses are for the left hand (wrist at the place, fingers along -Z before the rotation); the right
+ * hand uses the mirror image. The fist is upright (thumb on top), as in the chain punches of southern kung fu.
+ */
+const GUARD_LEAD: Pose = [-0.17, -0.21, -0.47, 0.95, -0.15, 1.45];
+const GUARD_REAR: Pose = [-0.21, -0.25, -0.4, 1.0, -0.2, 1.5];
+const PUNCH_OUT: Pose = [-0.035, -0.1, -0.84, 0.1, 0.1, 1.5];
+const PALM_WIND: Pose = [-0.16, -0.22, -0.36, 1.15, 0, 0.5];
+const PALM_OUT: Pose = [-0.115, -0.1, -0.74, 1.32, 0, 0.22];
+const ELBOW_WIND: Pose = [-0.34, -0.2, -0.3, 0.55, -0.4, 1.1];
+const ELBOW_END: Pose = [0.07, -0.13, -0.36, 0.15, -1.45, 0.2];
+/** In a kick the arms open for balance. */
+const KICK_LEAD: Pose = [-0.3, -0.24, -0.44, 0.8, 0.1, 1.5];
+const KICK_REAR: Pose = [-0.34, -0.3, -0.34, 0.7, 0.2, 1.5];
+/** Time to put the katana away or to draw it, in seconds. The hands go below the view and come back. */
+const SWAP_SECONDS = 0.34;
+const SWAP_DROP = 0.42;
+/** Direction from the wrist to the elbow in camera space, for a hand at rest and for the elbow strike. */
+const ELBOW_REST: Triple = [0.3, -0.62, 0.72];
+const ELBOW_STRIKE: Triple = [0.85, -0.05, -0.35];
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 const clamp01 = (v: number): number => clamp(v, 0, 1);
@@ -87,12 +160,54 @@ function mix(a: Pose, b: Pose, k: number, out: Pose): void {
   for (let i = 0; i < 6; i++) out[i] = a[i]! + (b[i]! - a[i]!) * k;
 }
 
+/** Pose of the right hand that is the mirror image of a left-hand pose. */
+function mirrorPose(p: Pose, out: Pose): Pose {
+  out[0] = -p[0];
+  out[1] = p[1];
+  out[2] = p[2];
+  out[3] = p[3];
+  out[4] = -p[4];
+  out[5] = -p[5];
+  return out;
+}
+
+const mixQuat = new THREE.Quaternion();
+
+/** `out` can be one of the two grips. */
 function mixGrip(a: Grip, b: Grip, k: number, out: Grip): void {
   out.pos.lerpVectors(a.pos, b.pos, k);
-  out.quat.slerpQuaternions(a.quat, b.quat, k);
+  // `slerpQuaternions` gives a wrong result when the target is also its second quaternion.
+  out.quat.copy(mixQuat.slerpQuaternions(a.quat, b.quat, k));
 }
 
 const newGrip = (): Grip => ({ pos: RIGHT_REST.pos.clone(), quat: RIGHT_REST.quat.clone() });
+
+/** Changes a grip into its mirror image: the same grip for the other hand. */
+function mirrorGrip(g: Grip): Grip {
+  g.pos.x = -g.pos.x;
+  g.quat.set(g.quat.x, -g.quat.y, -g.quat.z, g.quat.w);
+  return g;
+}
+
+/** Frame of the second stick of the nunchaku for a hold in two hands, from the frame of the first stick. */
+function otherStick(g: Grip, out: Grip): Grip {
+  out.pos.copy(OTHER_STICK.position).applyQuaternion(g.quat).add(g.pos);
+  out.quat.copy(g.quat).multiply(OTHER_STICK.quaternion);
+  return out;
+}
+
+/** Weapon frame of a left hand with the wrist in `pose`. */
+function gripOfLeftHand(pose: Pose): Grip {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pose[3], pose[4], pose[5]));
+  const pos = KATANA_IN_LEFT_HAND.position.clone().applyQuaternion(q).add(new THREE.Vector3(pose[0], pose[1], pose[2]));
+  return { pos, quat: q.multiply(KATANA_IN_LEFT_HAND.quaternion) };
+}
+
+/** Weapon frames of the hand that does not hold the nunchaku, and of the two-hand hold seen from the left hand. */
+const NUNCHAKU_FREE_LEFT = gripOfLeftHand(LEFT_FREE);
+const NUNCHAKU_FREE_RIGHT = mirrorGrip(gripOfLeftHand(LEFT_FREE));
+const NUNCHAKU_BOTH_LEFT = otherStick(NUNCHAKU_BOTH, newGrip());
+const WRIST_IN_LEFT_GRIP = KATANA_IN_LEFT_HAND.quaternion.clone().invert();
 
 /**
  * Four-point throwing star: sharpened edges (wide bevel), centre hole and a raised ring on both faces.
@@ -313,7 +428,8 @@ export function createKatana(): Katana {
 }
 
 /**
- * First-person weapons of the player: katana in the right hand, throwing stars in the left hand.
+ * First-person hands of the player with the selected weapon: bare fists, katana or nunchaku in the right hand,
+ * the staff in two hands, or throwing stars in the left hand.
  * It is a child of the camera. All motion here is view-only; the simulation decides hits.
  */
 export class ViewModel {
@@ -341,6 +457,41 @@ export class ViewModel {
   private readonly leftBase: Pose = [...LEFT_REST];
   private readonly samplePose = newGrip();
   private swingTime = -1;
+  private strike: StrikeKind = 'katana';
+  private strikeTime = -1;
+  /** The weapon that the player wants, the one that the hands show, and the progress of the change (-1 = none). */
+  private weapon: Weapon = 'katana';
+  private shown: Weapon = 'katana';
+  private swapTime = -1;
+  private readonly katana: THREE.Group;
+  private readonly nunchaku = new Nunchaku();
+  private readonly gravity = new THREE.Vector3();
+  /** View time since the last `update()`, for the swing of the free stick. */
+  private pending = 0;
+  private nunchakuStrike = NUNCHAKU_STRIKE_COUNT - 1;
+  private readonly staff = createWeapon('staff');
+  private staffStrike = STAFF_STRIKES.length - 1;
+  /** Which hand holds the nunchaku, and the hand that the stick is in now (it follows at the next frame). */
+  private readonly hands = new NunchakuHands();
+  private heldSide: HandSide = 1;
+  /** Weapon frame of the left hand (a child of `left`). */
+  private readonly leftGrip = new THREE.Group();
+  /** Frames of the stick in the hand that holds the nunchaku, in the other hand and in the left hand. */
+  private readonly ownGrip = newGrip();
+  private readonly otherGrip = newGrip();
+  private readonly leftStick = newGrip();
+  /** A strike or a change of hands starts from this frame; `stickBlend` is the time since then. */
+  private readonly stickFrom = newGrip();
+  private stickBlend = 1;
+  private readonly addRight: Pose = [0, 0, 0, 0, 0, 0];
+  private readonly addLeft: Pose = [0, 0, 0, 0, 0, 0];
+  private readonly fistRight: Pose = [...GUARD_REAR];
+  private readonly fistLeft: Pose = [...GUARD_LEAD];
+  private readonly scratchPose: Pose = [0, 0, 0, 0, 0, 0];
+  private readonly spinGrip = newGrip();
+  private readonly elbowDir = new THREE.Vector3();
+  private elbowLead = 0;
+  private palmsOpen = 0;
   private cut = CUT_COUNT - 1;
   /** 1 = the hand has no star (loose fist, lower). */
   private empty = 0;
@@ -358,6 +509,7 @@ export class ViewModel {
     };
 
     const katana = createKatana();
+    this.katana = katana.group;
     this.bladeBlood = katana.bloodMaterial;
     this.bloodMesh = katana.bloodMesh;
 
@@ -367,7 +519,8 @@ export class ViewModel {
     this.rightHand.pose(HAND_POSES.grip);
     this.rightForearm = createForearm(hands);
     this.rightForearm.position.copy(this.rightHand.root.position);
-    this.right.add(katana.group, this.rightHand.root, this.rightForearm);
+    this.staff.visible = false;
+    this.right.add(katana.group, this.nunchaku.held, this.staff, this.rightHand.root, this.rightForearm);
 
     // `left` is the frame of the left hand: wrist at the origin, fingers along -Z.
     this.star = mesh(shurikenGeometry, shurikenMaterial);
@@ -375,7 +528,9 @@ export class ViewModel {
     this.star.quaternion.copy(STAR_IN_HAND.quaternion);
     this.star.scale.setScalar(HAND_STAR_SCALE);
     this.leftForearm = createForearm(hands);
-    this.left.add(this.leftHand.root, this.star, this.leftForearm);
+    this.leftGrip.position.copy(KATANA_IN_LEFT_HAND.position);
+    this.leftGrip.quaternion.copy(KATANA_IN_LEFT_HAND.quaternion);
+    this.left.add(this.leftHand.root, this.star, this.leftForearm, this.leftGrip);
 
     // Light streak behind the blade during the cut.
     const trailGeometry = new THREE.BufferGeometry();
@@ -395,18 +550,57 @@ export class ViewModel {
     this.trail.frustumCulled = false;
     this.trail.visible = false;
 
-    this.root.add(this.right, this.left, this.trail);
+    this.root.add(this.right, this.left, this.trail, this.nunchaku.loose);
+    this.nunchaku.setVisible(false);
     this.root.traverse((o) => {
       o.castShadow = false;
       o.receiveShadow = false;
     });
   }
 
-  swing(): void {
+  /** A strike started in the simulation. */
+  swing(strike: StrikeKind = 'katana'): void {
+    this.strike = strike;
+    this.strikeTime = 0;
+    if (strike === 'nunchaku') this.nunchakuStrike = (this.nunchakuStrike + 1) % NUNCHAKU_STRIKE_COUNT;
+    if (strike === 'nunchaku' || strike === 'spin') {
+      this.hands.strike();
+      this.blendSticks(this.ownGrip);
+    }
+    if (strike === 'staff') this.staffStrike = (this.staffStrike + 1) % STAFF_STRIKES.length;
+    if (strike !== 'katana' && strike !== 'staff' && strike !== 'thrust') return;
     this.rightFrom.pos.copy(this.rightPose.pos);
     this.rightFrom.quat.copy(this.rightPose.quat);
+    if (strike !== 'katana') return;
     this.cut = (this.cut + 1) % CUT_COUNT;
     this.swingTime = 0;
+  }
+
+  /** The weapon of the player in the simulation. For a change the hands go down out of the view and come back. */
+  setWeapon(weapon: Weapon, instant = false): void {
+    if (weapon === this.weapon) return;
+    this.weapon = weapon;
+    if (instant) {
+      this.shown = weapon;
+      this.swapTime = -1;
+    } else if (this.swapTime < 0) {
+      this.swapTime = 0;
+    }
+  }
+
+  /** The strike that runs or ran last. */
+  get strikeKind(): StrikeKind {
+    return this.strike;
+  }
+
+  /** Time of the running strike in seconds, or -1. */
+  get strikeSeconds(): number {
+    return this.strikeTime;
+  }
+
+  /** The weapon that the hands show now. */
+  get shownWeapon(): Weapon {
+    return this.shown;
   }
 
   throwStar(): void {
@@ -419,9 +613,19 @@ export class ViewModel {
     return this.swingTime >= 0 ? this.swingTime / SWING_SECONDS : -1;
   }
 
-  /** Which of the cuts runs or ran last (0 .. `CUT_COUNT` - 1). */
+  /** Which of the katana cuts or of the nunchaku strikes runs or ran last. */
   get cutIndex(): number {
-    return this.cut;
+    return this.shown === 'nunchaku' ? this.nunchakuStrike : this.shown === 'staff' ? this.staffStrike : this.cut;
+  }
+
+  /** The hand that holds the nunchaku (1 = right, -1 = left). */
+  get nunchakuHolder(): HandSide {
+    return this.hands.holder;
+  }
+
+  /** 0..1: how much the other hand holds the free stick of the nunchaku. */
+  get nunchakuBoth(): number {
+    return this.hands.both;
   }
 
   /** Fraction 0..1 of the running throw, or -1. */
@@ -442,6 +646,18 @@ export class ViewModel {
   /** `ammo` is the number of stars that remain. */
   advance(dt: number, ammo: number): void {
     if (this.swingTime >= 0 && (this.swingTime += dt) > SWING_SECONDS) this.swingTime = -1;
+    if (this.strikeTime >= 0 && (this.strikeTime += dt) > STRIKE_SECONDS[this.strike]) this.strikeTime = -1;
+    this.stickBlend += dt;
+    if (this.shown === 'nunchaku') this.hands.advance(dt, this.stickTime() < 0 ? -1 : this.stickTime() / STRIKE_SECONDS[this.strike]);
+    else this.hands.reset();
+    if (this.swapTime >= 0) {
+      const before = this.swapTime;
+      this.swapTime += dt;
+      // The hands are below the view at the middle of the change: this is the moment to change what they hold.
+      if (before < SWAP_SECONDS / 2 && this.swapTime >= SWAP_SECONDS / 2) this.shown = this.weapon;
+      if (this.swapTime > SWAP_SECONDS) this.swapTime = this.shown === this.weapon ? -1 : 0;
+    }
+    this.pending += dt;
     if (this.throwTime >= 0 && (this.throwTime += dt) > THROW_SECONDS) this.throwTime = -1;
     this.ammo = ammo;
     this.empty += ((ammo <= 0 && this.throwTime < 0 ? 1 : 0) - this.empty) * Math.min(1, dt * 7);
@@ -460,47 +676,222 @@ export class ViewModel {
     const lagZ = m.forward * 0.012 * m.stride;
     const roll = -m.strafe * 0.07 + clamp(-m.turnYaw * 0.012, -0.08, 0.08);
     const breath = m.breathWave;
-    const busy = this.swingTime >= 0 ? 0.3 : 1;
+    const busy = this.swingTime >= 0 || this.strikeTime >= 0 ? 0.3 : 1;
+
+    const shown = this.shown;
+    // The right hand is a fist when it holds nothing; the left hand is a fist only in the bare-hand guard.
+    const fists = shown === 'fists' || shown === 'shuriken';
+    const sticks = shown === 'nunchaku';
+    const pole = shown === 'staff';
+    // Change of the weapon: the two hands go down out of the view and come back.
+    const swap = this.swapTime >= 0 ? Math.sin(Math.PI * clamp01(this.swapTime / SWAP_SECONDS)) * SWAP_DROP : 0;
+    this.katana.visible = shown === 'katana';
+    if (!sticks) this.holdSticks(1);
+    this.staff.visible = pole;
+    this.nunchaku.setVisible(sticks);
+    this.fistPoses();
 
     const r = this.rightPose;
-    this.swingPose(this.swingTime, r);
-    if (this.swingTime >= 0 && this.swingTime < BLEND_SECONDS) mixGrip(this.rightFrom, r, smooth(this.swingTime / BLEND_SECONDS), r);
+    if (fists) {
+      this.gripOfHand(this.fistRight, r);
+    } else if (sticks) {
+      this.sticksPose(r, this.leftStick);
+    } else if (pole) {
+      const t = this.strike === 'staff' || this.strike === 'thrust' ? this.strikeTime : -1;
+      this.staffPose(t, r);
+      if (t >= 0 && t < BLEND_SECONDS) mixGrip(this.rightFrom, r, smooth(t / BLEND_SECONDS), r);
+      // The left hand is on the staff, nearer to its long end.
+      const l = this.leftStick;
+      l.pos.set(0, 0, -STAFF_HANDS).applyQuaternion(r.quat).add(r.pos);
+      l.quat.copy(r.quat);
+    } else {
+      this.swingPose(this.swingTime, r);
+      if (this.swingTime >= 0 && this.swingTime < BLEND_SECONDS) mixGrip(this.rightFrom, r, smooth(this.swingTime / BLEND_SECONDS), r);
+    }
+    r.pos.y -= swap;
+    // The nunchaku can be in the left hand; in a change of hands the two hands hold it.
+    const leftHolds = sticks && this.hands.holder < 0;
+    const both = sticks ? this.hands.both : 0;
+    if (fists) this.rightHand.pose(HAND_POSES.fist, HAND_POSES.open, this.palmsOpen);
+    else if (leftHolds) this.rightHand.pose(HAND_POSES.relaxed, HAND_POSES.grip, both);
+    else this.rightHand.pose(HAND_POSES.grip);
+    // Small motion on top of the poses: position and angles for the right hand and for the left hand.
     // In a crouch the hands come in and the blade turns flat, ready for a low cut.
     const low = m.crouch * busy;
-    this.right.position.set(
-      r.pos.x + bobX + lagX * busy - 0.02 * low, r.pos.y + bobY + lagY + breath * 0.0035 + 0.015 * low, r.pos.z + lagZ,
-    );
-    this.scratchEuler.set(
+    const leftBreath = Math.sin(m.breath - 0.7);
+    const ar = this.addRight;
+    const al = this.addLeft;
+    ar.splice(
+      0, 6, bobX + lagX * busy - 0.02 * low, bobY + lagY + breath * 0.0035 + 0.015 * low, lagZ,
       (clamp(m.turnPitch * 0.014, -0.08, 0.08) + breath * 0.012 + m.landing * 0.6) * busy,
-      clamp(-m.turnYaw * 0.02, -0.12, 0.12) * busy,
-      roll * busy - 0.22 * low,
+      clamp(-m.turnYaw * 0.02, -0.12, 0.12) * busy, roll * busy - 0.22 * low,
     );
-    this.right.quaternion.setFromEuler(this.scratchEuler).multiply(r.quat);
+    // The left hand moves against the right hand when the player walks.
+    al.splice(
+      0, 6, -bobX + lagX * 1.25, -bobY + lagY * 1.2 + leftBreath * 0.004, -lagZ,
+      clamp(m.turnPitch * 0.016, -0.1, 0.1) + leftBreath * 0.014 + m.landing * 0.7,
+      clamp(-m.turnYaw * 0.024, -0.14, 0.14), roll * 1.2 + 0.15 * m.crouch,
+    );
+    // Two hands on the sticks or on the staff move as one.
+    const joined = pole ? 1 : both;
+    if (joined > 0) {
+      if (leftHolds) mix(ar, al, joined, ar);
+      else mix(al, ar, joined, al);
+    }
+    this.right.position.set(r.pos.x + ar[0], r.pos.y + ar[1], r.pos.z + ar[2]);
+    this.right.quaternion.setFromEuler(this.scratchEuler.set(ar[3], ar[4], ar[5])).multiply(r.quat);
     // The forearm always goes from the wrist toward the player's right elbow (down, right, back in camera space),
     // whatever the weapon rotation is. This keeps the arm believable during the swing.
-    this.aimForearm(this.rightForearm, this.right, 0.3);
+    this.elbowDir.set(...ELBOW_REST).lerp(this.scratchDir.set(...ELBOW_STRIKE), fists ? this.elbowLead : 0);
+    this.aimForearm(this.rightForearm, this.right, this.elbowDir);
     this.bladeBlood.opacity = Math.min(1, this.blood * 1.6);
     this.bloodMesh.visible = this.blood > 0.01;
     this.updateTrail();
 
     const l = this.leftPose;
     const u = this.throwTime >= 0 ? this.throwTime / THROW_SECONDS : -1;
-    this.throwPose(u, l);
+    // Bare hands: the left hand is the lead fist. With a weapon in the right hand it is free. The stars are in the left hand.
+    const stars = shown === 'shuriken' || u >= 0;
+    const leftFist = shown === 'fists' && u < 0;
+    if (leftFist) l.splice(0, 6, ...this.fistLeft);
+    else if (stars) this.throwPose(u, l);
+    else l.splice(0, 6, ...LEFT_FREE);
     if (this.throwTime >= 0 && this.throwTime < BLEND_SECONDS) mix(this.leftFrom, l, smooth(this.throwTime / BLEND_SECONDS), l);
-    // The left hand moves against the right hand when the player walks.
-    const leftBreath = Math.sin(m.breath - 0.7);
-    this.left.position.set(l[0] - bobX + lagX * 1.25, l[1] - bobY + lagY * 1.2 + leftBreath * 0.004, l[2] - lagZ);
-    this.left.rotation.set(
-      l[3] + clamp(m.turnPitch * 0.016, -0.1, 0.1) + leftBreath * 0.014 + m.landing * 0.7,
-      l[4] + clamp(-m.turnYaw * 0.024, -0.14, 0.14),
-      l[5] + roll * 1.2 + 0.15 * m.crouch,
-    );
+    l[1] -= swap;
+    const onStick = (sticks || pole) && u < 0;
+    if (onStick) {
+      // The left hand goes with its weapon frame: free, on the free stick, or with the nunchaku.
+      const g = this.leftStick;
+      this.scratchQuat.copy(g.quat).multiply(WRIST_IN_LEFT_GRIP);
+      this.scratchDir.copy(KATANA_IN_LEFT_HAND.position).applyQuaternion(this.scratchQuat);
+      const wrist = this.scratchDir.negate().add(g.pos);
+      this.left.position.set(wrist.x + al[0], wrist.y - swap + al[1], wrist.z + al[2]);
+      this.left.quaternion.setFromEuler(this.scratchEuler.set(al[3], al[4], al[5])).multiply(this.scratchQuat);
+    } else {
+      this.left.position.set(l[0] + al[0], l[1] + al[1], l[2] + al[2]);
+      this.left.rotation.set(l[3] + al[3], l[4] + al[4], l[5] + al[5]);
+    }
     // Fingers open at the release and close again on the next star. Without a star the hand is a loose fist.
     const open = u < 0 ? 0 : smooth(clamp01((u - 0.18) / 0.14)) * (1 - smooth(clamp01((u - 0.7) / 0.2)));
     if (u >= 0) this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.open, open);
+    else if (leftHolds || pole) this.leftHand.pose(HAND_POSES.grip);
+    else if (sticks) this.leftHand.pose(HAND_POSES.relaxed, HAND_POSES.grip, both);
+    else if (leftFist) this.leftHand.pose(HAND_POSES.fist, HAND_POSES.open, this.palmsOpen);
+    else if (!stars) this.leftHand.pose(HAND_POSES.relaxed);
     else this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.fist, smooth(clamp01(this.empty)));
-    this.star.visible = (u >= 0 && u < 0.2) || (this.ammo > 0 && (u < 0 || u > 0.78));
-    this.aimForearm(this.leftForearm, this.left, -0.3);
+    this.star.visible = (u >= 0 && u < 0.2) || (shown === 'shuriken' && this.ammo > 0 && (u < 0 || u > 0.78));
+    this.aimForearm(this.leftForearm, this.left, this.elbowDir.set(-ELBOW_REST[0], ELBOW_REST[1], ELBOW_REST[2]));
+    if (sticks) {
+      this.root.getWorldQuaternion(this.scratchQuat).invert();
+      this.nunchaku.step(
+        this.pending, this.gravity.set(0, -1, 0).applyQuaternion(this.scratchQuat), leftHolds ? this.right : this.leftGrip, both,
+      );
+    }
+    this.pending = 0;
+  }
+
+  /** Time of the nunchaku strike that runs, in seconds, or -1. */
+  private stickTime(): number {
+    return this.strike === 'nunchaku' || this.strike === 'spin' ? this.strikeTime : -1;
+  }
+
+  /** The next poses of the nunchaku start from `from`, so that the motion does not jump. */
+  private blendSticks(from: Grip): void {
+    this.stickFrom.pos.copy(from.pos);
+    this.stickFrom.quat.copy(from.quat);
+    this.stickBlend = 0;
+  }
+
+  /** Puts the held stick into the hand that holds the nunchaku now. */
+  private holdSticks(side: HandSide): void {
+    if (side === this.heldSide) return;
+    this.heldSide = side;
+    (side > 0 ? this.right : this.leftGrip).add(this.nunchaku.held);
+    // The two hands hold the sticks at this moment: the stick of the other hand becomes the held one.
+    this.nunchaku.flip();
+    this.blendSticks(this.otherGrip);
+  }
+
+  /**
+   * Weapon frames of the two hands with the nunchaku: the hand that holds it does the strikes (the left hand does the
+   * mirror image), the other hand is free. In a change of hands the two hands hold the sticks in one line.
+   */
+  private sticksPose(right: Grip, left: Grip): void {
+    const side = this.hands.holder;
+    this.holdSticks(side);
+    const own = this.ownGrip;
+    const other = this.otherGrip;
+    this.nunchakuPose(this.stickTime(), own);
+    if (side < 0) mirrorGrip(own);
+    if (this.stickBlend < BLEND_SECONDS) mixGrip(this.stickFrom, own, smooth(this.stickBlend / BLEND_SECONDS), own);
+    const both = this.hands.both;
+    if (both > 0) mixGrip(own, side > 0 ? NUNCHAKU_BOTH : NUNCHAKU_BOTH_LEFT, both, own);
+    otherStick(own, other);
+    mixGrip(side > 0 ? NUNCHAKU_FREE_LEFT : NUNCHAKU_FREE_RIGHT, other, both, other);
+    const [r, l] = side > 0 ? [own, other] : [other, own];
+    mixGrip(r, r, 0, right);
+    mixGrip(l, l, 0, left);
+  }
+
+  /**
+   * Poses of the two bare hands for the running strike: guard, then out to the target at the hit moment, a short
+   * hold, then back to the guard. The lead hand is the left one.
+   */
+  private fistPoses(): void {
+    const right = this.scratchPose;
+    const left = this.fistLeft;
+    left.splice(0, 6, ...GUARD_LEAD);
+    right.splice(0, 6, ...GUARD_REAR);
+    this.elbowLead = 0;
+    this.palmsOpen = 0;
+    const strike = this.strike;
+    const weapon = strike === 'katana' || strike === 'nunchaku' || strike === 'spin' || strike === 'staff' || strike === 'thrust';
+    const t = weapon ? -1 : this.strikeTime;
+    if (t >= 0) {
+      const u = t / STRIKE_SECONDS[strike];
+      // Out and back: 0 at the guard, 1 at the target.
+      const out = (start: number, hit: number, hold: number): number =>
+        u < start ? 0 : u < hit ? easeOut((u - start) / (hit - start)) : u < hold ? 1 : 1 - smooth(clamp01((u - hold) / (1 - hold)));
+      if (strike === 'jab') {
+        mix(GUARD_LEAD, PUNCH_OUT, out(0, 0.32, 0.5), left);
+      } else if (strike === 'cross') {
+        mix(GUARD_REAR, PUNCH_OUT, out(0, 0.32, 0.5), right);
+        // The lead hand comes back to cover the chin.
+        mix(GUARD_LEAD, GUARD_REAR, out(0, 0.3, 0.6) * 0.6, left);
+      } else if (strike === 'palms') {
+        const k = out(0.1, 0.3, 0.55);
+        const wind = smooth(clamp01(u / 0.1)) * (1 - k);
+        mix(GUARD_LEAD, PALM_WIND, wind, left);
+        mix(GUARD_REAR, PALM_WIND, wind, right);
+        if (k > 0) {
+          mix(PALM_WIND, PALM_OUT, k, left);
+          mix(PALM_WIND, PALM_OUT, k, right);
+        }
+        this.palmsOpen = smooth(clamp01(u / 0.12)) * (1 - smooth(clamp01((u - 0.7) / 0.3)));
+      } else if (strike === 'elbow') {
+        const k = out(0.16, 0.36, 0.62);
+        const wind = smooth(clamp01(u / 0.16)) * (1 - smooth(clamp01((u - 0.16) / 0.2)));
+        mix(GUARD_REAR, ELBOW_WIND, wind, right);
+        if (k > 0) mix(right, ELBOW_END, k, right);
+        this.elbowLead = k;
+        mix(GUARD_LEAD, GUARD_REAR, k * 0.8, left);
+      } else if (isKick(strike)) {
+        const k = out(0, 0.3, 0.6);
+        mix(GUARD_LEAD, KICK_LEAD, k, left);
+        mix(GUARD_REAR, KICK_REAR, k, right);
+      }
+    }
+    mirrorPose(right, this.fistRight);
+  }
+
+  /** Place of the katana frame for a right hand with the wrist in `pose` (the hand is a child of that frame). */
+  private gripOfHand(pose: Pose, out: Grip): void {
+    this.scratchQuat.setFromEuler(this.scratchEuler.set(pose[3], pose[4], pose[5]));
+    out.pos.copy(KATANA_IN_HAND.position).applyQuaternion(this.scratchQuat);
+    out.pos.x += pose[0];
+    out.pos.y += pose[1];
+    out.pos.z += pose[2];
+    out.quat.copy(this.scratchQuat).multiply(KATANA_IN_HAND.quaternion);
   }
 
   /** Pose of the right hand at `time` seconds into the swing (negative = rest). */
@@ -515,6 +906,48 @@ export class ViewModel {
     else if (u < U_CUT) mixGrip(wind, end, smooth((u - U_RAISE) / (U_CUT - U_RAISE)), out);
     else if (u < U_HOLD) mixGrip(end, end, 0, out);
     else mixGrip(end, RIGHT_REST, smooth(clamp01((u - U_HOLD) / (1 - U_HOLD))), out);
+  }
+
+  /** Pose of the right hand with the staff at `time` seconds into the strike that runs (negative = rest). */
+  private staffPose(time: number, out: Grip): void {
+    const rest = STAFF_REST;
+    if (time < 0) {
+      mixGrip(rest, rest, 0, out);
+      return;
+    }
+    const u = time / STRIKE_SECONDS[this.strike];
+    const { wind, end } = this.strike === 'thrust' ? STAFF_THRUST : STAFF_STRIKES[this.staffStrike]!;
+    if (u < S_RAISE) mixGrip(rest, wind, easeOut(u / S_RAISE), out);
+    else if (u < S_STRIKE) mixGrip(wind, end, smooth((u - S_RAISE) / (S_STRIKE - S_RAISE)), out);
+    else if (u < S_HOLD) mixGrip(end, end, 0, out);
+    else mixGrip(end, rest, smooth(clamp01((u - S_HOLD) / (1 - S_HOLD))), out);
+  }
+
+  /** Pose of the hand with the nunchaku at `time` seconds into the strike that runs (negative = rest). */
+  private nunchakuPose(time: number, out: Grip): void {
+    const rest = NUNCHAKU_REST;
+    if (time < 0) {
+      mixGrip(rest, rest, 0, out);
+      return;
+    }
+    const u = time / STRIKE_SECONDS[this.strike];
+    if (this.strike === 'spin') {
+      // The chain end of the held stick goes around above the hand; the free stick flies out on its circle.
+      const k = clamp01((u - SPIN_FROM) / (SPIN_TO - SPIN_FROM));
+      const angle = 0.6 - smooth(k) * SPIN_TURNS * Math.PI * 2;
+      const spin = this.spinGrip;
+      this.scratchDir.set(Math.cos(angle) * SPIN_LEAN, Math.sqrt(1 - SPIN_LEAN * SPIN_LEAN), Math.sin(angle) * SPIN_LEAN);
+      spin.quat.setFromUnitVectors(UP, this.scratchDir).multiply(SPIN.quat);
+      spin.pos.copy(SPIN.pos);
+      const weight = smooth(clamp01(u / SPIN_FROM)) * (1 - smooth(clamp01((u - SPIN_TO) / (1 - SPIN_TO))));
+      mixGrip(rest, spin, weight, out);
+      return;
+    }
+    const { wind, end } = NUNCHAKU_STRIKES[this.nunchakuStrike]!;
+    if (u < N_RAISE) mixGrip(rest, wind, easeOut(u / N_RAISE), out);
+    else if (u < N_STRIKE) mixGrip(wind, end, smooth((u - N_RAISE) / (N_STRIKE - N_RAISE)), out);
+    else if (u < N_HOLD) mixGrip(end, end, 0, out);
+    else mixGrip(end, rest, smooth(clamp01((u - N_HOLD) / (1 - N_HOLD))), out);
   }
 
   /** Pose of the left hand at fraction `u` of the throw (negative = rest). */
@@ -558,8 +991,9 @@ export class ViewModel {
     this.trail.visible = true;
   }
 
-  private aimForearm(forearm: THREE.Group, hand: THREE.Group, side: number): void {
-    this.scratchDir.set(side, -0.62, 0.72).normalize().applyQuaternion(this.scratchQuat.copy(hand.quaternion).invert());
+  /** Turns a forearm so that it goes from the wrist toward the elbow. `elbow` is that direction in camera space. */
+  private aimForearm(forearm: THREE.Group, hand: THREE.Group, elbow: THREE.Vector3): void {
+    this.scratchDir.copy(elbow).normalize().applyQuaternion(this.scratchQuat.copy(hand.quaternion).invert());
     forearm.quaternion.setFromUnitVectors(DOWN, this.scratchDir);
   }
 }

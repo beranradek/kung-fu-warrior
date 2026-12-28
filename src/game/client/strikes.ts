@@ -1,0 +1,39 @@
+import type { StrikeKind, Weapon } from '../sim/index.ts';
+import type { HandSide } from './nunchakuHands.ts';
+
+/** Time that the view shows a strike, in seconds. The simulation decides the hit; this is only the motion. */
+export const STRIKE_SECONDS: Record<StrikeKind, number> = {
+  katana: 0.5, nunchaku: 0.4, spin: 0.62, staff: 0.46, thrust: 0.55, jab: 0.26, cross: 0.26, palms: 0.36, elbow: 0.58,
+  front: 0.55, roundhouse: 0.58, sweep: 0.6, flying: 0.58,
+};
+
+export type KickKind = 'front' | 'roundhouse' | 'sweep' | 'flying';
+
+export function isKick(strike: StrikeKind): strike is KickKind {
+  return strike === 'front' || strike === 'roundhouse' || strike === 'sweep' || strike === 'flying';
+}
+
+/** State of the attacks, taken from the view model so that all views of the player play the same motion. */
+export interface AttackState {
+  /** Fraction 0..1 of the katana swing, or -1. */
+  swing: number;
+  /** Which katana cut, nunchaku strike or staff strike runs or ran last (each weapon has its own row of motions). */
+  cut: number;
+  /** The strike that runs or ran last, and its time in seconds (-1 = no strike runs). */
+  strike: StrikeKind;
+  seconds: number;
+  /** Fraction 0..1 of the throw, or -1. */
+  throw: number;
+  ammo: number;
+  weapon: Weapon;
+  /** The weapon that the hands show. It follows `weapon` after the hands went down and came back. */
+  shown: Weapon;
+  /** The hand that holds the nunchaku, and 0..1 how much the other hand holds the free stick (`NunchakuHands`). */
+  holder: HandSide;
+  both: number;
+}
+
+export const newAttackState = (): AttackState => (
+  { swing: -1, cut: 0, strike: 'katana', seconds: -1, throw: -1, ammo: 0, weapon: 'katana', shown: 'katana', holder: 1,
+    both: 0 }
+);

@@ -4,16 +4,25 @@ import type { Entity } from '../../engine/sim/index.ts';
 import {
   Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, readRenderStats,
 } from '../../engine/view/index.ts';
-import type { CharacterTemplate, ClipName, ModelTemplate, RendererHandle, RenderStats } from '../../engine/view/index.ts';
-import { CBreakable, CEnemy, CPlayer, CProjectile, CProp, CRenderable, CTransform, eyeHeight } from '../sim/index.ts';
-import type { EnemyState, Game, GameEvent, Renderable, Transform } from '../sim/index.ts';
+import type {
+  CharacterTemplate, ClipName, GroundProbe, GroundSample, ModelTemplate, RendererHandle, RenderStats,
+} from '../../engine/view/index.ts';
+import {
+  CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, eyeHeight, gradeAlong, groundBelow, slopeSpeed,
+} from '../sim/index.ts';
+import type { EnemyState, Game, GameEvent, GroundHit, PickupKind, Renderable, Transform } from '../sim/index.ts';
 import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
 import { getTexture } from './textures.ts';
 import { HitEffects } from './effects.ts';
 import { HeroView } from './heroView.ts';
 import { PlayerBody } from './playerBody.ts';
-import type { AttackState } from './playerBody.ts';
+import { enemyGear } from './characters.ts';
+import { HAND_POSES } from './hand.ts';
+import { fitHands } from './handRig.ts';
+import { newAttackState } from './strikes.ts';
+import { animatePickup, createPickup } from './pickups.ts';
+import { createArrow, createWeapon, hold } from './weapons.ts';
 import { PlayerMotion } from './playerMotion.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 
@@ -36,12 +45,22 @@ interface EntityView {
   prev: Transform;
   curr: Transform;
   animator?: Animator;
+  /** The weapon in the hand of an enemy. */
+  weapon?: THREE.Object3D;
+  /** 0 = stands, 1 = lies on the ground (dead): the body then tilts with the slope below it. */
+  lying: number;
   spin: number;
 }
 
 const STATE_CLIP: Record<EnemyState, ClipName> = {
   idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', dead: 'death',
 };
+/** Time of the exit door to slide open, in seconds. */
+const DOOR_SECONDS = 1.6;
+const FORWARD = new THREE.Vector3(0, 0, -1);
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+/** Farther from the camera than this, the feet of an enemy follow the clip only. */
+const FOOTING_DISTANCE = 45;
 
 /** Camera behind the player: distance along the view, and the offset up and to the right, in metres. */
 const CHASE_DISTANCE = 3.1;
@@ -54,9 +73,11 @@ const CHASE_SIDE = 0.45;
  */
 export class SceneView {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.05, 250);
+  readonly camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.05, 900);
   /** Set by the HUD owner to react to player damage. */
   onPlayerDamage: (() => void) | undefined;
+  /** Set by the HUD owner: the player took a thing from the ground. */
+  onPickup: ((kind: PickupKind, amount: number) => void) | undefined;
 
   private readonly views = new Map<Entity, EntityView>();
   private readonly dynamicRoot = new THREE.Group();
@@ -70,7 +91,7 @@ export class SceneView {
   private readonly body: PlayerBody;
   /** The hero model, for the camera behind the player and outside cameras. Missing only if the character is not loaded. */
   private readonly hero: HeroView | undefined;
-  private readonly attack: AttackState = { swing: -1, cut: 0, throw: -1, ammo: 0 };
+  private readonly attack = newAttackState();
   private thirdPerson = false;
   private chaseLength = CHASE_DISTANCE;
   private readonly chaseDir = { x: 0, y: 0, z: 0 };
@@ -79,6 +100,10 @@ export class SceneView {
   private readonly pipeline: FramePipeline;
   private readonly lights: { light: THREE.PointLight; base: number; flicker: number; phase: number }[] = [];
   private viewTime = 0;
+  /** The two leaves of the exit door, the progress of their opening (-1 = shut) and the light behind them. */
+  private readonly doorLeaves: THREE.Mesh[] = [];
+  private doorOpening = -1;
+  private readonly exitLight = new THREE.PointLight(0xffc27a, 0, 14, 1.6);
   private readonly rain: Rain;
   private readonly effects = new HitEffects();
   private readonly shurikenGeometry = createShurikenGeometry();
@@ -113,6 +138,7 @@ export class SceneView {
     }
     this.buildEnvironment();
     this.buildStaticLevel();
+    this.buildExit();
     this.scene.add(this.effects.object);
     const env = game.level.environment;
     this.rain = new Rain(env.rain);
@@ -143,9 +169,23 @@ export class SceneView {
         this.views.set(entity, view);
       }
       copyTransform(view.curr, t);
+      if (view.kind === 'arrow') {
+        // An arrow looks along its flight. A stuck arrow keeps its last direction.
+        const proj = world.get(entity, CProjectile);
+        if (proj && !proj.stuck) {
+          view.object.quaternion.setFromUnitVectors(FORWARD, this.lookTarget.set(proj.vx, proj.vy, proj.vz).normalize());
+        }
+      }
       const enemy = world.get(entity, CEnemy);
       if (enemy && view.animator) {
-        view.animator.play(STATE_CLIP[enemy.state], enemy.state === 'dead' ? 0.08 : 0.15);
+        let clip = STATE_CLIP[enemy.state];
+        // Two attack clips in turn, for the kinds that have a second one. The follow-through plays on in `recover`.
+        if (enemy.state === 'windup' || enemy.state === 'recover') {
+          const second = enemy.attacks % 2 === 0 && view.animator.has('attack2');
+          const attack: ClipName = second ? 'attack2' : 'attack';
+          clip = enemy.state === 'windup' || (view.animator.clip === attack && !view.animator.finished) ? attack : 'idle';
+        }
+        view.animator.play(clip, enemy.state === 'dead' ? 0.08 : 0.15);
         // An enemy that knows about the player keeps its eyes on the player.
         const aware = enemy.state === 'chase' || enemy.state === 'windup' || enemy.state === 'recover';
         if (aware) {
@@ -168,6 +208,7 @@ export class SceneView {
 
   /** Advances view-only time: character animation, weapon swing, effects. */
   advance(dt: number): void {
+    this.frameDt = dt;
     for (const view of this.views.values()) {
       view.animator?.update(dt);
       if (view.kind === 'shuriken') {
@@ -184,6 +225,13 @@ export class SceneView {
       const wave = Math.sin(this.viewTime * 11 + l.phase) * 0.6 + Math.sin(this.viewTime * 23.7 + l.phase * 2.3) * 0.4;
       l.light.intensity = l.base * (1 + wave * 0.18 * l.flicker);
     }
+    if (this.doorOpening >= 0 && this.doorOpening < 1) {
+      this.doorOpening = Math.min(1, this.doorOpening + dt / DOOR_SECONDS);
+      const k = this.doorOpening * this.doorOpening * (3 - 2 * this.doorOpening);
+      this.doorLeaves.forEach((leaf, i) => (leaf.position.x = leaf.userData.shut + (i === 0 ? -1 : 1) * leaf.userData.width * 0.96 * k));
+    }
+    this.viewModel.setWeapon(pv.weapon);
+    this.attack.weapon = pv.weapon;
     this.motion.advance(dt, this.game.status === 'dead');
     this.viewModel.advance(dt, pv.shurikens);
     this.readAttack(pv.shurikens);
@@ -191,10 +239,21 @@ export class SceneView {
     this.effects.advance(dt);
   }
 
+  /**
+   * Puts all objects and the camera in their place for a frame, without a draw. `render` calls it. The test harness
+   * also calls it after each tick, so that motion that is smoothed per frame is the same as in the real-time loop.
+   */
+  pose(alpha: number): void {
+    for (const view of this.views.values()) {
+      this.applyTransform(view, alpha);
+      if (view.animator) this.standOnGround(view, view.animator);
+    }
+    this.updateCamera(alpha);
+  }
+
   /** Draws one frame. `alpha` (0..1) blends the last two simulation states. */
   render(alpha: number): RenderStats {
-    for (const view of this.views.values()) this.applyTransform(view, alpha);
-    this.updateCamera(alpha);
+    this.pose(alpha);
     this.viewModel.update();
     if (this.debugFlags.colliders) this.colliderDebug.update(this.game.physics.debugLines());
     this.rain.update(this.camera.position);
@@ -233,7 +292,11 @@ export class SceneView {
   private onEvent(event: GameEvent): void {
     switch (event.type) {
       case 'melee-swing':
-        this.viewModel.swing();
+        this.viewModel.swing(event.strike);
+        break;
+      case 'exit-open':
+        this.doorOpening = 0;
+        this.exitLight.intensity = 26;
         break;
       case 'shuriken-thrown':
         this.viewModel.throwStar();
@@ -270,8 +333,61 @@ export class SceneView {
         if (t && event.entity !== this.game.player) this.effects.pool(t.x + Math.sin(t.yaw) * 0.8, t.y, t.z + Math.cos(t.yaw) * 0.8);
         break;
       }
+      case 'pickup-dropped': {
+        // The staff on the ground is the staff of the guard: its hand is empty now.
+        const weapon = event.kind === 'staff' ? this.views.get(event.from)?.weapon : undefined;
+        if (weapon) weapon.visible = false;
+        break;
+      }
+      case 'pickup-taken':
+        this.onPickup?.(event.kind, event.amount);
+        break;
       default:
         break;
+    }
+  }
+
+  /**
+   * Door of the level exit: two leaves that slide into the walls when the level is clear. The collider is a part of
+   * the simulation; here is only the look. A warm light behind the door shows the way.
+   */
+  private buildExit(): void {
+    const exit = this.game.level.exit;
+    if (!exit) return;
+    const [x, y, z] = exit.door.pos;
+    const [sx, sy, sz] = exit.door.size;
+    const material = new THREE.MeshStandardMaterial({ color: exit.door.color, map: getTexture('door') ?? null, roughness: 0.75 });
+    const iron = new THREE.MeshStandardMaterial({ color: 0x24242a, metalness: 0.7, roughness: 0.5 });
+    this.sharedMaterials.push(material);
+    for (const side of [-1, 1]) {
+      const leaf = new THREE.Mesh(this.unitBox, material);
+      leaf.scale.set(sx / 2, sy, sz);
+      leaf.position.set(x + (side * sx) / 4, y, z);
+      leaf.userData = { shut: leaf.position.x, width: sx / 2 };
+      leaf.castShadow = true;
+      leaf.receiveShadow = true;
+      // Iron bands and a ring, on the two faces.
+      for (const h of [-0.32, 0.32]) {
+        const band = new THREE.Mesh(this.unitBox, iron);
+        band.scale.set(0.96, 0.05, 1.25);
+        band.position.y = h;
+        leaf.add(band);
+      }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 6, 16), iron);
+      ring.scale.set(1 / leaf.scale.x, 1 / leaf.scale.y, 1 / leaf.scale.z);
+      for (const face of [-1, 1]) {
+        const r = ring.clone();
+        r.position.set(-side * 0.36, -0.06, face * 0.62);
+        leaf.add(r);
+      }
+      this.doorLeaves.push(leaf);
+      this.scene.add(leaf);
+    }
+    this.exitLight.position.set(exit.zone.pos[0], y + 0.4, exit.zone.pos[2]);
+    this.scene.add(this.exitLight);
+    if (this.game.exitOpen) {
+      this.doorOpening = 0.999;
+      this.exitLight.intensity = 26;
     }
   }
 
@@ -297,15 +413,34 @@ export class SceneView {
   private createView(entity: Entity, renderable: Renderable, t: Transform): EntityView {
     let object: THREE.Object3D;
     let animator: Animator | undefined;
+    let weapon: THREE.Object3D | undefined;
     if (renderable.kind === 'character') {
       const template = this.characters.get(renderable.character);
       if (!template) throw new Error(`Character "${renderable.character}" is not loaded`);
       animator = new Animator(template);
-      animator.play('idle', 0);
       object = animator.root;
+      // Hands with fingers and the weapon of the kind. The model is in its rest pose here.
+      const gear = enemyGear[renderable.character];
+      if (gear) {
+        const tint = new THREE.Color().setRGB(...gear.tint, THREE.LinearSRGBColorSpace);
+        const hands = fitHands(object, { tint, cloth: gear.cloth, size: gear.size, detail: 'low' });
+        const armed = gear.weaponHand > 0 ? hands.right : hands.left;
+        const other = gear.weaponHand > 0 ? hands.left : hands.right;
+        armed.pose(gear.weapon === 'none' ? HAND_POSES.fist : HAND_POSES.grip);
+        other.pose(HAND_POSES[gear.other]);
+        if (gear.weapon !== 'none') {
+          weapon = createWeapon(gear.weapon);
+          hold(armed, gear.weaponHand, weapon, gear.turn);
+        }
+      }
+      animator.play('idle', 0);
     } else if (renderable.kind === 'shuriken') {
       object = new THREE.Mesh(this.shurikenGeometry, this.shurikenMaterial);
       object.castShadow = true;
+    } else if (renderable.kind === 'arrow') {
+      object = createArrow();
+    } else if (renderable.kind === 'pickup') {
+      object = createPickup(renderable.pickup, this.shurikenGeometry);
     } else {
       const model = this.models.get(renderable.material);
       if (model) {
@@ -328,7 +463,7 @@ export class SceneView {
     }
     this.dynamicRoot.add(object);
     if (this.debugFlags.skeleton && animator) this.setDebug({});
-    return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, spin: 0 };
+    return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, weapon, spin: 0, lying: 0 };
   }
 
   private applyTransform(view: EntityView, alpha: number): void {
@@ -336,9 +471,13 @@ export class SceneView {
     object.position.set(lerp(prev.x, curr.x, alpha), lerp(prev.y, curr.y, alpha), lerp(prev.z, curr.z, alpha));
     if (view.kind === 'character') {
       // Models face +Z; simulation yaw 0 looks along -Z.
-      object.rotation.y = lerpAngle(prev.yaw, curr.yaw, alpha) + Math.PI;
+      object.rotation.set(0, lerpAngle(prev.yaw, curr.yaw, alpha) + Math.PI + (view.animator?.yaw ?? 0), 0);
     } else if (view.kind === 'shuriken') {
       object.rotation.set(0.25, curr.yaw + view.spin, 0, 'YXZ');
+    } else if (view.kind === 'pickup') {
+      animatePickup(object, this.viewTime, curr.yaw);
+    } else if (view.kind === 'arrow') {
+      // The direction is set in `afterStep`.
     } else {
       this.quatA.set(prev.qx, prev.qy, prev.qz, prev.qw);
       this.quatB.set(curr.qx, curr.qy, curr.qz, curr.qw);
@@ -346,9 +485,56 @@ export class SceneView {
     }
   }
 
+  /**
+   * Visible ground below a point near `probeY`: the step of a flight of stairs, or the slope. The feet of the
+   * characters stand on it (`Footing`).
+   */
+  private readonly groundProbe: GroundProbe = (x: number, z: number, out: GroundSample): boolean => {
+    const hit = this.groundHit;
+    if (!groundBelow(this.game.world, this.game.physics, x, this.probeY, z, hit, 0.7, 1.3)) return false;
+    out.y = hit.stepY;
+    // A step is level; the slope below it is only for the physics.
+    out.gx = hit.stairs ? 0 : hit.gx;
+    out.gz = hit.stairs ? 0 : hit.gz;
+    return true;
+  };
+
+  /** Feet of an enemy on slopes and steps, lean of its back, pace of its walk; a dead body lies along the slope. */
+  private standOnGround(view: EntityView, animator: Animator): void {
+    const world = this.game.world;
+    const enemy = world.get(view.entity, CEnemy);
+    if (!enemy) return;
+    const ground = world.get(view.entity, CGround);
+    const dead = enemy.state === 'dead';
+    const moves = enemy.state === 'patrol' || enemy.state === 'chase';
+    const yaw = view.curr.yaw;
+    const grade = ground && moves ? gradeAlong(ground, -Math.sin(yaw), -Math.cos(yaw)) : 0;
+    animator.pace = slopeSpeed(grade);
+    const g = Math.max(-0.7, Math.min(0.7, grade));
+    this.probeY = view.object.position.y;
+    // Level ground needs no change of the clip, and a far enemy is too small to see it: this saves the work for most enemies.
+    const uneven = ground !== undefined && (ground.stairs || Math.abs(ground.gx) + Math.abs(ground.gz) > 0.02);
+    const near = view.object.position.distanceToSquared(this.camera.position) < FOOTING_DISTANCE * FOOTING_DISTANCE;
+    animator.stand({
+      base: this.probeY, probe: this.groundProbe, weight: !dead && enemy.grounded && uneven && near ? 1 : 0,
+      lean: g > 0 ? g * 0.2 : g * 0.14, dt: this.frameDt,
+    });
+    view.lying += ((dead ? 1 : 0) - view.lying) * Math.min(1, this.frameDt * 5);
+    if (view.lying > 0.002 && ground) {
+      this.lookTarget.set(-ground.gx, 1, -ground.gz).normalize();
+      this.quatA.setFromUnitVectors(UP_AXIS, this.lookTarget);
+      view.object.quaternion.premultiply(this.quatB.identity().slerp(this.quatA, view.lying));
+    }
+  }
+
   private readAttack(ammo: number): void {
     this.attack.swing = this.viewModel.swingProgress;
     this.attack.cut = this.viewModel.cutIndex;
+    this.attack.strike = this.viewModel.strikeKind;
+    this.attack.seconds = this.viewModel.strikeSeconds;
+    this.attack.shown = this.viewModel.shownWeapon;
+    this.attack.holder = this.viewModel.nunchakuHolder;
+    this.attack.both = this.viewModel.nunchakuBoth;
     this.attack.throw = this.viewModel.throwProgress;
     this.attack.ammo = ammo;
   }
@@ -381,8 +567,9 @@ export class SceneView {
     this.body.root.visible = simpleBody;
     if (simpleBody) this.body.update(m, x, y, z, yaw, pitch, firstPerson, this.attack);
     if (this.hero) {
-      this.hero.root.visible = !firstPerson;
-      if (!firstPerson) this.hero.update(m, x, y, z, yaw, pitch, this.attack);
+      this.hero.setVisible(!firstPerson);
+      this.probeY = y;
+      if (!firstPerson) this.hero.update(m, x, y, z, yaw, pitch, this.attack, this.groundProbe, this.frameDt);
     }
     if (o) {
       this.camera.position.set(...o.pos);
@@ -439,6 +626,9 @@ export class SceneView {
 
   private playerPrev: Transform | undefined;
   private playerCurr: Transform | undefined;
+  private frameDt = 1 / 60;
+  private probeY = 0;
+  private readonly groundHit: GroundHit = { y: 0, stepY: 0, gx: 0, gz: 0, stairs: false };
 
   /** Call around the simulation step in the same way as beforeStep/afterStep; kept separate because the player has no entity view. */
   trackPlayer(): void {
@@ -446,7 +636,8 @@ export class SceneView {
     this.playerPrev = this.playerCurr ? { ...this.playerCurr } : { ...t };
     this.playerCurr = { ...t };
     const pv = this.game.world.need(this.game.player, CPlayer);
-    this.motion.step(this.playerPrev, this.playerCurr, pv.grounded, pv.velY, pv.crouch);
+    const stairs = this.game.world.get(this.game.player, CGround)?.stairs ?? false;
+    this.motion.step(this.playerPrev, this.playerCurr, pv.grounded, pv.velY, pv.crouch, stairs);
   }
 
   private buildEnvironment(): void {

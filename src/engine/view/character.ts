@@ -2,13 +2,19 @@ import * as THREE from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { Footing } from './footing.ts';
+import type { FootingInput } from './footing.ts';
 import { createHumanoid, createHumanoidClips } from './humanoid.ts';
+import { findBone } from './rig.ts';
 import type { HumanoidPalette } from './humanoid.ts';
 
 /** Clip names that game code can ask for. Each character maps them to its own clips. */
 export type ClipName =
   | 'idle' | 'walk' | 'run' | 'back' | 'crouch' | 'jump'
-  | 'attack' | 'attack2' | 'attack3' | 'attack4' | 'attack5' | 'throw' | 'hit' | 'death';
+  | 'attack' | 'attack2' | 'attack3' | 'attack4' | 'attack5' | 'throw' | 'hit' | 'death'
+  | 'jab' | 'cross' | 'palms' | 'elbow' | 'kickFront' | 'kickRound' | 'kickSweep' | 'kickFly'
+  | 'swing1' | 'swing2' | 'swingSpin'
+  | 'staffGuard' | 'staffSwing' | 'staffSlam' | 'staffThrust';
 
 /**
  * Data description of a character. `procedural` is the built-in placeholder.
@@ -18,6 +24,8 @@ export type ClipName =
 export interface ClipTuning {
   speed?: number;
   start?: number;
+  /** Turn of the whole model (radians, about the up axis) while this clip plays, for a clip that is made side-on. */
+  yaw?: number;
 }
 
 /** Simple box prop fixed to a bone, for example a weapon in a hand. Sizes and offsets are in the bone's local space. */
@@ -42,7 +50,16 @@ export type CharacterDef =
     props?: BoneProp[];
     /** Bones that turn toward a look target, from the head down (for example head, neck). The turn is shared between them. */
     lookBones?: string[];
+    /** Bones for the feet on slopes and stairs (`Footing`). Without it the character plays its clips only. */
+    rig?: RigBones;
   };
+
+/** Names of the bones that `Footing` moves. Each leg is thigh, shin, foot; the spine goes from the hips up. */
+export interface RigBones {
+  hips: string;
+  legs: [string, string, string][];
+  spine: string[];
+}
 
 export interface CharacterTemplate {
   def: CharacterDef;
@@ -174,12 +191,35 @@ export class Animator {
   private readonly lookBones: THREE.Object3D[] = [];
   private readonly lookTarget = new THREE.Vector3();
   private lookWanted = 0;
+  private yawNow = 0;
   private lookWeight = 0;
   private lookYaw = 0;
   private lookPitch = 0;
+  private readonly footing: Footing | undefined;
+  /**
+   * Bones that `Footing` turns, with the value that the mixer gave them. The mixer writes a bone only when the value of
+   * the clip changes, so a turn on top of the clip must be taken back before the next mixer update.
+   */
+  private readonly touched: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
+  private hips: THREE.Object3D | undefined;
+  private readonly hipsPos = new THREE.Vector3();
+  /** Speed of the walk and run clips against their normal speed: lower on a way uphill. */
+  pace = 1;
 
   constructor(template: CharacterTemplate) {
     this.root = template.instantiate();
+    const rig = template.def.source === 'glb' ? template.def.rig : undefined;
+    if (rig) {
+      const bone = (name: string): THREE.Object3D => findBone(this.root, name);
+      const legs = rig.legs.map(([thigh, shin, foot]) => ({ thigh: bone(thigh), shin: bone(shin), foot: bone(foot) }));
+      // The model is in its rest pose here.
+      this.hips = bone(rig.hips);
+      this.footing = new Footing(this.root, this.hips, legs, rig.spine.map(bone));
+      this.hipsPos.copy(this.hips.position);
+      for (const b of [this.hips, ...rig.spine.map(bone), ...legs.flatMap((l) => [l.thigh, l.shin, l.foot])]) {
+        this.touched.push({ bone: b, q: b.quaternion.clone() });
+      }
+    }
     this.mixer = new THREE.AnimationMixer(this.root);
     this.tuning = template.def.tuning ?? {};
     const lookNames = template.def.source === 'glb' ? (template.def.lookBones ?? []) : [];
@@ -203,6 +243,16 @@ export class Animator {
     return this.current;
   }
 
+  has(name: ClipName): boolean {
+    return this.actions.has(name);
+  }
+
+  /** True when the active clip is a one-shot clip that came to its end. */
+  get finished(): boolean {
+    const action = this.current ? this.actions.get(this.current) : undefined;
+    return action !== undefined && action.loop === THREE.LoopOnce && action.time >= action.getClip().duration - 0.02;
+  }
+
   /** Starts a clip. A clip that is already active continues, except if `restart` is set. */
   play(name: ClipName, fade = 0.15, restart = false): void {
     const next = this.actions.get(name);
@@ -212,14 +262,36 @@ export class Animator {
     next.setEffectiveTimeScale(this.tuning[name]?.speed ?? 1);
     next.time = this.tuning[name]?.start ?? 0;
     next.play();
+    // The first clip gives its turn at once; later clips turn the model smoothly.
+    if (!prev) this.yawNow = this.tuning[name]?.yaw ?? 0;
     if (prev && prev !== next && fade > 0) next.crossFadeFrom(prev, fade, false);
     else if (prev && prev !== next) prev.stop();
     this.current = name;
   }
 
+  /** Turn of the model for the active clip (`ClipTuning.yaw`), smoothed. Add it to the yaw of the character. */
+  get yaw(): number {
+    return this.yawNow;
+  }
+
   update(dt: number): void {
-    this.mixer.update(dt);
+    const wanted = this.current ? (this.tuning[this.current]?.yaw ?? 0) : 0;
+    this.yawNow += (wanted - this.yawNow) * Math.min(1, dt * 10);
+    for (const t of this.touched) t.bone.quaternion.copy(t.q);
+    this.hips?.position.copy(this.hipsPos);
+    this.mixer.update(this.current === 'walk' || this.current === 'run' ? dt * this.pace : dt);
+    for (const t of this.touched) t.q.copy(t.bone.quaternion);
+    if (this.hips) this.hipsPos.copy(this.hips.position);
     this.applyLook(dt);
+  }
+
+  /** Puts the feet on the ground below them. Call it after `update`, with the root at its place of this frame. */
+  stand(input: FootingInput): void {
+    if (!this.footing) return;
+    // Start from the pose of the mixer, so that two calls in one frame do not add up.
+    for (const t of this.touched) t.bone.quaternion.copy(t.q);
+    this.hips?.position.copy(this.hipsPos);
+    this.footing.apply(input);
   }
 
   /** Point in world space that the head turns to, or `null` to follow the clip only. */

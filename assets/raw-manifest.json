@@ -2,6 +2,126 @@
  "version": 1,
  "files": [
   {
+   "path": "meshy/archer-stairs/anim.glb",
+   "bytes": 5779976,
+   "sha256": "d059bca86155db4f1773a071fb74d118fff13a9b5889d835c160b475ee79156a"
+  },
+  {
+   "path": "meshy/archer-stairs/rig.glb",
+   "bytes": 5902080,
+   "sha256": "13cf152cc26e94d104776549dec6f62de8d21ce96c639f89ff66a8786c787043"
+  },
+  {
+   "path": "meshy/archer-stairs/tasks.json",
+   "bytes": 8917,
+   "sha256": "2c0e0baa91e560ef1f715c5fc084fed8c299b5040a8e0857cd3879adce4641ec"
+  },
+  {
+   "path": "meshy/archer/anim.glb",
+   "bytes": 6108240,
+   "sha256": "b1f492acec45dc29e53c49a15ef4ae90b9e4544b73be0229ac3769fe9e98a13b"
+  },
+  {
+   "path": "meshy/archer/rig.glb",
+   "bytes": 5902080,
+   "sha256": "13cf152cc26e94d104776549dec6f62de8d21ce96c639f89ff66a8786c787043"
+  },
+  {
+   "path": "meshy/archer/tasks.json",
+   "bytes": 8973,
+   "sha256": "31436393c129ca0f45fa0477c8456658e2e267aa6998b970bec73237a58c5320"
+  },
+  {
+   "path": "meshy/brawler-stairs/anim.glb",
+   "bytes": 5360000,
+   "sha256": "642a4615cdf2f0e5e30c5be36426f9bf0c6d659702e68d3d65ce8afa7db26d63"
+  },
+  {
+   "path": "meshy/brawler-stairs/rig.glb",
+   "bytes": 5482152,
+   "sha256": "36facde6b70e5a0c2515a6d7ece56a3c848c3b61a4a094d4c2f58c68af986889"
+  },
+  {
+   "path": "meshy/brawler-stairs/tasks.json",
+   "bytes": 8937,
+   "sha256": "10720403890fce10ac42056e89037cab05bc6b3652fc7e94d863e46205b2bc83"
+  },
+  {
+   "path": "meshy/brawler/anim.glb",
+   "bytes": 5612952,
+   "sha256": "70118d8aba666797d94b0aeb736809422f41cdbf3aca77bfa0600c8db49f563a"
+  },
+  {
+   "path": "meshy/brawler/rig.glb",
+   "bytes": 5482152,
+   "sha256": "36facde6b70e5a0c2515a6d7ece56a3c848c3b61a4a094d4c2f58c68af986889"
+  },
+  {
+   "path": "meshy/brawler/tasks.json",
+   "bytes": 8993,
+   "sha256": "ae2d6cd2e31001ed42b6a36a72f3ef0fc896e2bb3feb10644ccd8b40cb74b3ec"
+  },
+  {
+   "path": "meshy/brute-stairs/anim.glb",
+   "bytes": 5387584,
+   "sha256": "8440e48969a4a415bfe1e52ba5a3fdfb46437b40081209c9dcddf332e9692bc7"
+  },
+  {
+   "path": "meshy/brute-stairs/rig.glb",
+   "bytes": 5506876,
+   "sha256": "741fc28b40676ae1efa0fa0670a24c96fd9f723f9c1fa6d993c1ec2b188339d9"
+  },
+  {
+   "path": "meshy/brute-stairs/tasks.json",
+   "bytes": 8917,
+   "sha256": "a95ddefc1c86af9b05ea8a89d9c4c159a5cd2aef7bc1fcd57320263b23faa789"
+  },
+  {
+   "path": "meshy/brute/anim.glb",
+   "bytes": 5776232,
+   "sha256": "510385058d9b0be3d5a898b560a4aeb36b534ff912f755dc49112c0d3dc6237f"
+  },
+  {
+   "path": "meshy/brute/rig.glb",
+   "bytes": 5506876,
+   "sha256": "741fc28b40676ae1efa0fa0670a24c96fd9f723f9c1fa6d993c1ec2b188339d9"
+  },
+  {
+   "path": "meshy/brute/tasks.json",
+   "bytes": 8972,
+   "sha256": "bd0e7fe76fc4af59296527407435621771eb40fb1d6284561090f3cb733a345d"
+  },
+  {
+   "path": "meshy/guard-moves/anim.glb",
+   "bytes": 5896832,
+   "sha256": "524bef0eb259a84d43dedb05d5761e7c2cdb89747525fcb8e6abc3b378bfd84a"
+  },
+  {
+   "path": "meshy/guard-moves/rig.glb",
+   "bytes": 5827660,
+   "sha256": "cacee37c5c191feed82c51c90e60f63254e4044eb147878a22ce88cf5d3e2a27"
+  },
+  {
+   "path": "meshy/guard-moves/tasks.json",
+   "bytes": 8903,
+   "sha256": "889fcf4e49632ee588c8ff2b0f7b8cf1c790b7aba79dd20ae1ea066eab704f8b"
+  },
+  {
+   "path": "meshy/guard-stairs/anim.glb",
+   "bytes": 5727588,
+   "sha256": "67245f3930fe87772ebd1d7f5ae121fdd7a8d2d046d19b7710591e724a7fc63a"
+  },
+  {
+   "path": "meshy/guard-stairs/rig.glb",
+   "bytes": 5827660,
+   "sha256": "cacee37c5c191feed82c51c90e60f63254e4044eb147878a22ce88cf5d3e2a27"
+  },
+  {
+   "path": "meshy/guard-stairs/tasks.json",
+   "bytes": 8873,
+   "sha256": "6aa2c25c04a86b10ed1991b952aaa10d59be74e86871987529e1eb550c499605"
+  },
+  {
    "path": "meshy/guard/anim.glb",
    "bytes": 5937300,
    "sha256": "2c9aa91fe5a5eca30da26a69963f556502e061ad415da4cb5e984de162ef3c6d"
@@ -15,6 +135,21 @@
    "path": "meshy/guard/tasks.json",
    "bytes": 8904,
    "sha256": "d0f60579dbc2ebc260d75e1b14c22c1fe8a53b88e39d0e82c0fde93446f9d999"
+  },
+  {
+   "path": "meshy/hero-kungfu/anim.glb",
+   "bytes": 5782508,
+   "sha256": "493cfec539dc870f71f4918fab1dcfef7d8eb9da9ef72a98d3caa41671b027bd"
+  },
+  {
+   "path": "meshy/hero-kungfu/rig.glb",
+   "bytes": 5495572,
+   "sha256": "6b90f4e1fe89ef33b17d876cdcda88e28785f654a0c84b4f08d5ebc66c61ce9e"
+  },
+  {
+   "path": "meshy/hero-kungfu/tasks.json",
+   "bytes": 9100,
+   "sha256": "eecb7830d28d8d4b86ad7106ca956daf9c6f14b1e7c1a3fba260b06cfe6c5c43"
   },
   {
    "path": "meshy/hero-moves/anim.glb",
@@ -32,6 +167,51 @@
    "sha256": "b44bc1ce032af531ac384604ed989039c891ae29a6c90c35d71e8fbd7e92e82b"
   },
   {
+   "path": "meshy/hero-nunchaku/anim.glb",
+   "bytes": 5682336,
+   "sha256": "8cbd55b88ba58e65ac23729fb46d2189e8d63a6b5ec0a2d53731c91a07f4d40c"
+  },
+  {
+   "path": "meshy/hero-nunchaku/rig.glb",
+   "bytes": 5495572,
+   "sha256": "6b90f4e1fe89ef33b17d876cdcda88e28785f654a0c84b4f08d5ebc66c61ce9e"
+  },
+  {
+   "path": "meshy/hero-nunchaku/tasks.json",
+   "bytes": 9057,
+   "sha256": "e3d2b87c0f161b08a4db4c0b496050c046384659889730749794d3c974db767c"
+  },
+  {
+   "path": "meshy/hero-staff/anim.glb",
+   "bytes": 5692740,
+   "sha256": "48afd9c5d3df2c22a339358f245ff325a075a6a19c9627998b6f105456bcc92a"
+  },
+  {
+   "path": "meshy/hero-staff/rig.glb",
+   "bytes": 5495572,
+   "sha256": "6b90f4e1fe89ef33b17d876cdcda88e28785f654a0c84b4f08d5ebc66c61ce9e"
+  },
+  {
+   "path": "meshy/hero-staff/tasks.json",
+   "bytes": 9054,
+   "sha256": "f4830f10b83f58a41bd4274029a25b30aa4cb6906e8d79cb632ac3a1d036779e"
+  },
+  {
+   "path": "meshy/hero-stairs/anim.glb",
+   "bytes": 5381836,
+   "sha256": "f8dcc67121d608065c740cc73bd8fa8dd4964ae3fe5e9ff3ffedc43492f95040"
+  },
+  {
+   "path": "meshy/hero-stairs/rig.glb",
+   "bytes": 5495572,
+   "sha256": "6b90f4e1fe89ef33b17d876cdcda88e28785f654a0c84b4f08d5ebc66c61ce9e"
+  },
+  {
+   "path": "meshy/hero-stairs/tasks.json",
+   "bytes": 9013,
+   "sha256": "3e60674c84c1840da643f0b9e676631602bf93e43a15cf03431faf8ba7a61b30"
+  },
+  {
    "path": "meshy/hero/anim.glb",
    "bytes": 5714160,
    "sha256": "20bbc065ebae29497a4f032d6cbcac43058c30a5fb5d5913ad013e46ac539665"
@@ -45,6 +225,36 @@
    "path": "meshy/hero/tasks.json",
    "bytes": 9091,
    "sha256": "9f94b5d6288c2463f162386583cd0a1e3a4f818101973e58c800cb577965f75e"
+  },
+  {
+   "path": "meshy/ninja-stairs/anim.glb",
+   "bytes": 5809948,
+   "sha256": "ca2f5da230ec2b992a1ba73b0941bd931c551653456d323d76a1d917312297fc"
+  },
+  {
+   "path": "meshy/ninja-stairs/rig.glb",
+   "bytes": 5926204,
+   "sha256": "4651a4d11113b4b18fca35255ad032358d6097000d38e68e957afae80118f733"
+  },
+  {
+   "path": "meshy/ninja-stairs/tasks.json",
+   "bytes": 8891,
+   "sha256": "701190ce68ad4b6d6625711871ed419ed2b4de37b43a1c4fa2ae8b721033d97a"
+  },
+  {
+   "path": "meshy/ninja/anim.glb",
+   "bytes": 6033868,
+   "sha256": "0fbef7644475d9aba0d50e33d2f5b9dd36518323236dc3f102aee4d957bef8b1"
+  },
+  {
+   "path": "meshy/ninja/rig.glb",
+   "bytes": 5926204,
+   "sha256": "4651a4d11113b4b18fca35255ad032358d6097000d38e68e957afae80118f733"
+  },
+  {
+   "path": "meshy/ninja/tasks.json",
+   "bytes": 8948,
+   "sha256": "10fc23c3503a105097c9401fbd592511b95187ac18b531066e7d009e403eea4c"
   },
   {
    "path": "meshy/props/barrel/model.glb",

@@ -136,6 +136,151 @@ const PAINTERS: Record<string, Painter> = {
     }
     speckle(g, size, rand, 6000, 0.1);
   },
+  /** Granite wall: courses of cut blocks of different length, with lichen spots. */
+  granite(g, size, rand) {
+    const rows = 6;
+    const h = size / rows;
+    g.fillStyle = grey(105);
+    g.fillRect(0, 0, size, size);
+    for (let r = 0; r < rows; r++) {
+      let x = -rand() * size * 0.2;
+      const first = x;
+      while (x < size) {
+        const w = size * (0.14 + rand() * 0.2);
+        const v = 180 + Math.floor(rand() * 60);
+        g.fillStyle = grey(v);
+        for (const wrap of [0, size]) g.fillRect(x + wrap + 2, r * h + 2, Math.min(w, size + first - x) - 4, h - 4);
+        x += w;
+      }
+    }
+    for (let i = 0; i < 30; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const rad = 6 + rand() * 22;
+      const blot = g.createRadialGradient(x, y, 0, x, y, rad);
+      blot.addColorStop(0, `rgba(${rand() < 0.5 ? '255,250,200' : '40,50,30'},${0.1 + rand() * 0.12})`);
+      blot.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = blot;
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    speckle(g, size, rand, 9000, 0.12);
+  },
+  /** Street paving of rounded stones in rows. */
+  cobble(g, size, rand) {
+    const rows = 10;
+    const h = size / rows;
+    g.fillStyle = grey(85);
+    g.fillRect(0, 0, size, size);
+    for (let r = 0; r < rows; r++) {
+      const cols = 8;
+      const w = size / cols;
+      for (let c = -1; c < cols; c++) {
+        const x = c * w + (r % 2 ? w / 2 : 0) + w / 2;
+        const y = r * h + h / 2;
+        const v = 170 + Math.floor(rand() * 70);
+        const stone = g.createRadialGradient(x - w * 0.1, y - h * 0.1, 1, x, y, w * 0.6);
+        stone.addColorStop(0, grey(v));
+        stone.addColorStop(1, grey(v - 60));
+        g.fillStyle = stone;
+        g.beginPath();
+        g.ellipse(x, y, w * 0.45, h * 0.42, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    speckle(g, size, rand, 4000, 0.08);
+  },
+  /** Slate roof: rows of thin flat tiles with square ends. */
+  slate(g, size, rand) {
+    const rows = 8;
+    const cols = 10;
+    const h = size / rows;
+    const w = size / cols;
+    g.fillStyle = grey(120);
+    g.fillRect(0, 0, size, size);
+    for (let r = 0; r < rows; r++) {
+      for (let c = -1; c < cols; c++) {
+        const x = c * w + (r % 2 ? w / 2 : 0);
+        const shade = g.createLinearGradient(0, r * h, 0, (r + 1) * h);
+        const v = 165 + Math.floor(rand() * 60);
+        shade.addColorStop(0, grey(v - 45));
+        shade.addColorStop(1, grey(v));
+        g.fillStyle = shade;
+        g.fillRect(x + 1, r * h, w - 2, h);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.5)';
+      g.fillRect(0, r * h, size, 4);
+    }
+  },
+  /** Half-timbered wall: light plaster between dark posts, rails and braces. One repeat is one bay of a house front. */
+  timber(g, size, rand) {
+    PAINTERS.plaster!(g, size, rand);
+    g.fillStyle = grey(62);
+    const beam = size * 0.045;
+    for (const x of [0, size * 0.25, size * 0.5, size * 0.75]) g.fillRect(x - beam / 2, 0, beam, size);
+    g.fillRect(size - beam / 2, 0, beam / 2, size);
+    for (const y of [0, size * 0.5]) g.fillRect(0, y - beam / 2, size, beam);
+    g.fillRect(0, size - beam / 2, size, beam / 2);
+    g.lineWidth = beam * 0.85;
+    g.strokeStyle = grey(62);
+    g.beginPath();
+    g.moveTo(0, size * 0.5);
+    g.lineTo(size * 0.25, size);
+    g.moveTo(size * 0.75, size);
+    g.lineTo(size, size * 0.5);
+    g.moveTo(size * 0.25, 0);
+    g.lineTo(size * 0.5, size * 0.5);
+    g.moveTo(size * 0.5, size * 0.5);
+    g.lineTo(size * 0.75, 0);
+    g.stroke();
+    for (let i = 0; i < 60; i++) {
+      g.fillStyle = `rgba(255,255,255,${0.03 + rand() * 0.05})`;
+      g.fillRect(rand() * size, rand() * size, 1, 6 + rand() * 20);
+    }
+  },
+  /** Grass: fine blades in two tones. */
+  grass(g, size, rand) {
+    g.fillStyle = grey(200);
+    g.fillRect(0, 0, size, size);
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = `rgba(${rand() < 0.5 ? '0,0,0' : '255,255,255'},${0.05 + rand() * 0.12})`;
+      g.fillRect(rand() * size, rand() * size, 1.5, 3 + rand() * 6);
+    }
+  },
+  /** Wet sand of the tidal flats: long soft ripples. */
+  sand(g, size, rand) {
+    g.fillStyle = grey(215);
+    g.fillRect(0, 0, size, size);
+    for (let i = 0; i < 28; i++) {
+      const y = (i / 28) * size;
+      g.strokeStyle = `rgba(0,0,0,${0.05 + rand() * 0.08})`;
+      g.lineWidth = 2 + rand() * 4;
+      g.beginPath();
+      for (let x = 0; x <= size; x += 16) {
+        const yy = y + Math.sin((x / size) * Math.PI * 2 * 3 + i) * 5;
+        if (x === 0) g.moveTo(x, yy);
+        else g.lineTo(x, yy);
+      }
+      g.stroke();
+    }
+    speckle(g, size, rand, 3000, 0.05);
+  },
+  /** Stained glass and leaded window: small diamond panes. Lit from behind as the paper screens. */
+  glass(g, size) {
+    g.fillStyle = grey(235);
+    g.fillRect(0, 0, size, size);
+    g.strokeStyle = grey(50);
+    g.lineWidth = 5;
+    const n = 6;
+    const step = size / n;
+    g.beginPath();
+    for (let i = -n; i <= n * 2; i++) {
+      g.moveTo(i * step, 0);
+      g.lineTo(i * step + size, size);
+      g.moveTo(i * step, 0);
+      g.lineTo(i * step - size, size);
+    }
+    g.stroke();
+  },
   /** Paper screen: wooden lattice over light paper. */
   paper(g, size) {
     g.fillStyle = grey(245);
@@ -204,7 +349,10 @@ const PAINTERS: Record<string, Painter> = {
 };
 
 /** Size of one texture repeat in metres, for world-space UVs of static geometry. */
-export const TILE_METRES: Record<string, number> = { ground: 4, plaster: 4, wood: 1.6, door: 2, roof: 2.4, stone: 2, paper: 1.8 };
+export const TILE_METRES: Record<string, number> = {
+  ground: 4, plaster: 4, wood: 1.6, door: 2, roof: 2.4, stone: 2, paper: 1.8, granite: 3, cobble: 2, slate: 2.4, timber: 2.8, grass: 3,
+  sand: 12, glass: 1.2,
+};
 
 const cache = new Map<string, THREE.CanvasTexture>();
 

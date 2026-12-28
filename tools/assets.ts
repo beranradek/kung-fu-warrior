@@ -37,13 +37,25 @@ function prop(name: string, textureSize: number): AssetEntry {
 
 /** One line per runtime asset. Add new Meshy characters here. */
 export const ASSETS: Record<string, AssetEntry> = {
-  guard: { source: 'meshy/guard/anim.glb', target: 'characters/guard.glb', textureSize: 1024, textureQuality: 82 },
+  guard: {
+    source: 'meshy/guard/anim.glb', target: 'characters/guard.glb', textureSize: 1024, textureQuality: 82,
+    extraClips: ['meshy/guard-moves/anim.glb'],
+  },
+  ninja: { source: 'meshy/ninja/anim.glb', target: 'characters/ninja.glb', textureSize: 1024, textureQuality: 82 },
+  brute: { source: 'meshy/brute/anim.glb', target: 'characters/brute.glb', textureSize: 1024, textureQuality: 82 },
+  brawler: { source: 'meshy/brawler/anim.glb', target: 'characters/brawler.glb', textureSize: 1024, textureQuality: 82 },
+  archer: { source: 'meshy/archer/anim.glb', target: 'characters/archer.glb', textureSize: 1024, textureQuality: 82 },
   hero: {
     source: 'meshy/hero/anim.glb', target: 'characters/hero.glb', textureSize: 1024, textureQuality: 82,
-    extraClips: ['meshy/hero-moves/anim.glb'],
+    extraClips: ['meshy/hero-moves/anim.glb', 'meshy/hero-kungfu/anim.glb', 'meshy/hero-nunchaku/anim.glb',
+      'meshy/hero-staff/anim.glb'],
     clips: [
       'Combat_Stance', 'Run_02', 'BackRight_Run', 'Cautious_Crouch_Walk_Forward', 'Regular_Jump', 'Right_Hand_Sword_Slash',
       'Charged_Slash', 'Charged_Upward_Slash', 'Weapon_Combo_2', 'Hit_Reaction', 'dying_backwards',
+      'Left_Jab_from_Guard', 'Right_Jab_from_Guard', 'Elbow_Strike', 'Punch_Forward_with_Both_Fists',
+      'Boxing_Guard_Right_Straight_Kick', 'Roundhouse_Kick', 'Leg_Sweep', 'High_Kick', 'Lunge_Spin_Kick', 'Kung_Fu_Punch',
+      'Double_Blade_Spin', 'Double_Combo_Attack', 'Triple_Combo_Attack',
+      'Reaping_Swing', 'Heavy_Hammer_Swing', 'Two_Handed_Parry', 'Thrust_Slash',
     ],
   },
   'stone-lantern': prop('stone-lantern', 1024),

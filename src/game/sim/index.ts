@@ -7,3 +7,5 @@ export * from './level.ts';
 export * from './levels/index.ts';
 export * from './tuning.ts';
 export * from './bot.ts';
+export * from './ground.ts';
+export * from './stairs.ts';

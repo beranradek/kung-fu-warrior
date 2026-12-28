@@ -13,6 +13,7 @@ import type { Browser, Page } from 'playwright-core';
 import { PNG } from 'pngjs';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
+import type { GameSummary } from '../src/game/sim/index.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, '.agent');
@@ -26,14 +27,16 @@ Commands
   state    Game state as JSON, no image.          --steps N --bot N
   perf     Frame time and draw statistics.        --frames 300
   hands    Hand close up from six sides.          --pose grip|relaxed|pinch|fist|open [--left] [--prop]
-  asset    Character viewer.                      --character guard [--clip walk --t 0.3 | --sheet 6] --view side --skeleton
-  smoke    Real-time loop + real keyboard input for 2 s (end-to-end check of the playable build).
+  asset    Character viewer.     --character guard [--clip walk --t 0.3 | --sheet 6 [--clip a,b --range 0.5,1.2]] --view side --skeleton
+  smoke    Real-time loop + real keyboard input (end-to-end check of the playable build: keys, help, key settings).
+  travel   Real-time build: the bot clears the level and goes through the exit; the next level must load.
   run      Script of operations from a JSON file. --script file.json
   help     This text.
 
 Common options
   --level courtyard   --seed 1   --size 1280x720   --out name   --no-hud
-  --action "moveZ=1,melee=1"   held input for --steps
+  --action "moveZ=1,attack=1,weapon=nunchaku"   held input for --steps (weapon: fists, katana, nunchaku, shuriken, staff)
+  --staff             the player has the staff from the start (the weapon "staff" needs it)
   --gl        use the WebGL2 backend      --software   no GPU (SwiftShader, slow)
 Write --cam=... with "=" when the first number is negative.
 Output: one JSON object. "shots[].blank" must be false. "consoleErrors" must be empty.`;
@@ -68,6 +71,10 @@ interface ScriptOp {
   action?: Record<string, number | boolean>;
   pos?: Triple;
   target?: Triple;
+  /** With `camera`: `pos` and `target` are relative to the player ("player") or to an enemy (its index). */
+  follow?: string | number;
+  /** With `camera`: field of view in degrees (default 75). */
+  fov?: number;
   flags?: Record<string, boolean>;
   visible?: boolean;
   x?: number;
@@ -98,6 +105,7 @@ function parse(argv: string[]) {
       clip: { type: 'string' },
       t: { type: 'string', default: '0' },
       sheet: { type: 'string' },
+      range: { type: 'string' },
       view: { type: 'string', default: 'three-quarter' },
       skeleton: { type: 'boolean', default: false },
       pose: { type: 'string', default: 'relaxed' },
@@ -105,6 +113,7 @@ function parse(argv: string[]) {
       prop: { type: 'boolean', default: false },
       script: { type: 'string' },
       gl: { type: 'boolean', default: false },
+      staff: { type: 'boolean', default: false },
       software: { type: 'boolean', default: false },
       'no-hud': { type: 'boolean', default: false },
     },
@@ -140,7 +149,9 @@ async function openSession(
     if (m.type() === 'error') consoleErrors.push(m.text());
   });
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
-  const params = new URLSearchParams({ ...(harness ? { harness: '1' } : {}), ...query, ...(o.gl ? { gl: '1' } : {}) });
+  const params = new URLSearchParams({ ...(harness ? { harness: '1' } : {}), ...query, ...(o.gl ? { gl: '1' } : {}),
+    ...(o.staff ? { staff: '1' } : {}),
+  });
   await page.goto(`${baseUrl}/?${params}`);
   await page.waitForFunction((flag) => Boolean((window as never)[flag]) || Boolean(window.__bootError), readyFlag, { timeout: 60_000 });
   const bootError = await page.evaluate(() => window.__bootError);
@@ -192,12 +203,13 @@ function tile(paths: string[], columns: number, name: string): ShotInfo {
   return analyse(out);
 }
 
-function parseAction(text: string | undefined): Record<string, number | boolean> {
-  const out: Record<string, number | boolean> = {};
+function parseAction(text: string | undefined): Record<string, number | boolean | string> {
+  const out: Record<string, number | boolean | string> = {};
   for (const pair of (text ?? '').split(',').filter(Boolean)) {
     const [key, value = '1'] = pair.split('=');
-    const boolKeys = ['jump', 'melee', 'throwShuriken'];
-    out[key!.trim()] = boolKeys.includes(key!.trim()) ? value !== '0' : Number(value);
+    const name = key!.trim();
+    const boolKeys = ['jump', 'crouch', 'attack', 'kick'];
+    out[name] = name === 'weapon' ? value : boolKeys.includes(name) ? value !== '0' : Number(value);
   }
   return out;
 }
@@ -324,7 +336,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
         return info ? [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') : 'no WebGPU adapter';
       });
       return {
-        frames, gpu, ...perf, stepMs: round(perf.stepMs), renderMs: round(perf.renderMs),
+        frames, gpu, ...perf, stepMs: round(perf.stepMs), poseMs: round(perf.poseMs), renderMs: round(perf.renderMs),
         note: 'renderMs is CPU time to submit the frame, not GPU time', consoleErrors: s.consoleErrors,
       };
     } finally {
@@ -337,14 +349,17 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
     try {
       const sheet = o.sheet ? Number(o.sheet) : 0;
       const clip = o.clip ?? 'idle';
-      const result = await s.page.evaluate(async ({ sheet, clip, t, view, skeleton }) => {
+      const result = await s.page.evaluate(async ({ sheet, clip, only, range, t, view, skeleton }) => {
         const v = window.__viewer!;
         v.skeleton(skeleton);
         v.view(view as never);
-        const layout = sheet > 0 ? v.sheet(sheet) : (v.pose(clip as never, t), null);
+        const layout = sheet > 0 ? v.sheet(sheet, only, range) : (v.pose(clip as never, t), null);
         await v.render();
         return { backend: v.backend, info: v.info(), layout };
-      }, { sheet, clip, t: Number(o.t), view: o.view!, skeleton: o.skeleton ?? false });
+      }, {
+        sheet, clip, only: o.clip?.split(','), range: o.range?.split(',').map(Number) as [number, number] | undefined,
+        t: Number(o.t), view: o.view!, skeleton: o.skeleton ?? false,
+      });
       const shot = await capture(s, o.out ?? (sheet > 0 ? `asset-${o.character}-sheet` : `asset-${o.character}-${clip}`));
       return { ...result, shots: [shot], consoleErrors: s.consoleErrors };
     } finally {
@@ -381,22 +396,117 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
   async smoke(o) {
     const s = await openSession(o, { level: o.level!, seed: o.seed! }, '__game', false);
     try {
-      const before = await s.page.evaluate(() => window.__game!.state());
-      await s.page.keyboard.down('KeyW');
-      await s.page.waitForTimeout(1500);
-      await s.page.keyboard.up('KeyW');
-      await s.page.keyboard.down('KeyF');
-      await s.page.waitForTimeout(300);
-      await s.page.keyboard.up('KeyF');
+      const state = (): Promise<GameSummary> => s.page.evaluate(() => window.__game!.state());
+      const hold = async (key: string, ms: number): Promise<void> => {
+        await s.page.keyboard.down(key);
+        await s.page.waitForTimeout(ms);
+        await s.page.keyboard.up(key);
+      };
+      const before = await state();
+      // Keyboard only, no click on the canvas: forward, turn with an arrow, step aside with Page Up.
+      await hold('ArrowUp', 1500);
+      const walked = await state();
+      await hold('ArrowLeft', 400);
+      const turned = await state();
+      await hold('PageUp', 500);
+      const stepped = await state();
+      // Weapons: a number key selects one, Tab goes to the next one. The bar at the bottom shows the selected weapon.
+      const selectedSlot = (): Promise<string | null> =>
+        s.page.locator('.hud-slot.selected').first().getAttribute('data-weapon', { timeout: 2000 }).catch(() => null);
+      await s.page.keyboard.press('Digit3');
+      await s.page.waitForTimeout(150);
+      const nunchaku = await state();
+      const nunchakuSlot = await selectedSlot();
+      const pickShown = (await s.page.locator('.hud-pick').textContent()) === 'NUNCHAKU';
+      await hold('Enter', 500);
       const shot = await capture(s, o.out ?? 'smoke');
-      const after = await s.page.evaluate(() => window.__game!.state());
-      const moved = round(before.player.z - after.player.z);
+      await s.page.keyboard.press('Tab');
+      await s.page.waitForTimeout(150);
+      const stars = await state();
+      const starsSlot = await selectedSlot();
+      // With the stars selected, the attack key throws.
+      await hold('Enter', 200);
+      await s.page.waitForTimeout(100);
+      const thrown = await state();
+      await s.page.keyboard.press('Digit1');
+      await hold('Enter', 300);
+      await hold('KeyG', 200);
+      const fought = await state();
+
+      // Help: H opens it and stops the game; a click on a key cap and a key press change the key; Escape closes it.
+      await s.page.keyboard.press('KeyH');
+      const panel = s.page.locator('.help-panel');
+      const helpOpens = await panel.isVisible();
+      const paused = await state();
+      await s.page.waitForTimeout(300);
+      const stillPaused = await state();
+      await s.page.locator('.help-key[data-command="jump"][data-slot="1"]').click();
+      await s.page.keyboard.press('KeyJ');
+      const rebound = (await s.page.locator('.help-key[data-command="jump"][data-slot="1"]').textContent()) === 'J';
+      const helpShot = await capture(s, `${o.out ?? 'smoke'}-help`);
+      await s.page.keyboard.press('Escape');
+      const helpCloses = !(await panel.isVisible());
+      await s.page.waitForTimeout(400);
+      const y0 = (await state()).player.y;
+      await hold('KeyJ', 250);
+      const jumped = (await state()).player.y > y0 + 0.3;
+      // The button in the corner opens the same panel; "Default keys" takes the change back.
+      await s.page.locator('.help-button').click();
+      const buttonOpens = await panel.isVisible();
+      await s.page.locator('.help-action[data-action="reset"]').click();
+      const resets = (await s.page.locator('.help-key[data-command="jump"][data-slot="1"]').textContent()) === '-';
+      await s.page.locator('.help-action[data-action="close"]').click();
+
+      const after = await state();
+      const moved = round(before.player.z - walked.player.z);
       const ticks = after.tick - before.tick;
-      const checks = { ticksAdvanced: ticks, movedForwardMetres: moved, loopRuns: ticks > 60, inputWorks: moved > 3 };
+      const checks = {
+        ticksAdvanced: ticks, movedForwardMetres: moved, loopRuns: ticks > 60, inputWorks: moved > 3,
+        arrowTurns: round(turned.player.yaw - walked.player.yaw) > 0.3,
+        pageUpStepsAside: Math.hypot(stepped.player.x - turned.player.x, stepped.player.z - turned.player.z) > 1,
+        numberKeySelectsWeapon: nunchaku.player.weapon === 'nunchaku', hudShowsWeapon: nunchakuSlot === 'nunchaku' && pickShown,
+        tabSelectsNextWeapon: stars.player.weapon === 'shuriken' && starsSlot === 'shuriken',
+        attackThrowsStar: thrown.player.shurikens < stars.player.shurikens, bareHands: fought.player.weapon === 'fists',
+        helpOpens, helpPausesGame: stillPaused.tick === paused.tick, rebound, helpCloses, newKeyWorks: jumped, buttonOpens, resets,
+      };
       const consoleErrors = [...s.consoleErrors];
       if (!checks.loopRuns) consoleErrors.push('smoke: the real-time loop did not advance');
       if (!checks.inputWorks) consoleErrors.push('smoke: keyboard input did not move the player');
-      return { backend: await s.page.evaluate(() => window.__game!.backend), checks, state: after, shots: [shot], consoleErrors };
+      for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`smoke: check "${name}" failed`);
+      const shots = [shot, helpShot];
+      return { backend: await s.page.evaluate(() => window.__game!.backend), checks, state: after, shots, consoleErrors };
+    } finally {
+      await closeSession(s);
+    }
+  },
+
+  /**
+   * End-to-end check of the level change in the playable build: the bot clears the level, the door opens,
+   * the bot goes through it, and the page must load the next level with the health of the player.
+   */
+  async travel(o) {
+    const s = await openSession(o, { level: o.level!, seed: o.seed! }, '__game', false);
+    try {
+      const first = await s.page.evaluate(() => window.__game!.state());
+      let cleared = first;
+      for (let i = 0; i < 40 && cleared.status === 'playing'; i++) {
+        cleared = await s.page.evaluate(() => window.__game!.bot(300));
+        if (cleared.exitOpen && i % 4 === 0) await capture(s, `${o.out ?? 'travel'}-door`);
+      }
+      const doorShot = await capture(s, `${o.out ?? 'travel'}-won`);
+      // The page loads the next level by itself.
+      const loaded = (from: string): boolean => window.__game !== undefined && window.__game.state().level !== from;
+      await s.page.waitForFunction(loaded, first.level, { timeout: 30_000 }).catch(() => undefined);
+      await s.page.waitForTimeout(500);
+      const next = await s.page.evaluate(() => window.__game!.state());
+      const shot = await capture(s, o.out ?? 'travel');
+      const checks = {
+        cleared: cleared.status === 'won', from: first.level, to: next.level, nextLevelLoaded: next.level !== first.level,
+        healthCarried: next.player.hp === cleared.player.hp, hp: next.player.hp, shurikens: next.player.shurikens,
+      };
+      const consoleErrors = [...s.consoleErrors];
+      for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`travel: check "${name}" failed`);
+      return { checks, state: next, shots: [doorShot, shot], consoleErrors };
     } finally {
       await closeSession(s);
     }
@@ -420,7 +530,17 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
           switch (a.op) {
             case 'step': return g.step(a.n ?? 1, a.action ?? {});
             case 'bot': return g.bot(a.n ?? 1);
-            case 'camera': g.camera(a.pos && a.target ? { pos: a.pos, target: a.target } : null); break;
+            case 'camera': {
+              if (!a.pos || !a.target) g.camera(null);
+              else if (a.follow !== undefined) {
+                // Camera relative to the place of the player or of an enemy (`follow`: "player" or the index of the enemy).
+                const state = g.state();
+                const who = a.follow === 'player' ? state.player : state.enemies[Number(a.follow)] ?? state.player;
+                const at = (p: number[]): [number, number, number] => [p[0]! + who.x, p[1]! + who.y, p[2]! + who.z];
+                g.camera({ pos: at(a.pos), target: at(a.target), fov: a.fov });
+              } else g.camera({ pos: a.pos, target: a.target, fov: a.fov });
+              break;
+            }
             case 'debug': g.debug(a.flags ?? {}); break;
             case 'hud': g.hud(Boolean(a.visible)); break;
             case 'view': g.view(a.mode === 'third' ? 'third' : 'first'); break;

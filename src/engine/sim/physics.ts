@@ -66,12 +66,15 @@ export class PhysicsWorld {
     this.controller.enableAutostep(0.35, 0.2, true);
     this.controller.enableSnapToGround(0.3);
     this.controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
+    // A character that stands on a street or on stairs must not slide down.
+    this.controller.setMinSlopeSlideAngle((50 * Math.PI) / 180);
     this.controller.setApplyImpulsesToDynamicBodies(true);
     this.controller.setCharacterMass(70);
   }
 
-  addStaticBox(entity: Entity, center: Vec3, size: Vec3, yaw = 0): void {
-    const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z).setRotation(yawQuat(yaw));
+  /** `pitch` tilts the box around its local X axis after the yaw: a positive value lowers the +Z end. */
+  addStaticBox(entity: Entity, center: Vec3, size: Vec3, yaw = 0, pitch = 0): void {
+    const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z).setRotation(yawPitchQuat(yaw, pitch));
     this.attach(entity, desc, RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2), Layer.World);
   }
 
@@ -220,6 +223,11 @@ export class PhysicsWorld {
   }
 }
 
-function yawQuat(yaw: number): { x: number; y: number; z: number; w: number } {
-  return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+/** Rotation by `pitch` around X, then by `yaw` around Y. */
+function yawPitchQuat(yaw: number, pitch: number): { x: number; y: number; z: number; w: number } {
+  const sy = Math.sin(yaw / 2);
+  const cy = Math.cos(yaw / 2);
+  const sx = Math.sin(pitch / 2);
+  const cx = Math.cos(pitch / 2);
+  return { x: cy * sx, y: sy * cx, z: -sy * sx, w: cy * cx };
 }

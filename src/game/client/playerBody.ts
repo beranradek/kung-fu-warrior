@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { PlayerMotion } from './playerMotion.ts';
 import { bake, ball, limb, mesh } from './shapes.ts';
+import { isKick, STRIKE_SECONDS } from './strikes.ts';
+import type { AttackState, KickKind } from './strikes.ts';
 import { createKatana, U_CUT, U_HOLD, U_RAISE } from './viewModel.ts';
 
 const HIP_Y = 0.93;
@@ -56,16 +58,6 @@ interface Leg {
 interface Arm {
   shoulder: THREE.Group;
   elbow: THREE.Group;
-}
-
-/** State of the attacks, taken from the view model so that both views play the same motion. */
-export interface AttackState {
-  /** Fraction 0..1 of the swing, or -1. */
-  swing: number;
-  cut: number;
-  /** Fraction 0..1 of the throw, or -1. */
-  throw: number;
-  ammo: number;
 }
 
 /**
@@ -239,7 +231,7 @@ export class PlayerBody {
     const air = motion.air;
     // Hips: down in a crouch and after a landing, a small drop and roll with each step.
     const hipY = HIP_Y - CROUCH_DROP * crouch + motion.landing * 0.9 - Math.abs(Math.sin(motion.stridePhase)) * 0.025 * stride;
-    this.pelvis.position.y = hipY;
+    this.pelvis.position.set(0, hipY, 0);
     this.pelvis.rotation.set(-0.12 * crouch, Math.sin(motion.stridePhase) * 0.09 * stride, Math.cos(motion.stridePhase) * 0.03 * stride);
 
     // Direction of travel in the body frame: the legs swing along it, so that a side step does not look like a march.
@@ -267,6 +259,7 @@ export class PlayerBody {
       leg.foot.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.9 + heel + 0.3 * air - this.pelvis.rotation.x;
       leg.foot.rotation.z = -leg.hip.rotation.z;
     }
+    if (isKick(attack.strike) && attack.seconds >= 0) this.kick(attack.strike, attack.seconds / STRIKE_SECONDS[attack.strike]);
 
     // Arms and chest twist from the attacks.
     const r = this.rightPose;
@@ -280,7 +273,7 @@ export class PlayerBody {
     const left = this.arms[0]!;
     left.shoulder.rotation.set(l[0] + walk * 0.3 + 0.2 * crouch, 0, -l[1]);
     left.elbow.rotation.x = l[2] + 0.3 * crouch;
-    this.star.visible = attack.ammo > 0 && (attack.throw < 0 || attack.throw < 0.2 || attack.throw > 0.78);
+    this.star.visible = attack.ammo > 0 && attack.shown === 'shuriken' && (attack.throw < 0 || attack.throw < 0.2 || attack.throw > 0.78);
 
     // Chest: leans forward in a crouch and with speed, turns against the hips, rises with the breath.
     const lean = -0.03 - (firstPerson ? 0.12 : 0.5) * crouch - motion.forward * 0.1 * stride;
@@ -288,6 +281,41 @@ export class PlayerBody {
     this.chest.rotation.set(lean, -Math.sin(motion.stridePhase) * 0.07 * stride + r[3] + l[3], -motion.strafe * 0.06);
     // The head keeps the eyes on the target: it takes back the lean of the chest and follows the view pitch.
     this.head.rotation.set(-lean * 0.85 + pitch * 0.55, 0, 0);
+  }
+
+  /**
+   * Kick with the right leg at fraction `u` of its time: the knee comes up (chamber), the leg goes out at the hit
+   * moment, the knee comes back and the foot goes down. In first person the player sees the leg at the lower edge.
+   */
+  private kick(kind: KickKind, u: number): void {
+    const leg = this.legs[1]!;
+    const up = smooth(clamp01(u / 0.16)) * (1 - smooth(clamp01((u - 0.72) / 0.28)));
+    const out = smooth(clamp01((u - 0.14) / 0.16)) * (1 - smooth(clamp01((u - 0.45) / 0.27)));
+    const base = { hip: leg.hip.rotation.x, side: leg.hip.rotation.z, knee: leg.knee.rotation.x };
+    // Hip angle to the front, hip angle to the side, knee angle: at the chamber and at the full kick.
+    const shape = {
+      front: { chamber: [1.6, 0.05, -1.9], end: [2.15, 0.04, -0.06], twist: 0.1 },
+      roundhouse: { chamber: [1.4, 1.1, -1.9], end: [2.0, 0.3, -0.08], twist: 0.6 },
+      sweep: { chamber: [0.9, 1.0, -0.5], end: [1.25, -0.45, -0.05], twist: 0.5 },
+      flying: { chamber: [1.7, 0.05, -1.9], end: [2.15, 0.04, -0.05], twist: 0.15 },
+    }[kind];
+    const pose = shape.chamber.map((c, i) => c + (shape.end[i]! - c) * out);
+    leg.hip.rotation.x = base.hip + (pose[0]! - base.hip) * up;
+    leg.hip.rotation.z = base.side + (pose[1]! - base.side) * up;
+    leg.knee.rotation.x = base.knee + (pose[2]! - base.knee) * up;
+    // The foot is in line with the shin: the toes point at the target.
+    leg.foot.rotation.x += (-0.55 - leg.foot.rotation.x) * up;
+    // The hips come up and forward with the kick, so that the player sees the leg.
+    this.pelvis.position.y += 0.08 * up;
+    this.pelvis.position.z = -0.16 * up;
+    this.pelvis.rotation.y += shape.twist * out;
+    this.pelvis.rotation.x -= 0.12 * up;
+    // Flying kick: the other leg folds below the body.
+    if (kind === 'flying') {
+      const other = this.legs[0]!;
+      other.hip.rotation.x += (0.9 - other.hip.rotation.x) * up;
+      other.knee.rotation.x += (-2.0 - other.knee.rotation.x) * up;
+    }
   }
 
   private swingPose(u: number, cut: number, out: ArmPose): void {

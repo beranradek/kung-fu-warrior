@@ -103,3 +103,56 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - Marching cubes joins two surfaces that are nearer than one cell (fingers side by side): keep a gap of 2 mm or more in the rest pose.
 - Harness `teleport` to y = 0 puts the player 8 cm into the floor and the player cannot walk backward. Use the spawn point.
 - `bake()` keeps only position, normal and uv. Add meshes with vertex colours (hand skin) after `bake`.
+
+## Controls, levels and enemies (2026-12-28)
+
+- Game keys go through `Bindings` (`event.code`). `PlayerInput` calls `preventDefault` for bound keys, or Space, Tab, Page Up and
+  the arrows scroll the page or move the focus. Ctrl + W closes the browser tab: the default crouch has the second key C.
+- The help panel takes key presses in the capture phase while it waits for a new key. Escape cannot be bound.
+- An exit door is an entity of the simulation and is not in `level.boxes`: `SceneView.buildExit` draws it. Give the door a
+  thickness smaller than the wall around it, because the leaves slide into the wall.
+- A level with an exit and no enemies opens its door in the first tick (tests of the level geometry use this).
+- The level change is a page load with `?level=..&hp=..&stars=..&weapon=..`. In harness mode (`?harness=1`) there is no change.
+- Side-on Meshy clips (boxing punches, kicks, archery): the strike does not go to the front of the model. For the hero set
+  `aim` in `STRIKES` (the body turns by the measured angle); for an enemy set `yaw` in the clip tuning (archer: -90 degrees).
+- Time an attack clip with the field `reach` of `npm run game -- asset --character <id>`: `start = reach - hit time x speed`.
+- Layer weights of `HeroView`: one `lower()` or `upper()` call per clip. A second call for the same clip overwrites the first weight.
+- `Hand` with detail `high` has about 60 000 triangles and is drawn in each pass. Use `low` for all hands that are not the player's.
+- The player has one weapon (`ActionFrame.weapon`); `attack` uses it and with `shuriken` it throws. There is no separate throw
+  input. `AttackState.shown` is the weapon that the hands show (it changes in the middle of the swap), not the selected one.
+- `Nunchaku.loose` (chain and free stick) must be in a parent that does not move with the hand: camera space in first person,
+  the scene for the hero. Hide it together with the owner (`HeroView.setVisible`), or it stays in the scene alone.
+- In harness mode the HUD gets `dt = 0`, so the large name of a new weapon does not fade in screenshots. Hide the HUD if it is in the way.
+- A new command in `bindings.ts` needs a new version of the storage key if its default key was used by an older command.
+- A weapon in a fist is across the forearm. A staff or a hammer needs `turn` (about 1.5) in `enemyGear`, or it lies flat in idle.
+- The bot does not crouch and cannot go around low walls: it clears courtyard, shrine, stairs and ramparts. Each level has a test
+  that walks the way to its exit with scripted input.
+
+## Slopes, stairs and the rock levels (2026-12-28)
+
+- Stairs are a `StairsDef`, not boxes: the physics has one smooth slope, the view draws the steps. `from` is the lower end; the
+  floor at the two ends is not part of the flight. Steps made of boxes make characters bump and lose speed.
+- A character that rests on the ground gets only a small push down per tick (`verticalStep`). The full fall step of a tick made
+  the character controller lose one walk step in about eight (5.7 in place of 6.5 m/s).
+- `gateWall()` takes the height of the floor as `y0`, not the foot of the wall: the arch stones are `y0 + height`. With a lower
+  `y0` the arch is at head height and blocks all but the middle of the gate. The bot found this, the walk test did not.
+- `rockUnder()` and other filling below a path must look at the path between the nodes, not only at the nodes, or the rock
+  comes out through stairs.
+- `path()`: a turn of more than 50 degrees must be about 90 degrees; a flight of stairs must start and end on a straight part.
+  `spot()` gives a start place for an enemy on a path (a little above the ground).
+- The mixer writes a bone only when the value of its clip changes. Procedural bone turns (`Footing`, look) must be taken back
+  before the next mixer update and must not add up when `pose` runs two times in a frame (`Animator.stand` starts from the saved pose).
+- In harness mode call `SceneView.pose` after each tick (the bridge does): motion that is smoothed per frame is then the same as
+  in the real-time loop. Without it a screenshot after 40 ticks shows a half-way pose.
+- The camera far plane is 900 m and the fog hides the end of the sea. Far scenery is `backdrop` decor inside 450 m.
+- zsh does not split `$var` into words: `for c in "a b"; do set -- $c` gives one argument. Use a shell function with arguments.
+- Tests of a level that goes down from its start: compare heights with `level.bounds.min`, not with 0.
+- three.js `q.slerpQuaternions(a, b, t)` gives `a` when `q` is the same object as `b` (it copies `a` first). Use a scratch
+  quaternion (`mixGrip` in `viewModel.ts` does this).
+- Nunchaku in the other hand: `Nunchaku.held` moves between the weapon frames of the two hands only when `NunchakuHands.both` is 1
+  (the two-hand hold is the same pose for both hands, `OTHER_STICK`), then `Nunchaku.flip()`. A change at another moment makes a jump.
+- Loot uses the game RNG: `dropLoot` always makes the same number of rolls per dead enemy, so the state of the player does not
+  shift the row of random numbers. Keep that when you add a kind of drop.
+- The staff is in `WEAPONS` but the player has it only after a pickup (`Player.staff`): the simulation ignores `weapon: 'staff'`
+  without it, `PlayerInput.canUse` skips it, the CLI needs `--staff`. A string with backticks inside the help template of
+  `tools/game.ts` breaks the file.

@@ -11,6 +11,37 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-28
 
+- [x] [DONE 100%] Loot and staff: dead enemies leave health (gourd) and throwing stars, a guard sometimes its staff; the player takes
+  them by walking over them. The staff is a fifth weapon (key 5, two wide strikes and a thrust), with two-hand poses in first person
+  and new two-hand clips for the hero (`pickup.ts`, `pickups.ts`, `Tuning.pickup`, `Tuning.staff`)
+- [x] [DONE 100%] Nunchaku hand changes: after each third strike the hero passes the nunchaku to the other hand (the left hand does the mirror image of the strikes);
+  when the strikes stop it goes back to the right hand through a hold in two hands (`NunchakuHands`, first person and hero model)
+- [x] [DONE 100%] Tide Rock: five linked levels after the shrine, on the visitor walk of a tidal island abbey - `tidegate`
+  (footbridge, three gates), `street` (village street uphill, church square), `stairs` (great stair, guard hall, west terrace),
+  `cloister` (church nave, cloister garden with bays to the sea), `ramparts` (wall walk down to a bastion and the gate);
+  level kit `rock.ts` with `path()` ([research](../research/07-mont-saint-michel-route.md))
+- [x] [DONE 100%] Slopes and stairs in the simulation: tilted boxes (`pitch`), `StairsDef` (smooth slope collider, visible steps),
+  ground data per character (`CGround`), slower walk uphill (`Tuning.slope`), no lost walk steps on level ground (`verticalStep`)
+- [x] [DONE 100%] Motion of the hero and the enemies on slopes and stairs: feet on the ground or on the step below them, hips and
+  knees fit, back leans into the hill, pace of the walk follows the speed, dead bodies lie along the slope (`Footing`)
+- [x] [DONE 100%] Older levels with height: the lantern market goes up a hill behind the collapsed house, the mountain shrine has a
+  real flight of stairs to a higher terrace. Test ground `hill`; the bot follows the way of a level and looks for enemies in view
+- [x] [DONE 100%] Weapon selection: one of bare hands, katana, nunchaku, shurikens (keys 1-4, Tab / Q next, \\ / E before, mouse
+  wheel); weapon bar in the HUD and the name of the new weapon on the screen; the attack key uses the selected weapon (`WEAPONS`)
+- [x] [DONE 100%] Nunchaku: fast wide strikes with a spin each fourth strike (`Tuning.nunchaku`), model with a free stick on a chain
+  (`nunchaku.ts`, pendulum), first-person motion and three hero clips from Meshy (`swing1`, `swing2`, `swingSpin`)
+- [x] [DONE 100%] Fist fights: enemy kind `brawler` (no weapon, fast punches) in the three levels; asset viewer sheet for selected
+  clips and a time range (`asset --sheet 12 --clip a,b --range 0.5,1.2`)
+- [x] [DONE 100%] Keyboard-only controls with key settings: arrows turn, Page Up / Page Down step aside, help panel (key H or the
+  button in the top left corner) that shows and changes all keys, saved in the browser (`bindings.ts`, `help.ts`, `input.ts`)
+- [x] [DONE 100%] Campaign of three levels: an exit door opens when the level is clear, the next level loads with the health of
+  the player. New levels `alley` (lantern market, crawl below a collapsed house) and `shrine` (mountain shrine, low gate, boss)
+- [x] [DONE 100%] Enemy kinds as data (`EnemyKinds`): guard, ninja (fast), brute (strong, hard to stop), archer (arrows). Meshy
+  models with more clips, hands with fingers and weapons in a real grip (`handRig.ts`, `weapons.ts`), two attack clips in turn
+- [x] [DONE 100%] Unarmed kung fu: row of hand strikes (left fist, right fist, two palms, elbow finisher with knock-back) and kicks
+  (front, roundhouse, sweep from a crouch, flying kick) in the simulation, first person and hero clips
+  ([research](../research/06-kung-fu-unarmed-moves.md))
+
 - [x] [DONE 100%] Hands with finger bones (`Hand`: skinned skin, nails, cloth wrap, poses grip/pinch/fist/open/relaxed) for the
   first-person view and for the hero model; natural katana grip and star hold; CLI `hands` viewer
 - [x] [DONE 100%] Five katana cuts in a row (down, backhand to the right, across, up, overhead) in first person and as full-body

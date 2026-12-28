@@ -20,7 +20,8 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Trim Meshy clips to the game timing in a build step (now done with playback speed and start offset)
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
 - [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
-- [ ] [BACKLOG 0%] Real fingers on the guard's staff grip (use `Hand`); skinned first-person forearms (now rigid cylinders)
+- [ ] [BACKLOG 0%] Skinned first-person forearms (now rigid cylinders); first-person view of the low sweep (the leg is below the view)
+- [ ] [BACKLOG 0%] Enemy detail: knock-down clips for a hard hit, block and dodge moves (`Quick_Step_and_Spin_Dodge` is in the raw file)
 - [ ] [BACKLOG 0%] Thrust attack (the Meshy thrust clip holds the blade up); mirrored backward run for the back-left direction
 
 ## Next: Visual quality (target: dense, detailed night scene with reflections)
@@ -34,10 +35,22 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## Next: Gameplay
 
-- [ ] [BACKLOG 0%] Enemy balance: the bot clears the courtyard with no damage (stagger lock)
+- [ ] [BACKLOG 0%] Enemy balance: the bot clears the courtyard with almost no damage (stagger lock); play-test of all levels
+- [ ] [BACKLOG 0%] Bot: crouch (lantern market), stairs to a platform with an archer (tide gate, street), ways around low walls
+  (cloister) - it clears courtyard, shrine, stairs and ramparts now
+- [ ] [BACKLOG 0%] Tide Rock detail: lower rooms of the abbey (crypt of the big pillars, great wheel, knights' hall) as a level
+  between `cloister` and `ramparts`; arches and vaults as models; walk and stair clips made for stairs (the Meshy clips
+  `Climb_Stairs` and `Fast_Stair_Climb` are in `assets-raw/meshy/*-stairs`, not used: arms and knee lift do not fit)
+- [ ] [BACKLOG 0%] First-person body (`PlayerBody`) with feet on steps; turned landings for stairs in `path()` (now only straight)
+- [ ] [BACKLOG 0%] More kung-fu moves from the research: backfist, side kick, whirlwind kick, cancel windows, hit stop, block
+- [ ] [BACKLOG 0%] Weapons: own nunchaku clips for the hero (now parts of sword combos), nunchaku in the first-person body shadow,
+  a brawler that blocks and dodges
+- [ ] [BACKLOG 0%] Staff detail: own staff clips (Meshy has none; now axe, hammer and thrust clips with the left hand on the
+  staff by IK - it lets go when the staff is far from the body), staff in the first-person body shadow, bot that uses the staff
+- [ ] [BACKLOG 0%] Level change without a page load; save of the reached level; gamepad
 - [ ] [BACKLOG 0%] Guns (hitscan + projectile), ammo and pickups
 - [ ] [BACKLOG 0%] Navmesh (recast-navigation) and enemy path following
-- [ ] [BACKLOG 0%] Interactive world: doors, switches, destructible props, usable objects
+- [ ] [BACKLOG 0%] Interactive world: switches, usable objects; pickups placed in levels (now only dead enemies leave them)
 - [ ] [BACKLOG 0%] Level format built from glTF `extras`; first real level
 - [ ] [BACKLOG 0%] Audio (positional sound, hero one-liners), menus, save/load
 

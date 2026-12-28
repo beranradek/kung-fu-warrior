@@ -1,6 +1,6 @@
 import { TICK_DT } from '../../engine/sim/index.ts';
 import type { Backend, RenderStats } from '../../engine/view/index.ts';
-import { botAction, CTransform } from '../sim/index.ts';
+import { botAction, CPlayer, CTransform, idleAction } from '../sim/index.ts';
 import type { ActionFrame, Game, GameEvent, GameSummary } from '../sim/index.ts';
 import type { CameraOverride, DebugFlags, SceneView } from './sceneView.ts';
 
@@ -24,7 +24,8 @@ export interface GameBridge {
   /** `third` = camera behind the player, `first` = first person. */
   view(mode: 'first' | 'third'): void;
   /** Measures `frames` simulation steps and renders. Times are in milliseconds per frame. */
-  perf(frames: number): Promise<{ stepMs: number; renderMs: number; stats: RenderStats; backend: Backend }>;
+  /** `poseMs` is the part of `stepMs` that puts characters and the camera in their place (feet on the ground, hero pose). */
+  perf(frames: number): Promise<{ stepMs: number; poseMs: number; renderMs: number; stats: RenderStats; backend: Backend }>;
 }
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -44,6 +45,7 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, hud:
     view.trackPlayer();
     view.afterStep();
     view.advance(TICK_DT);
+    view.pose(1);
     for (const e of game.events.all) log.push({ ...e, tick: game.tick });
   };
 
@@ -58,7 +60,7 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, hud:
 
   const held = (action: Partial<ActionFrame> = {}): ActionFrame => {
     const t = game.world.need(game.player, CTransform);
-    return { moveX: 0, moveZ: 0, yaw: t.yaw, pitch: t.pitch, jump: false, crouch: false, melee: false, throwShuriken: false, ...action };
+    return { ...idleAction(t.yaw, t.pitch), weapon: game.world.need(game.player, CPlayer).weapon, ...action };
   };
 
   return {
@@ -93,18 +95,22 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, hud:
     async perf(frames) {
       let stepMs = 0;
       let renderMs = 0;
+      let poseMs = 0;
       let stats = view.render(1);
       for (let i = 0; i < frames; i++) {
         const t0 = performance.now();
         stepOnce(botAction(game));
         const t1 = performance.now();
+        view.pose(1);
+        const t1b = performance.now();
         stats = view.render(1);
         const t2 = performance.now();
         stepMs += t1 - t0;
-        renderMs += t2 - t1;
+        poseMs += t1b - t1;
+        renderMs += t2 - t1b;
         await nextFrame();
       }
-      return { stepMs: stepMs / frames, renderMs: renderMs / frames, stats, backend };
+      return { stepMs: stepMs / frames, poseMs: poseMs / frames, renderMs: renderMs / frames, stats, backend };
     },
   };
 }

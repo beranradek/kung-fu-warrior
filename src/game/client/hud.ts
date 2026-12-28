@@ -1,25 +1,106 @@
-import type { GameSummary } from '../sim/index.ts';
+import { WEAPONS } from '../sim/index.ts';
+import type { GameSummary, Weapon } from '../sim/index.ts';
 
-/** DOM overlay: health, ammunition, crosshair, messages. It only reads the game summary. */
+const WEAPON_NAMES: Record<Weapon, string> = {
+  fists: 'BARE HANDS', katana: 'KATANA', nunchaku: 'NUNCHAKU', shuriken: 'SHURIKENS', staff: 'STAFF',
+};
+/** Line drawings of the weapons, 48 x 48 units. */
+const WEAPON_ICONS: Record<Weapon, string> = {
+  fists: '<path d="M11 17h24a5 5 0 0 1 5 5v9a11 11 0 0 1-11 11H19A10 10 0 0 1 9 32V19a2 2 0 0 1 2-2z"/>'
+    + '<path d="M17 17v8M24 17v8M31 17v8"/><path d="M9 31h15a4 4 0 0 0 0-8h-4"/>',
+  katana: '<path d="M43 5C36 17 26 27 17 33"/><path d="M13 29l8 8"/><path d="M15 35L6 44"/>',
+  nunchaku: '<path d="M9 43L16 21" stroke-width="6"/><path d="M39 43L32 21" stroke-width="6"/>'
+    + '<path d="M16 17q8-18 16 0" stroke-width="2.5" stroke-dasharray="1 4.5"/>',
+  shuriken: '<path d="M24 4l5 15 15 5-15 5-5 15-5-15-15-5 15-5z"/><circle cx="24" cy="24" r="2.5"/>',
+  staff: '<path d="M6 42L42 6" stroke-width="4"/><path d="M9 34l5 5M34 9l5 5" stroke-width="2.5"/>',
+};
+/** Time that the name of a newly selected weapon stays in the middle of the screen, in seconds. */
+const PICK_SECONDS = 1.4;
+const TOAST_SECONDS = 1.8;
+
+function icon(weapon: Weapon): string {
+  return `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" `
+    + `stroke-linejoin="round" aria-hidden="true">${WEAPON_ICONS[weapon]}</svg>`;
+}
+
+interface Slot {
+  root: HTMLDivElement;
+  key: HTMLSpanElement;
+  count: HTMLSpanElement;
+}
+
+/** Texts that depend on the level and on the key settings. */
+export interface HudTexts {
+  /** Name of the level, shown at the top. */
+  level: string;
+  /** Shown before the first input of the player. */
+  hint: string;
+  /** True when a level follows this one. */
+  hasNext: boolean;
+  /** Key names for the messages. */
+  restartKey: string;
+  /** Key that selects each weapon. */
+  weaponKeys: Record<Weapon, string>;
+}
+
+/**
+ * DOM overlay: health, weapon bar (one slot per weapon, the selected one is lit), goal, crosshair, messages. A change of the
+ * weapon shows the new weapon large for a moment. It only reads the game summary.
+ */
 export class Hud {
   private readonly root = document.createElement('div');
   private readonly hp = document.createElement('div');
-  private readonly ammo = document.createElement('div');
+  private readonly weapons = document.createElement('div');
+  private readonly slots = {} as Record<Weapon, Slot>;
+  private readonly pick = document.createElement('div');
+  private readonly toastBox = document.createElement('div');
+  private toastTime = 0;
+  private shownWeapon: Weapon | undefined;
+  private pickTime = 0;
   private readonly enemies = document.createElement('div');
+  private readonly goal = document.createElement('div');
+  private readonly level = document.createElement('div');
   private readonly message = document.createElement('div');
   private readonly flash = document.createElement('div');
+  private readonly fade = document.createElement('div');
   private flashLevel = 0;
+  private lastMessage = '';
 
   constructor(parent: HTMLElement) {
     this.root.className = 'hud';
     this.hp.className = 'hud-hp';
-    this.ammo.className = 'hud-ammo';
+    this.weapons.className = 'hud-weapons';
+    this.pick.className = 'hud-pick';
+    this.toastBox.className = 'hud-toast';
+    for (const weapon of WEAPONS) {
+      const root = document.createElement('div');
+      root.className = 'hud-slot';
+      root.dataset.weapon = weapon;
+      const key = document.createElement('span');
+      key.className = 'hud-slot-key';
+      const picture = document.createElement('span');
+      picture.className = 'hud-slot-icon';
+      picture.innerHTML = icon(weapon);
+      const name = document.createElement('span');
+      name.className = 'hud-slot-name';
+      name.textContent = WEAPON_NAMES[weapon];
+      const count = document.createElement('span');
+      count.className = 'hud-slot-count';
+      root.append(key, picture, name, count);
+      this.weapons.append(root);
+      this.slots[weapon] = { root, key, count };
+    }
     this.enemies.className = 'hud-enemies';
+    this.goal.className = 'hud-goal';
+    this.level.className = 'hud-level';
     this.message.className = 'hud-message';
     this.flash.className = 'hud-flash';
+    this.fade.className = 'hud-fade';
     const crosshair = document.createElement('div');
     crosshair.className = 'hud-crosshair';
-    this.root.append(this.flash, crosshair, this.hp, this.ammo, this.enemies, this.message);
+    this.root.append(
+      this.flash, crosshair, this.hp, this.weapons, this.pick, this.toastBox, this.enemies, this.goal, this.level, this.message, this.fade,
+    );
     parent.append(this.root);
   }
 
@@ -32,13 +113,73 @@ export class Hud {
     this.flashLevel = 0.45;
   }
 
-  update(s: GameSummary, dt: number, hint: string): void {
+  /** Short text above the weapon bar, for a thing that the player took. `kind` gives the colour. */
+  toast(text: string, kind: string): void {
+    this.toastBox.textContent = text;
+    this.toastBox.dataset.kind = kind;
+    this.toastTime = TOAST_SECONDS;
+  }
+
+  /** Fades the screen to black, for the change of the level. */
+  fadeOut(): void {
+    this.fade.style.opacity = '1';
+  }
+
+  update(s: GameSummary, dt: number, texts: HudTexts, showHint: boolean): void {
     this.hp.textContent = `HEALTH ${s.player.hp}`;
     this.hp.classList.toggle('low', s.player.hp <= 30);
-    this.ammo.textContent = `SHURIKEN ${s.player.shurikens}`;
+    const selected = s.player.weapon as Weapon;
+    for (const weapon of WEAPONS) {
+      const slot = this.slots[weapon];
+      slot.root.classList.toggle('selected', weapon === selected);
+      slot.key.textContent = texts.weaponKeys[weapon];
+    }
+    this.slots.shuriken.count.textContent = String(s.player.shurikens);
+    this.slots.shuriken.root.classList.toggle('empty', s.player.shurikens <= 0);
+    // The staff is in the bar from the start, but dim until the player takes one.
+    this.slots.staff.root.classList.toggle('locked', !s.player.staff);
+    this.toastTime = Math.max(0, this.toastTime - dt);
+    this.toastBox.style.opacity = String(Math.min(1, this.toastTime / 0.4));
+    if (selected !== this.shownWeapon) {
+      // No large name for the weapon that the level starts with.
+      if (this.shownWeapon !== undefined) {
+        this.pickTime = PICK_SECONDS;
+        this.pick.innerHTML = icon(selected);
+        this.pick.append(WEAPON_NAMES[selected]);
+        this.pick.dataset.weapon = selected;
+      }
+      this.shownWeapon = selected;
+    }
+    this.pickTime = Math.max(0, this.pickTime - dt);
+    this.pick.style.opacity = String(Math.min(1, this.pickTime / 0.35));
     const alive = s.enemies.filter((e) => e.state !== 'dead').length;
     this.enemies.textContent = `ENEMIES ${alive}`;
-    this.message.textContent = s.status === 'won' ? 'COURTYARD CLEARED' : s.status === 'dead' ? 'YOU FELL - PRESS R' : hint;
+    this.level.textContent = texts.level.toUpperCase();
+    const open = s.exitOpen && s.status === 'playing';
+    this.goal.style.display = open ? '' : 'none';
+    this.goal.textContent = 'THE DOOR IS OPEN - GO THROUGH IT';
+
+    let main = '';
+    let sub = '';
+    if (s.status === 'won') {
+      main = texts.hasNext ? `${texts.level.toUpperCase()} IS CLEAR` : 'THE SHRINE IS FREE - YOU WON';
+      sub = texts.hasNext ? 'The way goes on...' : `Press ${texts.restartKey} to play again from the start`;
+    } else if (s.status === 'dead') {
+      main = 'YOU FELL';
+      sub = `Press ${texts.restartKey} to try again`;
+    } else if (showHint) {
+      main = texts.hint;
+    }
+    const text = `${main}|${sub}`;
+    if (text !== this.lastMessage) {
+      this.lastMessage = text;
+      this.message.textContent = main;
+      if (sub !== '') {
+        const small = document.createElement('small');
+        small.textContent = sub;
+        this.message.append(small);
+      }
+    }
     this.flashLevel = Math.max(0, this.flashLevel - dt * 1.5);
     this.flash.style.opacity = String(this.flashLevel);
   }

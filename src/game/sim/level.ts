@@ -7,6 +7,11 @@ export interface BoxDef {
   /** Material name for the view (for example 'stone', 'wood', 'paper'). */
   material?: string;
   yaw?: number;
+  /**
+   * Tilt around the local X axis, applied after yaw (static boxes only). A positive value lowers the +Z end.
+   * Use `ramp()` of the level kit to get a slope between two points.
+   */
+  pitch?: number;
   /** Hit points of a breakable prop (see `LevelDef.props` and `LevelDef.breakables`). One katana hit takes 50. */
   hp?: number;
 }
@@ -21,8 +26,34 @@ export interface DecorDef {
   color: number;
   material?: string;
   yaw?: number;
-  /** Tilt around the Z axis, applied after yaw. */
+  /** Tilt around the X axis, applied after yaw (as for a box). */
+  pitch?: number;
+  /** Tilt around the Z axis, applied after yaw and pitch. */
   roll?: number;
+}
+
+/**
+ * A flight of stairs. Characters walk on a smooth slope; the view draws the steps and puts the feet on them.
+ * The floor at the two ends is not part of the flight: the level gives it.
+ */
+export interface StairsDef {
+  /** Middle of the front edge of the first step, on the lower floor. */
+  from: [number, number, number];
+  /** Middle of the back edge of the last step, on the upper floor. */
+  to: [number, number, number];
+  width: number;
+  /** Number of steps. Without it the steps are about 0.17 m high. */
+  steps?: number;
+  color: number;
+  material?: string;
+}
+
+/** Invisible static collider. `yaw` and `pitch` work as for a box. */
+export interface BlockerDef {
+  pos: [number, number, number];
+  size: [number, number, number];
+  yaw?: number;
+  pitch?: number;
 }
 
 /** View-only model from the prop catalogue of the client, for example a stone lantern. It has no collision of its own. */
@@ -76,6 +107,17 @@ export interface EnvironmentDef {
   ambientOcclusion: number;
 }
 
+/** Way out of a level. The door is solid until all enemies are dead; the level ends when the player is in the zone. */
+export interface ExitDef {
+  door: BoxDef;
+  /** Box that the player must enter. */
+  zone: { pos: [number, number, number]; size: [number, number, number] };
+  /** Level that follows. Without it the game ends here. */
+  next?: string;
+  /** Points (x, z) that the test bot walks through, in this order, on its way to the zone. */
+  approach?: [number, number][];
+}
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -87,12 +129,16 @@ export interface LevelDef {
   /** Fixed wooden objects that break under the katana. Each needs `hp`; `material` names the model of the view. */
   breakables: BoxDef[];
   /** Invisible static colliders that keep characters inside the play area. */
-  blockers: { pos: [number, number, number]; size: [number, number, number] }[];
+  blockers: BlockerDef[];
+  /** Flights of stairs. */
+  stairs?: StairsDef[];
   decor: DecorDef[];
   models: ModelDef[];
   lights: LightDef[];
   bounds: BoundsDef;
   enemies: { kind: string; pos: [number, number, number]; yaw: number; patrol?: [number, number][] }[];
+  /** Without an exit the level ends when all enemies are dead. */
+  exit?: ExitDef;
   /** Hints for the view only. */
   environment: EnvironmentDef;
 }

@@ -2,6 +2,13 @@
  * Input of the simulation for one tick. Look angles are absolute, so a recorded list of frames replays exactly.
  * `moveX` is strafe (+1 = right), `moveZ` is forward (+1 = forward).
  */
+/**
+ * The player holds one weapon at a time. `fists` is no weapon; `shuriken` makes the attack a throw.
+ * The `staff` is not there from the start: the player takes it from a dead guard (`Player.staff`).
+ */
+export const WEAPONS = ['fists', 'katana', 'nunchaku', 'shuriken', 'staff'] as const;
+export type Weapon = (typeof WEAPONS)[number];
+
 export interface ActionFrame {
   moveX: number;
   moveZ: number;
@@ -10,10 +17,14 @@ export interface ActionFrame {
   jump: boolean;
   /** Held: the player goes down to a crouch and stays there. */
   crouch: boolean;
-  melee: boolean;
-  throwShuriken: boolean;
+  /** Attack with the selected weapon: a hand strike, a katana cut, a nunchaku or staff strike or a shuriken throw. */
+  attack: boolean;
+  /** Kick. It works with each weapon. */
+  kick: boolean;
+  /** Selected weapon. Absolute like the look angles. */
+  weapon: Weapon;
 }
 
 export const idleAction = (yaw = 0, pitch = 0): ActionFrame => ({
-  moveX: 0, moveZ: 0, yaw, pitch, jump: false, crouch: false, melee: false, throwShuriken: false,
+  moveX: 0, moveZ: 0, yaw, pitch, jump: false, crouch: false, attack: false, kick: false, weapon: 'katana',
 });

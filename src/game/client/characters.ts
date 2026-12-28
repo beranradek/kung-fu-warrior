@@ -1,4 +1,16 @@
-import type { CharacterDef, ModelOptions } from '../../engine/view/index.ts';
+import type { CharacterDef, ModelOptions, RigBones } from '../../engine/view/index.ts';
+import type { HAND_POSES } from './hand.ts';
+import type { WeaponKind } from './weapons.ts';
+
+/** Leg and back bones of the Meshy rigs, for the feet on slopes and stairs. */
+const RIG: RigBones = {
+  hips: 'mixamorig:Hips',
+  legs: [
+    ['mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:LeftFoot'],
+    ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot'],
+  ],
+  spine: ['mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Spine2'],
+};
 
 /**
  * Character catalogue. GLB characters come from Meshy (`npm run meshy -- character ...`); the file goes to `public/characters/`.
@@ -15,20 +27,85 @@ export const characters: Record<string, CharacterDef> = {
       attack: 'Right_Hand_Sword_Slash', hit: 'Hit_Reaction', death: 'dying_backwards',
       back: 'BackRight_Run',
       attack3: 'Charged_Slash', attack4: 'Charged_Upward_Slash', attack5: 'Weapon_Combo_2',
+      jab: 'Left_Jab_from_Guard', cross: 'Right_Jab_from_Guard', palms: 'Punch_Forward_with_Both_Fists', elbow: 'Elbow_Strike',
+      kickFront: 'Boxing_Guard_Right_Straight_Kick', kickRound: 'Roundhouse_Kick', kickSweep: 'Leg_Sweep', kickFly: 'Lunge_Spin_Kick',
+      // Nunchaku: parts of two weapon combos and a spin in a jump.
+      swing1: 'Double_Combo_Attack', swing2: 'Triple_Combo_Attack', swingSpin: 'Double_Blade_Spin',
+      // Staff: clips for a weapon in two hands.
+      staffGuard: 'Two_Handed_Parry', staffSwing: 'Reaping_Swing', staffSlam: 'Heavy_Hammer_Swing', staffThrust: 'Thrust_Slash',
     },
   },
   guard: {
     id: 'guard',
     source: 'glb',
     url: '/characters/guard.glb',
-    clips: { idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Attack', hit: 'Hit_Reaction', death: 'dying_backwards' },
-    // The staff runs along the hand bone, so it stands upright in idle and leads the arm in the strike.
-    // The strike of the source clip is at about 1.1 s; the simulation hits 0.37 s after the wind-up starts.
-    // Walk and run speeds stop foot sliding: simulation speed / ground speed of the clip
-    // (0.9 / 0.67 and 3.2 / 3.65 m/s; measure with `npm run game -- asset`, field `groundSpeed`).
-    tuning: { walk: { speed: 1.34 }, run: { speed: 0.88 }, attack: { start: 0.3, speed: 2.2 }, hit: { speed: 2.4 }, death: { speed: 1.4 } },
+    clips: {
+      idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Attack', hit: 'Hit_Reaction', death: 'dying_backwards',
+      attack2: 'Reaping_Swing',
+    },
+    // Attack clips: `start` and `speed` put the strike of the clip (`reach` of `npm run game -- asset`) on the hit tick.
+    // Walk and run speeds stop foot sliding: simulation speed / ground speed of the clip (field `groundSpeed`).
+    tuning: {
+      walk: { speed: 1.34 }, run: { speed: 0.88 }, attack: { start: 0.3, speed: 2.2 }, attack2: { start: 1.53, speed: 2.0 },
+      hit: { speed: 2.4 }, death: { speed: 1.4 },
+    },
     lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
-    props: [{ bone: 'mixamorig:RightHand', shape: 'cylinder', size: [0.04, 1.7, 0.04], offset: [0, 0.09, 0.035], color: 0x5a3a22 }],
+    rig: RIG,
+  },
+  ninja: {
+    id: 'ninja', source: 'glb', url: '/characters/ninja.glb',
+    clips: {
+      idle: 'Combat_Stance', walk: 'Sneaky_Walk', run: 'RunFast', attack: 'Right_Hand_Sword_Slash', attack2: 'Roundhouse_Kick',
+      hit: 'Hit_Reaction_1', death: 'Shot_and_Fall_Forward',
+    },
+    tuning: {
+      walk: { speed: 1.3 }, run: { speed: 0.88 }, attack: { start: 0.55, speed: 1.6 }, attack2: { start: 1.04, speed: 1.8 },
+      hit: { speed: 1.6 }, death: { speed: 1.3 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  },
+  brute: {
+    id: 'brute', source: 'glb', url: '/characters/brute.glb',
+    clips: {
+      idle: 'Idle', walk: 'Slow_Orc_Walk', run: 'Run_02', attack: 'Heavy_Hammer_Swing', attack2: 'Charged_Axe_Chop',
+      hit: 'Hit_Reaction_to_Waist', death: 'Knock_Down',
+    },
+    tuning: {
+      walk: { speed: 1.45 }, run: { speed: 0.65 }, attack: { start: 0.55, speed: 1.3 }, attack2: { start: 3.7, speed: 1.6 },
+      hit: { speed: 2.2 }, death: { speed: 1.2 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  },
+  brawler: {
+    id: 'brawler', source: 'glb', url: '/characters/brawler.glb',
+    clips: {
+      idle: 'Combat_Stance', walk: 'Walk_Fight_Forward', run: 'Run_02', attack: 'Left_Hook_from_Guard',
+      attack2: 'Right_Uppercut_from_Guard', hit: 'Face_Punch_Reaction_1', death: 'Knock_Down_1',
+    },
+    tuning: {
+      walk: { speed: 1.27 }, run: { speed: 1 }, attack: { start: 0, speed: 1.4 }, attack2: { start: 0.33, speed: 1.6 },
+      // The reaction clip is long: the game plays the part where the head goes back.
+      hit: { start: 2.4, speed: 2.2 }, death: { speed: 1.3 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  },
+  archer: {
+    id: 'archer', source: 'glb', url: '/characters/archer.glb',
+    clips: {
+      idle: 'Archery_Aim_with_Lateral_Scan', walk: 'Walk_Forward_with_Bow_Aimed', run: 'Run_02', attack: 'Archery_Shot',
+      hit: 'Hit_Reaction_with_Bow', death: 'Shot_and_Fall_Backward',
+    },
+    // The shot clip is 5 s long (take an arrow, draw, aim, let go at about 4.1 s); the game plays its last part.
+    // The archery clips stand side-on, with the bow arm to the left of the model: `yaw` turns the bow to the target.
+    tuning: {
+      idle: { yaw: -Math.PI / 2 }, walk: { speed: 0.94, yaw: -Math.PI / 2 }, run: { speed: 0.8 },
+      attack: { start: 3.3, speed: 1.0, yaw: -Math.PI / 2 }, hit: { speed: 2.0 }, death: { speed: 1.5 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
   },
   /** Procedural placeholder. Keep it as a fallback and as a test of the rig + clip path without a file. */
   dummy: {
@@ -41,6 +118,31 @@ export const characters: Record<string, CharacterDef> = {
     source: 'procedural',
     palette: { skin: 0xc98f66, cloth: 0xb5541f, trim: 0x5c2a12, hat: 0x8c7a4f, weapon: 0x3a2a1a },
   },
+};
+
+/** What an enemy holds, and how its hands with fingers look. The weapon hand makes a grip; the other hand has `other`. */
+export interface EnemyGear {
+  /** `none` = bare fists. */
+  weapon: WeaponKind | 'none';
+  /** 1 = right hand, -1 = left hand. */
+  weaponHand: 1 | -1;
+  other: keyof typeof HAND_POSES;
+  /** Multiplies the skin colour of the hands (linear RGB), to match the skin of the model. */
+  tint: [number, number, number];
+  /** Colour of the cloth wrap around the palm. */
+  cloth: number;
+  /** Size of the hands against the body. */
+  size?: number;
+  /** Turn of the weapon in the fist (see `hold` in weapons.ts). */
+  turn?: number;
+}
+
+export const enemyGear: Record<string, EnemyGear> = {
+  guard: { weapon: 'staff', weaponHand: 1, other: 'relaxed', tint: [1.15, 1.0, 0.95], cloth: 0x2b3350, turn: 1.48 },
+  ninja: { weapon: 'sword', weaponHand: 1, other: 'fist', tint: [1.0, 0.9, 0.86], cloth: 0x121216 },
+  brute: { weapon: 'hammer', weaponHand: 1, other: 'fist', tint: [1.5, 1.2, 1.1], cloth: 0x3a2418, size: 1.25, turn: 1.48 },
+  brawler: { weapon: 'none', weaponHand: 1, other: 'fist', tint: [1.3, 1.1, 1.02], cloth: 0xd8d2c4 },
+  archer: { weapon: 'bow', weaponHand: -1, other: 'pinch', tint: [1.3, 1.12, 1.05], cloth: 0x4a2f1c },
 };
 
 export function getCharacterDef(id: string): CharacterDef {
