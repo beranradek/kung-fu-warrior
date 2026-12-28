@@ -1,0 +1,113 @@
+import { TICK_DT } from '../../engine/sim/index.ts';
+import { Tuning } from '../sim/index.ts';
+import type { Transform } from '../sim/index.ts';
+
+const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+
+function angleDelta(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/**
+ * View-only body motion of the player: stride, weight shift, turn lag, landing, hit reaction, breathing, death fall.
+ * The camera, the first-person hands and the body model read it, so that they move as one person.
+ * It reads the simulation and never changes it.
+ */
+export class PlayerMotion {
+  /** Phase of the walk cycle in radians; one full turn is two steps. */
+  stridePhase = 0;
+  /** 0 = stands, 1 = walks at full speed. */
+  stride = 0;
+  /** Smoothed velocity in the body frame, as a fraction of the full speed (-1..1). */
+  strafe = 0;
+  forward = 0;
+  /** Smoothed turn rates in radians per second. The hands lag behind the view by these. */
+  turnYaw = 0;
+  turnPitch = 0;
+  velY = 0;
+  grounded = true;
+  /** 0 = on the ground, 1 = in the air (smoothed). */
+  air = 0;
+  /** Vertical offset of the head after a landing, in metres (negative = down). A damped spring. */
+  landing = 0;
+  /** Head rotation from a hit, in radians. */
+  kickPitch = 0;
+  kickRoll = 0;
+  /** Phase of the breathing cycle in radians. */
+  breath = 0;
+  /** 0 = alive, 1 = lies on the ground. */
+  death = 0;
+
+  private rawStrafe = 0;
+  private rawForward = 0;
+  private rawTurnYaw = 0;
+  private rawTurnPitch = 0;
+  private landingSpeed = 0;
+  private kickSide = 1;
+
+  /** Call one time per simulation tick with the player state before and after the step. */
+  step(prev: Transform, curr: Transform, grounded: boolean, velY: number): void {
+    const scale = 1 / (TICK_DT * Tuning.player.speed);
+    const dx = (curr.x - prev.x) * scale;
+    const dz = (curr.z - prev.z) * scale;
+    const sin = Math.sin(curr.yaw);
+    const cos = Math.cos(curr.yaw);
+    // Yaw 0 looks along -Z. The limits hide teleports.
+    this.rawForward = clamp(-dx * sin - dz * cos, -1.2, 1.2);
+    this.rawStrafe = clamp(dx * cos - dz * sin, -1.2, 1.2);
+    this.rawTurnYaw = clamp(angleDelta(curr.yaw, prev.yaw) / TICK_DT, -10, 10);
+    this.rawTurnPitch = clamp((curr.pitch - prev.pitch) / TICK_DT, -10, 10);
+    // A landing pushes the head down in proportion to the fall speed.
+    if (grounded && !this.grounded) this.landingSpeed -= clamp(-this.velY * 0.11, 0.25, 1.6);
+    this.grounded = grounded;
+    this.velY = velY;
+  }
+
+  /** The player took a hit: the head snaps back and to one side. */
+  hit(): void {
+    this.kickSide = -this.kickSide;
+    this.kickPitch += 0.075;
+    this.kickRoll += 0.06 * this.kickSide;
+  }
+
+  advance(dt: number, dead: boolean): void {
+    const follow = Math.min(1, dt * 12);
+    this.strafe += (this.rawStrafe - this.strafe) * follow;
+    this.forward += (this.rawForward - this.forward) * follow;
+    this.turnYaw += (this.rawTurnYaw - this.turnYaw) * follow;
+    this.turnPitch += (this.rawTurnPitch - this.turnPitch) * follow;
+    this.air += ((this.grounded ? 0 : 1) - this.air) * Math.min(1, dt * 9);
+
+    const speed = Math.min(1, Math.hypot(this.rawStrafe, this.rawForward));
+    const target = this.grounded && !dead && speed > 0.08 ? speed : 0;
+    this.stride += (target - this.stride) * Math.min(1, dt * 10);
+    this.stridePhase += dt * 11 * this.stride;
+    this.breath += dt * (1.7 + this.stride * 1.6);
+
+    // Damped spring for the landing dip.
+    this.landingSpeed += (-190 * this.landing - 17 * this.landingSpeed) * dt;
+    this.landing = clamp(this.landing + this.landingSpeed * dt, -0.22, 0.05);
+    const decay = Math.exp(-dt * 7);
+    this.kickPitch *= decay;
+    this.kickRoll *= decay;
+    this.death = dead ? Math.min(1, this.death + dt / 0.85) : 0;
+  }
+
+  /** Vertical head bob of the walk in metres: lowest when a foot takes the weight. */
+  get bobY(): number {
+    return Math.sin(this.stridePhase * 2) * 0.03 * this.stride;
+  }
+
+  /** Side shift of the head toward the foot that carries the weight, in metres. */
+  get bobX(): number {
+    return Math.cos(this.stridePhase) * 0.016 * this.stride;
+  }
+
+  /** Slow rise and fall of the chest, -1..1. */
+  get breathWave(): number {
+    return Math.sin(this.breath);
+  }
+}

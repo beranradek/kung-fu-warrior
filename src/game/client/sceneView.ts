@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { lerp, lerpAngle, TICK_DT } from '../../engine/sim/index.ts';
+import { lerp, lerpAngle } from '../../engine/sim/index.ts';
 import type { Entity } from '../../engine/sim/index.ts';
 import {
   Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, readRenderStats,
@@ -11,6 +11,8 @@ import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
 import { getTexture } from './textures.ts';
 import { HitEffects } from './effects.ts';
+import { PlayerBody } from './playerBody.ts';
+import { PlayerMotion } from './playerMotion.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 
 export interface CameraOverride {
@@ -57,6 +59,8 @@ export class SceneView {
   private readonly debugFlags: DebugFlags = { colliders: false, skeleton: false, wireframe: false };
   private cameraOverride: CameraOverride | undefined;
   private readonly viewModel: ViewModel;
+  private readonly motion = new PlayerMotion();
+  private readonly body = new PlayerBody();
   private readonly pipeline: FramePipeline;
   private readonly lights: { light: THREE.PointLight; base: number; flicker: number; phase: number }[] = [];
   private viewTime = 0;
@@ -83,8 +87,9 @@ export class SceneView {
     this.characters = characters;
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera, this.dynamicRoot, this.colliderDebug.object);
-    this.viewModel = new ViewModel(this.shurikenGeometry, this.shurikenMaterial);
+    this.viewModel = new ViewModel(this.shurikenGeometry, this.shurikenMaterial, this.motion);
     this.camera.add(this.viewModel.root);
+    this.scene.add(this.body.root);
     this.buildEnvironment();
     this.buildStaticLevel();
     this.scene.add(this.effects.object);
@@ -150,7 +155,6 @@ export class SceneView {
       }
     }
     const pv = this.game.world.need(this.game.player, CPlayer);
-    const pt = this.game.world.need(this.game.player, CTransform);
     this.rain.advance(dt);
     // Flame flicker: two sine waves of different speed per light, so that the lights do not pulse together.
     this.viewTime += dt;
@@ -159,7 +163,8 @@ export class SceneView {
       const wave = Math.sin(this.viewTime * 11 + l.phase) * 0.6 + Math.sin(this.viewTime * 23.7 + l.phase * 2.3) * 0.4;
       l.light.intensity = l.base * (1 + wave * 0.18 * l.flicker);
     }
-    this.viewModel.advance(dt, pv.grounded && this.playerSpeed(pt) > 0.5, pv.shurikens);
+    this.motion.advance(dt, this.game.status === 'dead');
+    this.viewModel.advance(dt, pv.shurikens);
     this.effects.advance(dt);
   }
 
@@ -214,8 +219,10 @@ export class SceneView {
         this.effects.sparkBurst(event.point.x, event.point.y, event.point.z, event.normal.x, event.normal.y, event.normal.z);
         break;
       case 'damage': {
-        if (event.target === this.game.player) this.onPlayerDamage?.();
-        else this.bleed(event.target, event.source, event.amount, event.point);
+        if (event.target === this.game.player) {
+          this.motion.hit();
+          this.onPlayerDamage?.();
+        } else this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
         if (view?.animator && this.game.world.get(event.target, CEnemy)?.state === 'stagger') view.animator.play('hit', 0.05, true);
         break;
@@ -301,23 +308,33 @@ export class SceneView {
 
   private updateCamera(alpha: number): void {
     const o = this.cameraOverride;
+    const m = this.motion;
     this.viewModel.root.visible = !o && this.game.status !== 'dead';
+    const t = this.game.world.need(this.game.player, CTransform);
+    const prev = this.playerPrev ?? t;
+    const x = lerp(prev.x, t.x, alpha);
+    const y = lerp(prev.y, t.y, alpha);
+    const z = lerp(prev.z, t.z, alpha);
+    const yaw = lerpAngle(prev.yaw, t.yaw, alpha);
+    const pitch = lerp(prev.pitch, t.pitch, alpha);
+    this.body.update(m, x, y, z, yaw, pitch, !o);
     if (o) {
       this.camera.position.set(...o.pos);
       this.camera.lookAt(this.lookTarget.set(...o.target));
       return;
     }
-    const world = this.game.world;
-    const t = world.need(this.game.player, CTransform);
-    const prev = this.playerPrev ?? t;
-    const dead = this.game.status === 'dead';
-    const bob = this.viewModel.cameraBob;
-    this.camera.position.set(
-      lerp(prev.x, t.x, alpha),
-      lerp(prev.y, t.y, alpha) + (dead ? 0.4 : Tuning.player.eyeHeight + bob),
-      lerp(prev.z, t.z, alpha),
+    // The head moves with the body: step bob and weight shift, landing dip, breath. At death it falls to the ground.
+    const fall = m.death * m.death * (3 - 2 * m.death);
+    const alive = 1 - fall;
+    const eye = lerp(Tuning.player.eyeHeight + (m.bobY + m.landing + m.breathWave * 0.003) * alive, 0.3, fall);
+    const side = m.bobX * alive;
+    this.camera.position.set(x + Math.cos(yaw) * side, y + eye, z - Math.sin(yaw) * side);
+    this.camera.rotation.set(
+      pitch + m.kickPitch + m.landing * 0.12 * alive + fall * 0.3,
+      yaw,
+      // Lean into a side step, sway with the steps, roll over at death.
+      (-m.strafe * 0.022 + Math.cos(m.stridePhase) * 0.004 * m.stride) * alive + m.kickRoll + fall * 1.15,
     );
-    this.camera.rotation.set(lerp(prev.pitch, t.pitch, alpha), lerpAngle(prev.yaw, t.yaw, alpha), dead ? 0.6 : 0);
   }
 
   private playerPrev: Transform | undefined;
@@ -328,11 +345,8 @@ export class SceneView {
     const t = this.game.world.need(this.game.player, CTransform);
     this.playerPrev = this.playerCurr ? { ...this.playerCurr } : { ...t };
     this.playerCurr = { ...t };
-  }
-
-  private playerSpeed(t: Transform): number {
-    const p = this.playerPrev;
-    return p ? Math.hypot(t.x - p.x, t.z - p.z) / TICK_DT : 0;
+    const pv = this.game.world.need(this.game.player, CPlayer);
+    this.motion.step(this.playerPrev, this.playerCurr, pv.grounded, pv.velY);
   }
 
   private buildEnvironment(): void {

@@ -55,7 +55,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `src/engine/sim` | Reusable, pure simulation core: seeded RNG, ECS `World`, fixed stepper, state hash, physics wrapper (Rapier) |
 | `src/engine/view` | Reusable presentation: renderer set-up, characters (rig + clips), `Animator`, debug draw |
 | `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
-| `src/game/client` | Browser client: input, `SceneView`, HUD, asset viewer, automation bridge `window.__game` |
+| `src/game/client` | Browser client: input, `SceneView`, first-person hands, player body and motion, hit effects, HUD, asset viewer, bridge `window.__game` |
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |

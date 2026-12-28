@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { keepOutOfSurfaceBuffers } from '../../engine/view/index.ts';
+import type { PlayerMotion } from './playerMotion.ts';
+import { bake, ball, chain, limb, mesh } from './shapes.ts';
+import type { Triple } from './shapes.ts';
 import { getTexture } from './textures.ts';
 
 const SWING_SECONDS = 0.5;
@@ -18,7 +21,6 @@ const BLADE_LENGTH = 0.72;
 /** Size of the star in the hand relative to the flying star (the flying one is larger, so that the player can see it). */
 const HAND_STAR_SCALE = 0.6;
 
-const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 const SKIN = 0xc8946c;
@@ -26,7 +28,6 @@ const NAIL = 0xe9cdb8;
 const SLEEVE = 0x1d2433;
 const WRIST = 0x8c1f1a;
 
-type Triple = [number, number, number];
 /** Position (x, y, z) and Euler rotation (x, y, z) of a hand in camera space. */
 type Pose = [number, number, number, number, number, number];
 
@@ -42,7 +43,8 @@ const LEFT_REST: Pose = [-0.25, -0.25, -0.4, 0.42, -0.42, 0.1];
 const LEFT_COCKED: Pose = [-0.1, -0.2, -0.33, 0.45, -1.05, 0.3];
 const LEFT_OUT: Pose = [-0.3, -0.19, -0.58, 0.2, 0.45, -0.1];
 
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+const clamp01 = (v: number): number => clamp(v, 0, 1);
 const smooth = (v: number): number => v * v * (3 - 2 * v);
 const easeOut = (v: number): number => 1 - (1 - v) * (1 - v);
 
@@ -174,62 +176,6 @@ function createBladeBloodTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
-  const m = new THREE.Mesh(geometry, material);
-  m.position.set(x, y, z);
-  return m;
-}
-
-/** Round limb segment (capsule) from `a` to `b`. Finger bones, thumb and hand bones are made from it. */
-function limb(material: THREE.Material, a: Triple, b: Triple, radius: number): THREE.Mesh {
-  const from = new THREE.Vector3(...a);
-  const dir = new THREE.Vector3(...b).sub(from);
-  const length = dir.length();
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 3, 10), material);
-  m.position.copy(from).addScaledVector(dir, 0.5);
-  m.quaternion.setFromUnitVectors(UP, dir.normalize());
-  return m;
-}
-
-/** Chain of limb segments through the given points. */
-function chain(material: THREE.Material, points: Triple[], radius: number, taper = 0.9): THREE.Mesh[] {
-  const out: THREE.Mesh[] = [];
-  for (let i = 0; i + 1 < points.length; i++) out.push(limb(material, points[i]!, points[i + 1]!, radius * taper ** i));
-  return out;
-}
-
-function ball(material: THREE.Material, pos: Triple, radius: number, scale: Triple = [1, 1, 1]): THREE.Mesh {
-  const m = mesh(new THREE.SphereGeometry(radius, 12, 8), material, ...pos);
-  m.scale.set(...scale);
-  return m;
-}
-
-/**
- * Merges all meshes of a rigid group into one mesh per material. The group keeps its transform.
- * It cuts the draw calls of the detailed hand and weapon models.
- */
-function bake(group: THREE.Group): void {
-  group.updateMatrixWorld(true);
-  const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  const meshes: THREE.Mesh[] = [];
-  group.traverse((o) => {
-    if (o instanceof THREE.Mesh) meshes.push(o);
-  });
-  for (const m of meshes) {
-    const source = m.geometry as THREE.BufferGeometry;
-    const g = source.index ? source.toNonIndexed() : source.clone();
-    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
-    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
-    const material = m.material as THREE.Material;
-    const list = byMaterial.get(material) ?? [];
-    list.push(g);
-    byMaterial.set(material, list);
-    m.removeFromParent();
-  }
-  for (const [material, list] of byMaterial) group.add(new THREE.Mesh(mergeGeometries(list, false), material));
-}
-
 interface HandMaterials {
   skin: THREE.Material;
   nail: THREE.Material;
@@ -256,6 +202,8 @@ function createFist(m: HandMaterials): THREE.Group {
   }
   // Back of the hand: one smooth slab over the hand bones.
   hand.add(ball(m.skin, [0.034, 0, 0], 1, [0.016, 0.04, 0.047]));
+  // Cloth wrap around the hand, between the knuckles and the wrist.
+  hand.add(ball(m.wrist, [0.0345, -0.008, 0.002], 1, [0.0185, 0.021, 0.0495]));
   // Thumb: mound at the base, two bones over the grip, nail.
   hand.add(ball(m.skin, [0.022, -0.016, -0.028], 0.02, [1, 1.15, 1.2]));
   hand.add(...chain(m.skin, [[0.026, -0.008, -0.04], [0.013, 0.027, -0.058], [-0.013, 0.034, -0.064]], 0.0112, 0.92));
@@ -315,10 +263,10 @@ export class ViewModel {
   private throwTime = -1;
   private ammo = 1;
   private blood = 0;
-  private bobPhase = 0;
-  private bobAmount = 0;
+  private readonly motion: PlayerMotion;
 
-  constructor(shurikenGeometry: THREE.BufferGeometry, shurikenMaterial: THREE.Material) {
+  constructor(shurikenGeometry: THREE.BufferGeometry, shurikenMaterial: THREE.Material, motion: PlayerMotion) {
+    this.motion = motion;
     const steel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.2, side: THREE.DoubleSide });
     const brass = new THREE.MeshStandardMaterial({ color: 0xc19a45, metalness: 0.85, roughness: 0.32 });
     const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a30, metalness: 0.7, roughness: 0.5 });
@@ -406,6 +354,7 @@ export class ViewModel {
       this.fingers.add(ball(hands.skin, [x, 0, 0], r * 1.15));
     }
     palm.add(ball(hands.skin, [0, -0.002, 0.002], 1, [0.046, 0.015, 0.05]));
+    palm.add(ball(hands.wrist, [0, -0.002, 0.016], 1, [0.0485, 0.0172, 0.024]));
     palm.add(ball(hands.skin, [-0.032, 0.006, 0.016], 0.019, [1, 0.8, 1.5]));
     palm.add(ball(hands.skin, [0.03, 0.004, 0.012], 0.014, [1, 0.8, 1.9]));
     palm.add(ball(hands.skin, [0, -0.004, 0.05], 0.03, [1.15, 0.8, 1]));
@@ -469,31 +418,37 @@ export class ViewModel {
     this.blood = 1;
   }
 
-  /** `moving` is true when the player walks on the ground; `ammo` is the number of stars that remain. */
-  advance(dt: number, moving: boolean, ammo: number): void {
+  /** `ammo` is the number of stars that remain. */
+  advance(dt: number, ammo: number): void {
     if (this.swingTime >= 0 && (this.swingTime += dt) > SWING_SECONDS) this.swingTime = -1;
     if (this.throwTime >= 0 && (this.throwTime += dt) > THROW_SECONDS) this.throwTime = -1;
     this.ammo = ammo;
     this.blood = Math.max(0, this.blood - dt / BLOOD_SECONDS);
-    this.bobAmount += ((moving ? 1 : 0) - this.bobAmount) * Math.min(1, dt * 10);
-    this.bobPhase += dt * 11 * this.bobAmount;
-  }
-
-  /** Vertical camera bob in metres, so that the camera and the weapon move together. */
-  get cameraBob(): number {
-    return Math.sin(this.bobPhase * 2) * 0.035 * this.bobAmount;
   }
 
   /** Writes the current pose. Call one time per rendered frame. */
   update(): void {
-    const bobX = Math.cos(this.bobPhase) * 0.012 * this.bobAmount;
-    const bobY = Math.sin(this.bobPhase * 2) * 0.01 * this.bobAmount;
+    const m = this.motion;
+    // Walk: the hands swing a little with the steps, against each other.
+    const bobX = Math.cos(m.stridePhase) * 0.012 * m.stride;
+    const bobY = Math.sin(m.stridePhase * 2) * 0.01 * m.stride;
+    // Inertia: the hands lag behind a turn of the view, lean into a side step, sink on a landing and float up in a fall.
+    const lagX = clamp(-m.turnYaw * 0.006, -0.035, 0.035) - m.strafe * 0.012;
+    const lagY = clamp(m.turnPitch * 0.005, -0.03, 0.03) + m.landing * 0.55 + clamp(-m.velY * 0.004, -0.03, 0.03) * m.air;
+    const lagZ = m.forward * 0.012 * m.stride;
+    const roll = -m.strafe * 0.07 + clamp(-m.turnYaw * 0.012, -0.08, 0.08);
+    const breath = m.breathWave;
+    const busy = this.swingTime >= 0 ? 0.3 : 1;
 
     const r = this.rightPose;
     this.swingPose(this.swingTime, r);
     if (this.swingTime >= 0 && this.swingTime < BLEND_SECONDS) mix(this.rightFrom, r, smooth(this.swingTime / BLEND_SECONDS), r);
-    this.right.position.set(r[0] + bobX, r[1] + bobY, r[2]);
-    this.right.rotation.set(r[3], r[4], r[5]);
+    this.right.position.set(r[0] + bobX + lagX * busy, r[1] + bobY + lagY + breath * 0.0035, r[2] + lagZ);
+    this.right.rotation.set(
+      r[3] + (clamp(m.turnPitch * 0.014, -0.08, 0.08) + breath * 0.012 + m.landing * 0.6) * busy,
+      r[4] + clamp(-m.turnYaw * 0.02, -0.12, 0.12) * busy,
+      r[5] + roll * busy,
+    );
     // The forearm always goes from the wrist toward the player's right elbow (down, right, back in camera space),
     // whatever the weapon rotation is. This keeps the arm believable during the swing.
     this.aimForearm(this.rightForearm, this.right, 0.3);
@@ -506,13 +461,21 @@ export class ViewModel {
     this.throwPose(u, l);
     if (this.throwTime >= 0 && this.throwTime < BLEND_SECONDS) mix(this.leftFrom, l, smooth(this.throwTime / BLEND_SECONDS), l);
     // The left hand moves against the right hand when the player walks.
-    this.left.position.set(l[0] - bobX, l[1] + bobY, l[2]);
-    this.left.rotation.set(l[3], l[4], l[5]);
+    const leftBreath = Math.sin(m.breath - 0.7);
+    this.left.position.set(l[0] - bobX + lagX * 1.25, l[1] - bobY + lagY * 1.2 + leftBreath * 0.004, l[2] - lagZ);
+    this.left.rotation.set(
+      l[3] + clamp(m.turnPitch * 0.016, -0.1, 0.1) + leftBreath * 0.014 + m.landing * 0.7,
+      l[4] + clamp(-m.turnYaw * 0.024, -0.14, 0.14),
+      l[5] + roll * 1.2,
+    );
     // Fingers open at the release and close again on the next star.
     const open = u < 0 ? 0 : smooth(clamp01((u - 0.18) / 0.14)) * (1 - smooth(clamp01((u - 0.7) / 0.2)));
     const empty = this.ammo <= 0 ? 1 : 0;
     this.fingers.rotation.x = -0.3 * open + 0.5 * empty * (1 - open);
-    this.thumb.rotation.z = 0.55 * open;
+    // At rest the thumb rolls the star a little between the fingers.
+    const fidget = u < 0 && this.ammo > 0 ? Math.sin(m.breath * 0.63) : 0;
+    this.thumb.rotation.z = 0.55 * open + 0.03 * fidget;
+    this.star.rotation.y = 0.5 + 0.1 * fidget;
     this.star.visible = (u >= 0 && u < 0.2) || (this.ammo > 0 && (u < 0 || u > 0.78));
     this.aimForearm(this.leftForearm, this.left, -0.3);
   }

@@ -84,3 +84,5 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   material blending for these targets; call `keepOutOfSurfaceBuffers(material)` for additive effects (light streaks).
 - An `alphaMap` painted in a narrow band of V can miss the visible faces (texture flip). Paint over the full height or test with
   the effect forced on.
+- First-person body: the chest must stay hidden and the body moves back when the player looks down (`LOOK_DOWN_BACK`).
+  A body right below the eye fills the view and hides the feet.

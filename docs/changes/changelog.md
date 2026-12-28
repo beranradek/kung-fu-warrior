@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-28
 
+- [x] [DONE 100%] Player presence: `PlayerMotion` (stride, weight shift, turn lag, landing dip, hit kick, breath, death fall) drives
+  camera, hands and the new `PlayerBody` (robe, sash, legs with walk cycle, feet; casts the player's shadow, seen on a look down)
 - [x] [DONE 100%] First-person detail: hands with finger bones, katana (lofted blade with temper line, guard, wrapped grip),
   two alternating cuts with a blade streak, left hand that holds and flicks the star, sharpened star model
 - [x] [DONE 100%] Blood effects (`HitEffects`): drops with gravity, stains on the ground, pool below a dead body, red mist,
