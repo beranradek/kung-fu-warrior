@@ -11,7 +11,7 @@ export interface ViewerBridge {
   /** Bone, triangle and clip data of the character - numeric checks to go with the images. */
   info(): {
     character: string; bones: string[]; triangles: number; skeletonHeight: number; clips: Record<string, number>;
-    /** Ground speed (m/s) that the walk and run clips are made for - use it to set clip speed against foot sliding. */
+    /** Ground speed (m/s) that each clip is made for (of use for walk and run clips) - use it to set clip speed against foot sliding. */
     groundSpeed: Record<string, number>;
   };
   /** One instance in a given clip at a given time. */
@@ -156,10 +156,9 @@ export async function startViewer(handle: RendererHandle, canvas: HTMLCanvasElem
       const clips = Object.fromEntries(Object.entries(template.clips).map(([n, c]) => [n, Math.round(c.duration * 1000) / 1000]));
       const feet = bones.filter((b) => /(Left|Right)Foot$/.test(b));
       const footBones = feet.length === 2 ? feet : bones.filter((b) => /(Left|Right)Leg$/.test(b));
-      const groundSpeed = {
-        walk: measureGroundSpeed(template, 'walk', footBones),
-        run: measureGroundSpeed(template, 'run', footBones),
-      };
+      const groundSpeed = Object.fromEntries(
+        (Object.keys(template.clips) as ClipName[]).map((n) => [n, measureGroundSpeed(template, n, footBones)]),
+      );
       return { character: characterId, bones, triangles, skeletonHeight: height, clips, groundSpeed };
     },
     pose(clip, seconds) {

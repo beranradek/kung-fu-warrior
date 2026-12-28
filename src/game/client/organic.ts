@@ -38,6 +38,10 @@ export interface SkinOptions {
   color: number;
   /** Points with more blood below the skin (knuckles, fingertips): position and radius. */
   flush?: { at: Triple; radius: number }[];
+  /** Finger nails, as colour on the skin: centre, direction out of the nail, direction to the fingertip, sizes. */
+  nails?: { at: Triple; normal: Triple; along: Triple; length: number; width: number }[];
+  /** Strength of the dark colour in folds, 0..1. */
+  shade?: number;
   /** Cloth on the skin: the surface lies this far above the skin, only between `min` and `max` on one axis. */
   cloth?: { thickness: number; axis: 0 | 1 | 2; min: number; max: number };
 }
@@ -189,6 +193,9 @@ export function createSkin(options: SkinOptions): THREE.BufferGeometry {
   const skin = new THREE.Color(options.color);
   const blood = new THREE.Color(options.color).lerp(new THREE.Color(0xb4483c), 0.55);
   const shade = new THREE.Color(options.color).lerp(new THREE.Color(0x4a2418), 0.85);
+  const nailColor = new THREE.Color(0xe0b3a2);
+  const nailTip = new THREE.Color(0xf3e6dc);
+  const foldShade = options.shade ?? 0.85;
   const c = new THREE.Color();
   const h = cell * 0.6;
   const reach = 0.006;
@@ -211,7 +218,23 @@ export function createSkin(options: SkinOptions): THREE.BufferGeometry {
       const d = Math.hypot(x - f.at[0], y - f.at[1], z - f.at[2]) / f.radius;
       flush = Math.max(flush, Math.exp(-d * d));
     }
-    c.copy(skin).lerp(blood, cloth ? 0 : flush * 0.8).lerp(shade, (1 - open) ** 1.3 * 0.85);
+    c.copy(skin).lerp(blood, cloth ? 0 : flush * 0.8);
+    for (const nail of cloth ? [] : options.nails ?? []) {
+      const px = x - nail.at[0];
+      const py = y - nail.at[1];
+      const pz = z - nail.at[2];
+      const [nx0, ny0, nz0] = nail.normal;
+      const [ax, ay, az] = nail.along;
+      const u = (px * ax + py * ay + pz * az) / (nail.length / 2);
+      // Side direction = normal x along.
+      const v = (px * (ny0 * az - nz0 * ay) + py * (nz0 * ax - nx0 * az) + pz * (nx0 * ay - ny0 * ax)) / (nail.width / 2);
+      const facing = gx * nx0 + gy * ny0 + gz * nz0;
+      const r4 = u ** 4 + v ** 4;
+      if (r4 >= 1 || facing < 0.15) continue;
+      const mask = Math.min(1, (1 - r4) * 4) * Math.min(1, (facing - 0.15) * 4);
+      c.lerp(nailColor, mask * 0.9).lerp(nailTip, mask * Math.min(1, Math.max(0, (u - 0.62) * 6)));
+    }
+    c.lerp(shade, (1 - open) ** 1.3 * foldShade);
     c.toArray(colors, v * 3);
   }
 

@@ -12,7 +12,9 @@ export const characters: Record<string, CharacterDef> = {
     scale: 1.06,
     clips: {
       idle: 'Combat_Stance', run: 'Run_02', crouch: 'Cautious_Crouch_Walk_Forward', jump: 'Regular_Jump',
-      attack: 'Right_Hand_Sword_Slash', attack2: 'Left_Slash', hit: 'Hit_Reaction', death: 'dying_backwards',
+      attack: 'Right_Hand_Sword_Slash', hit: 'Hit_Reaction', death: 'dying_backwards',
+      back: 'BackRight_Run',
+      attack3: 'Charged_Slash', attack4: 'Charged_Upward_Slash', attack5: 'Weapon_Combo_2',
     },
   },
   guard: {

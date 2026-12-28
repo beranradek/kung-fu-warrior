@@ -55,9 +55,12 @@ export function splitClip(
  * `ground` also moves the root down by the height of the lowest foot, so that a jump stays on the ground:
  * the game moves the character up, the clip only gives the pose.
  * `face` turns the clip about the up axis so that the hips look forward on average (clips made at an angle).
+ * With `anchor`, the average is over the half second after it.
  */
 export interface RootMotionOptions {
   horizontal: 'centre' | 'treadmill' | 'start';
+  /** With `start`: the moment (seconds) at which the root is over the origin, for a clip that is used from its middle. */
+  anchor?: number;
   ground?: boolean;
   face?: boolean;
 }
@@ -109,6 +112,9 @@ export function cleanRootMotion(
     const key = new THREE.Quaternion();
     const keys = turnTrack.times.length;
     for (let i = 0; i < keys; i++) {
+      // A clip that is used from its middle: only the part that plays counts.
+      const time = turnTrack.times[i]!;
+      if (options.anchor !== undefined && (time < options.anchor || time > options.anchor + 0.5)) continue;
       key.fromArray(turnTrack.values, i * 4).premultiply(parentWorld).multiply(restInverse);
       sum.add(forward.set(0, 0, 1).applyQuaternion(key).setY(0).normalize());
     }
@@ -118,7 +124,9 @@ export function cleanRootMotion(
     for (const p of points) p.applyQuaternion(back);
   }
 
-  const first = points[0]!.clone();
+  let anchorIndex = 0;
+  if (options.anchor !== undefined) while (anchorIndex + 1 < count && track.times[anchorIndex + 1]! <= options.anchor) anchorIndex++;
+  const first = points[options.horizontal === 'start' ? anchorIndex : 0]!.clone();
   const last = points[count - 1]!.clone();
   const span = track.times[count - 1]! - track.times[0]! || 1;
   for (let i = 0; i < count; i++) {

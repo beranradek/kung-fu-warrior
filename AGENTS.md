@@ -55,7 +55,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `src/engine/sim` | Reusable, pure simulation core: seeded RNG, ECS `World`, fixed stepper, state hash, physics wrapper (Rapier) |
 | `src/engine/view` | Reusable presentation: renderer set-up, characters (rig + clips), `Animator`, rig tools (layers, IK), debug draw |
 | `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
-| `src/game/client` | Browser client: input, `SceneView`, hands, hero model, player motion, effects, HUD, asset viewer, bridge `window.__game` |
+| `src/game/client` | Browser client: input, `SceneView`, hands (`Hand`), hero model, player motion, effects, HUD, viewers, bridge |
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
@@ -131,7 +131,8 @@ flowchart LR
 - Level content: `boxes` (visible + solid), `props` (physics), `breakables` (static, break under the katana), `decor` (visible only),
   `blockers` (solid only), `bounds` (safety net). A box with `hp` breaks under the katana (event `prop-hit`).
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
-  (hands) and `PlayerBody` (belly, legs, shadow).
+  (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` (finger bones, poses in `HAND_POSES`) and
+  the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
 
 ## Automatized validation of implementation
 
@@ -146,6 +147,7 @@ Each command prints one JSON object and writes PNG files to `.agent/`.
 | `state` | Game state JSON with state hash, no image |
 | `perf` | Simulation and render time per frame, draw calls, triangles |
 | `asset` | Character viewer: `--sheet 6` gives all clips as a contact sheet; `--skeleton`; `--view front` |
+| `hands` | One hand from six sides: `--pose grip\|pinch\|fist\|open\|relaxed`, `--left`, `--prop` (katana or star) |
 | `smoke` | Real-time loop + real keyboard input (end-to-end check) |
 | `run` | Script of operations from a JSON file |
 

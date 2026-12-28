@@ -2,10 +2,9 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { keepOutOfSurfaceBuffers } from '../../engine/view/index.ts';
 import type { PlayerMotion } from './playerMotion.ts';
+import { Hand, HAND_POSES, KATANA_IN_HAND, STAR_IN_HAND } from './hand.ts';
 import { bake, ball, mesh } from './shapes.ts';
 import type { Triple } from './shapes.ts';
-import { createSkin, fingerBones } from './organic.ts';
-import type { SkinPart } from './organic.ts';
 import { getTexture } from './textures.ts';
 
 export const SWING_SECONDS = 0.5;
@@ -26,24 +25,58 @@ const HAND_STAR_SCALE = 0.6;
 const DOWN = new THREE.Vector3(0, -1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 const SKIN = 0xc8946c;
-const NAIL = 0xe9cdb8;
 const SLEEVE = 0x1d2433;
 const WRIST = 0x8c1f1a;
 
-/** Position (x, y, z) and Euler rotation (x, y, z) of a hand in camera space. */
+/** Position (x, y, z) and Euler rotation (x, y, z) of the left hand in camera space. */
 type Pose = [number, number, number, number, number, number];
 
-// Right hand: the hand low on the right, the blade points up, forward and to the centre.
-const RIGHT_REST: Pose = [0.21, -0.2, -0.38, 0.55, 0.32, -0.18];
-/** Two cuts that alternate: down from the right shoulder to the left hip, then back up from the left hip. */
-const CUTS: { wind: Pose; end: Pose }[] = [
-  { wind: [0.27, -0.06, -0.34, 1.25, 0.22, -0.63], end: [-0.13, -0.25, -0.5, -1.35, 1.32, 1.12] },
-  { wind: [-0.1, -0.27, -0.44, -1.15, 1.3, 1.05], end: [0.3, -0.03, -0.42, 0.95, -0.25, -0.8] },
+/** Place of the katana in camera space (x = right, y = up, z = to the player). */
+interface Grip {
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
+}
+
+/** Katana with the guard at `hand`, the blade along `blade` and the cutting edge toward `edge`. */
+function gripAt(hand: Triple, blade: Triple, edge: Triple): Grip {
+  const z = new THREE.Vector3(...blade).normalize().negate();
+  const e = new THREE.Vector3(...edge);
+  const y = e.addScaledVector(z, -e.dot(z)).normalize().negate();
+  const x = new THREE.Vector3().crossVectors(y, z);
+  return { pos: new THREE.Vector3(...hand), quat: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)) };
+}
+
+/** A cut from one place of the katana to the next. The edge leads: it looks along the path of the blade. */
+function cut(hand: Triple, blade: Triple, handEnd: Triple, bladeEnd: Triple, edge?: Triple): { wind: Grip; end: Grip } {
+  const lead: Triple = edge ?? [bladeEnd[0] - blade[0], bladeEnd[1] - blade[1], bladeEnd[2] - blade[2]];
+  return { wind: gripAt(hand, blade, lead), end: gripAt(handEnd, bladeEnd, lead) };
+}
+
+// Right hand at rest: low on the right, the blade points up, forward and to the centre.
+const RIGHT_REST = gripAt([0.2, -0.17, -0.4], [-0.3, 0.52, -0.8], [0.1, -0.8, -0.55]);
+/**
+ * The cuts, used one after the other. Each starts near the end of the one before, so a row of attacks flows.
+ * The outside view (`HeroView`) has a body motion for each of them, in the same order.
+ */
+const CUTS: { wind: Grip; end: Grip }[] = [
+  // Down from the right shoulder to the left hip.
+  cut([0.27, -0.05, -0.36], [0.35, 0.85, 0.35], [-0.12, -0.27, -0.5], [-0.75, -0.45, -0.5]),
+  // Flat backhand from the left to the right.
+  cut([-0.06, -0.2, -0.42], [-0.9, 0.12, 0.05], [0.32, -0.17, -0.44], [0.85, 0.04, -0.5]),
+  // Flat from the right to the left.
+  cut([0.32, -0.15, -0.4], [0.9, 0.15, 0.12], [-0.1, -0.21, -0.48], [-0.85, 0, -0.45]),
+  // Up from the left hip to the right shoulder.
+  cut([-0.08, -0.3, -0.44], [-0.6, -0.7, -0.3], [0.3, -0.02, -0.42], [0.55, 0.75, -0.2]),
+  // Straight down from above the head.
+  cut([0.14, 0.02, -0.36], [0.1, 0.9, 0.4], [0.08, -0.3, -0.5], [-0.05, -0.45, -0.9]),
 ];
-// Left hand: palm up at the left hip with a star, cocked across the body, then flicked out forward.
-const LEFT_REST: Pose = [-0.25, -0.25, -0.4, 0.42, -0.42, 0.1];
-const LEFT_COCKED: Pose = [-0.1, -0.2, -0.33, 0.45, -1.05, 0.3];
-const LEFT_OUT: Pose = [-0.3, -0.19, -0.58, 0.2, 0.45, -0.1];
+/** Number of different cuts. */
+export const CUT_COUNT = CUTS.length;
+// Left hand: thumb up, palm to the centre, a star between thumb and fingers. Cocked across the body, then flicked out.
+const LEFT_REST: Pose = [-0.23, -0.25, -0.42, 0.55, -0.35, 2.35];
+const LEFT_EMPTY: Pose = [-0.27, -0.27, -0.4, 0.75, -0.35, 1.6];
+const LEFT_COCKED: Pose = [-0.02, -0.2, -0.34, 0.35, -1, 1.9];
+const LEFT_OUT: Pose = [-0.2, -0.16, -0.62, 0.15, 0.25, 0.7];
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 const clamp01 = (v: number): number => clamp(v, 0, 1);
@@ -53,6 +86,13 @@ const easeOut = (v: number): number => 1 - (1 - v) * (1 - v);
 function mix(a: Pose, b: Pose, k: number, out: Pose): void {
   for (let i = 0; i < 6; i++) out[i] = a[i]! + (b[i]! - a[i]!) * k;
 }
+
+function mixGrip(a: Grip, b: Grip, k: number, out: Grip): void {
+  out.pos.lerpVectors(a.pos, b.pos, k);
+  out.quat.slerpQuaternions(a.quat, b.quat, k);
+}
+
+const newGrip = (): Grip => ({ pos: RIGHT_REST.pos.clone(), quat: RIGHT_REST.quat.clone() });
 
 /**
  * Four-point throwing star: sharpened edges (wide bevel), centre hole and a raised ring on both faces.
@@ -180,67 +220,22 @@ function createBladeBloodTexture(): THREE.CanvasTexture {
 
 interface HandMaterials {
   skin: THREE.Material;
-  nail: THREE.Material;
   sleeve: THREE.Material;
   wrist: THREE.Material;
-}
-
-/** Material of the hand skin. The colour is per vertex, see `createSkin`. */
-function skinMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
-}
-
-/**
- * Right hand closed around a grip that runs along Z (blade side = -Z). Each finger has three bones that go over the
- * grip, down its left side and below it; the thumb lies over the top behind the guard. All skin is one surface.
- */
-function createFist(m: HandMaterials): THREE.Group {
-  const hand = new THREE.Group();
-  const radii = [0.0098, 0.0102, 0.0096, 0.0086];
-  const base: SkinPart = { bones: [], blobs: [] };
-  const fingers: SkinPart[] = [];
-  const flush: { at: Triple; radius: number }[] = [];
-  for (let i = 0; i < 4; i++) {
-    const z = -0.033 + i * 0.022;
-    const k = i === 3 ? 0.93 : 1;
-    const r = radii[i]!;
-    const path: Triple[] = [[0.03, 0.032 * k, z], [0.002, 0.042 * k, z], [-0.026, 0.016, z], [-0.01, -0.029 * k, z + 0.002]];
-    // Knuckle, and the hand bone from the knuckle back to the wrist.
-    fingers.push({ bones: fingerBones(path, r, 0.94), blobs: [{ c: [0.031, 0.034 * k, z], r: [r * 1.2, r * 1.2, r * 1.12] }] });
-    base.bones!.push({ a: [0.032, 0.03 * k, z], b: [0.04, -0.03, z * 0.62 + 0.004], ra: 0.0125, rb: 0.0135 });
-    flush.push({ at: path[0]!, radius: 0.012 }, { at: path[1]!, radius: 0.01 });
-    flush.push({ at: path[2]!, radius: 0.009 }, { at: path[3]!, radius: 0.011 });
-  }
-  // Back of the hand, heel of the hand and the mound at the base of the thumb.
-  base.blobs!.push({ c: [0.034, 0, 0], r: [0.016, 0.04, 0.047] });
-  base.blobs!.push({ c: [0.034, -0.032, 0.004], r: [0.031, 0.031, 0.037] });
-  base.blobs!.push({ c: [0.022, -0.016, -0.028], r: [0.02, 0.023, 0.024] });
-  // Thumb: three bones over the grip.
-  const thumb: Triple[] = [[0.026, -0.008, -0.04], [0.016, 0.02, -0.054], [0.002, 0.032, -0.062], [-0.014, 0.034, -0.064]];
-  fingers.push({ bones: fingerBones(thumb, 0.0118, 0.95) });
-  flush.push({ at: thumb[1]!, radius: 0.011 }, { at: thumb[3]!, radius: 0.012 });
-  // Cloth wrap around the hand, between the knuckles and the wrist; nail of the thumb.
-  hand.add(ball(m.nail, [-0.011, 0.0432, -0.064], 0.0075, [1.15, 0.3, 0.95]));
-  bake(hand);
-  const material = skinMaterial();
-  hand.add(new THREE.Mesh(createSkin({ base, fingers, blend: 0.007, cell: 0.0016, color: SKIN, flush }), material));
-  const wrap = { thickness: 0.0022, axis: 1, min: -0.034, max: 0.012 } as const;
-  hand.add(new THREE.Mesh(createSkin({ fingers: [base], blend: 0.007, cell: 0.002, color: WRIST, cloth: wrap }), material));
-  return hand;
 }
 
 /** Forearm with a bare wrist, a wrapped bracer and a sleeve. It starts at the wrist (origin) and goes along -Y. */
 function createForearm(m: HandMaterials): THREE.Group {
   const arm = new THREE.Group();
-  arm.add(mesh(new THREE.CylinderGeometry(0.034, 0.041, 0.1, 16), m.skin, 0, -0.05, 0));
-  arm.add(mesh(new THREE.CylinderGeometry(0.043, 0.047, 0.09, 16), m.wrist, 0, -0.135, 0));
-  for (let i = 0; i < 4; i++) {
-    const band = mesh(new THREE.TorusGeometry(0.0445 + i * 0.001, 0.0035, 6, 18), m.wrist, 0, -0.097 - i * 0.026, 0);
+  // The wrap starts at the wrist and hides the join of the hand and the arm.
+  arm.add(mesh(new THREE.CylinderGeometry(0.031, 0.046, 0.14, 16), m.wrist, 0, -0.06, 0));
+  for (let i = 0; i < 5; i++) {
+    const band = mesh(new THREE.TorusGeometry(0.0325 + i * 0.0029, 0.0032, 6, 18), m.wrist, 0, -0.012 - i * 0.027, 0);
     band.rotation.x = Math.PI / 2;
     arm.add(band);
   }
-  arm.add(mesh(new THREE.CylinderGeometry(0.052, 0.08, 0.5, 16), m.sleeve, 0, -0.42, 0));
-  const cuff = mesh(new THREE.TorusGeometry(0.052, 0.007, 6, 18), m.sleeve, 0, -0.176, 0);
+  arm.add(mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.54, 16), m.sleeve, 0, -0.4, 0));
+  const cuff = mesh(new THREE.TorusGeometry(0.05, 0.007, 6, 18), m.sleeve, 0, -0.134, 0);
   cuff.rotation.x = Math.PI / 2;
   arm.add(cuff);
   bake(arm);
@@ -326,8 +321,8 @@ export class ViewModel {
   private readonly right = new THREE.Group();
   private readonly left = new THREE.Group();
   private readonly star: THREE.Mesh;
-  private readonly fingers = new THREE.Group();
-  private readonly thumb = new THREE.Group();
+  private readonly rightHand = new Hand(1);
+  private readonly leftHand = new Hand(-1);
   private readonly rightForearm: THREE.Group;
   private readonly leftForearm: THREE.Group;
   private readonly bladeBlood: THREE.MeshStandardMaterial;
@@ -338,15 +333,17 @@ export class ViewModel {
   private readonly scratchQuat = new THREE.Quaternion();
   private readonly scratchDir = new THREE.Vector3();
   private readonly scratchEuler = new THREE.Euler();
-  private readonly scratchPos = new THREE.Vector3();
   private readonly scratchMatrix = new THREE.Matrix4();
-  private readonly rightPose: Pose = [...RIGHT_REST];
+  private readonly rightPose = newGrip();
   private readonly leftPose: Pose = [...LEFT_REST];
-  private readonly rightFrom: Pose = [...RIGHT_REST];
+  private readonly rightFrom = newGrip();
   private readonly leftFrom: Pose = [...LEFT_REST];
-  private readonly samplePose: Pose = [...RIGHT_REST];
+  private readonly leftBase: Pose = [...LEFT_REST];
+  private readonly samplePose = newGrip();
   private swingTime = -1;
-  private cut = 1;
+  private cut = CUT_COUNT - 1;
+  /** 1 = the hand has no star (loose fist, lower). */
+  private empty = 0;
   private throwTime = -1;
   private ammo = 1;
   private blood = 0;
@@ -356,7 +353,6 @@ export class ViewModel {
     this.motion = motion;
     const hands: HandMaterials = {
       skin: new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.8 }),
-      nail: new THREE.MeshStandardMaterial({ color: NAIL, roughness: 0.3 }),
       sleeve: new THREE.MeshStandardMaterial({ color: SLEEVE, roughness: 0.95 }),
       wrist: new THREE.MeshStandardMaterial({ color: WRIST, roughness: 0.9 }),
     };
@@ -365,60 +361,21 @@ export class ViewModel {
     this.bladeBlood = katana.bloodMaterial;
     this.bloodMesh = katana.bloodMesh;
 
-    const fist = createFist(hands);
-    fist.position.set(0, -0.004, 0.07);
+    // `right` is the frame of the katana. The hand that grips it and the forearm from its wrist go with it.
+    const wrist = new THREE.Matrix4().compose(KATANA_IN_HAND.position, KATANA_IN_HAND.quaternion, ONE).invert();
+    wrist.decompose(this.rightHand.root.position, this.rightHand.root.quaternion, this.rightHand.root.scale);
+    this.rightHand.pose(HAND_POSES.grip);
     this.rightForearm = createForearm(hands);
-    this.rightForearm.position.set(0.034, -0.036, 0.074);
-    this.right.add(katana.group, fist, this.rightForearm);
+    this.rightForearm.position.copy(this.rightHand.root.position);
+    this.right.add(katana.group, this.rightHand.root, this.rightForearm);
 
-    // Left hand, palm up: fingers point along -Z, the thumb is on the -X side. The star lies on the fingers below the thumb.
-    const palm = new THREE.Group();
-    const fingerX = [-0.033, -0.011, 0.011, 0.033];
-    const fingerLength = [0.94, 1, 0.95, 0.8];
-    const knuckleZ = -0.04;
-    const fingerParts: SkinPart[] = [];
-    const fingerFlush: { at: Triple; radius: number }[] = [];
-    const palmPart: SkinPart = { blobs: [] };
-    for (let i = 0; i < 4; i++) {
-      const x = fingerX[i]!;
-      const l = fingerLength[i]!;
-      const r = i === 3 ? 0.0086 : 0.0097;
-      // Index and middle finger carry the star and stay nearly flat; ring and little finger curl in.
-      const c = i < 2 ? 1 : 2.4;
-      const path: Triple[] = [[x, 0, 0], [x, 0.002 * c, -0.04 * l], [x, 0.006 * c, -0.064 * l], [x, 0.011 * c, -0.082 * l]];
-      fingerParts.push({ bones: fingerBones(path, r, 0.93), blobs: [{ c: [x, 0, 0], r: [r * 1.15, r * 1.15, r * 1.15] }] });
-      fingerFlush.push({ at: path[1]!, radius: 0.009 }, { at: path[2]!, radius: 0.008 }, { at: path[3]!, radius: 0.011 });
-      // The palm ends in the same knuckles, so the fingers can turn without a gap.
-      palmPart.blobs!.push({ c: [x, 0, knuckleZ], r: [r * 1.15, r * 1.15, r * 1.15] });
-    }
-    // Palm, the two mounds below thumb and little finger, heel of the hand.
-    palmPart.blobs!.push({ c: [0, -0.002, 0.002], r: [0.046, 0.015, 0.05] });
-    palmPart.blobs!.push({ c: [-0.032, 0.006, 0.016], r: [0.019, 0.0152, 0.0285] });
-    palmPart.blobs!.push({ c: [0.03, 0.004, 0.012], r: [0.014, 0.0112, 0.0266] });
-    palmPart.blobs!.push({ c: [0, -0.004, 0.05], r: [0.0345, 0.024, 0.03] });
-    const skin = skinMaterial();
-    const wrap = { thickness: 0.0022, axis: 2, min: -0.004, max: 0.036 } as const;
-    palm.add(new THREE.Mesh(createSkin({ fingers: [palmPart], blend: 0.012, cell: 0.002, color: WRIST, cloth: wrap }), skin));
-    const palmFlush = [{ at: [-0.032, 0.012, 0.016] as Triple, radius: 0.02 }, { at: [0.03, 0.01, 0.012] as Triple, radius: 0.016 }];
-    palm.add(new THREE.Mesh(createSkin({ fingers: [palmPart], blend: 0.012, cell: 0.0018, color: SKIN, flush: palmFlush }), skin));
-    this.fingers.position.set(0, 0, knuckleZ);
-    const fingerSkin = createSkin({ fingers: fingerParts, blend: 0.006, cell: 0.0016, color: SKIN, flush: fingerFlush });
-    this.fingers.add(new THREE.Mesh(fingerSkin, skin));
-    this.thumb.position.set(-0.044, 0.006, 0.004);
-    const thumbPath: Triple[] = [[0, 0, 0], [0.003, 0.016, -0.026], [0.011, 0.026, -0.046], [0.026, 0.03, -0.06]];
-    this.thumb.add(ball(hands.nail, [0.021, 0.0388, -0.057], 0.0075, [1, 0.3, 1.2]));
-    bake(this.thumb);
-    this.thumb.add(new THREE.Mesh(
-      createSkin({ fingers: [{ bones: fingerBones(thumbPath, 0.012, 0.94) }], blend: 0.006, cell: 0.0016, color: SKIN,
-        flush: [{ at: thumbPath[3]!, radius: 0.012 }, { at: thumbPath[1]!, radius: 0.01 }] }),
-      skin,
-    ));
-    this.star = mesh(shurikenGeometry, shurikenMaterial, -0.016, 0.027, -0.086);
+    // `left` is the frame of the left hand: wrist at the origin, fingers along -Z.
+    this.star = mesh(shurikenGeometry, shurikenMaterial);
+    this.star.position.copy(STAR_IN_HAND.position);
+    this.star.quaternion.copy(STAR_IN_HAND.quaternion);
     this.star.scale.setScalar(HAND_STAR_SCALE);
-    this.star.rotation.y = 0.5;
     this.leftForearm = createForearm(hands);
-    this.leftForearm.position.set(0, -0.006, 0.052);
-    this.left.add(palm, this.fingers, this.thumb, this.star, this.leftForearm);
+    this.left.add(this.leftHand.root, this.star, this.leftForearm);
 
     // Light streak behind the blade during the cut.
     const trailGeometry = new THREE.BufferGeometry();
@@ -446,8 +403,9 @@ export class ViewModel {
   }
 
   swing(): void {
-    this.rightFrom.splice(0, 6, ...this.rightPose);
-    this.cut = 1 - this.cut;
+    this.rightFrom.pos.copy(this.rightPose.pos);
+    this.rightFrom.quat.copy(this.rightPose.quat);
+    this.cut = (this.cut + 1) % CUT_COUNT;
     this.swingTime = 0;
   }
 
@@ -461,7 +419,7 @@ export class ViewModel {
     return this.swingTime >= 0 ? this.swingTime / SWING_SECONDS : -1;
   }
 
-  /** Which of the two cuts runs (0 or 1). */
+  /** Which of the cuts runs or ran last (0 .. `CUT_COUNT` - 1). */
   get cutIndex(): number {
     return this.cut;
   }
@@ -486,6 +444,7 @@ export class ViewModel {
     if (this.swingTime >= 0 && (this.swingTime += dt) > SWING_SECONDS) this.swingTime = -1;
     if (this.throwTime >= 0 && (this.throwTime += dt) > THROW_SECONDS) this.throwTime = -1;
     this.ammo = ammo;
+    this.empty += ((ammo <= 0 && this.throwTime < 0 ? 1 : 0) - this.empty) * Math.min(1, dt * 7);
     this.blood = Math.max(0, this.blood - dt / BLOOD_SECONDS);
   }
 
@@ -505,15 +464,18 @@ export class ViewModel {
 
     const r = this.rightPose;
     this.swingPose(this.swingTime, r);
-    if (this.swingTime >= 0 && this.swingTime < BLEND_SECONDS) mix(this.rightFrom, r, smooth(this.swingTime / BLEND_SECONDS), r);
+    if (this.swingTime >= 0 && this.swingTime < BLEND_SECONDS) mixGrip(this.rightFrom, r, smooth(this.swingTime / BLEND_SECONDS), r);
     // In a crouch the hands come in and the blade turns flat, ready for a low cut.
     const low = m.crouch * busy;
-    this.right.position.set(r[0] + bobX + lagX * busy - 0.02 * low, r[1] + bobY + lagY + breath * 0.0035 + 0.015 * low, r[2] + lagZ);
-    this.right.rotation.set(
-      r[3] + (clamp(m.turnPitch * 0.014, -0.08, 0.08) + breath * 0.012 + m.landing * 0.6) * busy,
-      r[4] + clamp(-m.turnYaw * 0.02, -0.12, 0.12) * busy,
-      r[5] + roll * busy - 0.22 * low,
+    this.right.position.set(
+      r.pos.x + bobX + lagX * busy - 0.02 * low, r.pos.y + bobY + lagY + breath * 0.0035 + 0.015 * low, r.pos.z + lagZ,
     );
+    this.scratchEuler.set(
+      (clamp(m.turnPitch * 0.014, -0.08, 0.08) + breath * 0.012 + m.landing * 0.6) * busy,
+      clamp(-m.turnYaw * 0.02, -0.12, 0.12) * busy,
+      roll * busy - 0.22 * low,
+    );
+    this.right.quaternion.setFromEuler(this.scratchEuler).multiply(r.quat);
     // The forearm always goes from the wrist toward the player's right elbow (down, right, back in camera space),
     // whatever the weapon rotation is. This keeps the arm believable during the swing.
     this.aimForearm(this.rightForearm, this.right, 0.3);
@@ -533,39 +495,37 @@ export class ViewModel {
       l[4] + clamp(-m.turnYaw * 0.024, -0.14, 0.14),
       l[5] + roll * 1.2 + 0.15 * m.crouch,
     );
-    // Fingers open at the release and close again on the next star.
+    // Fingers open at the release and close again on the next star. Without a star the hand is a loose fist.
     const open = u < 0 ? 0 : smooth(clamp01((u - 0.18) / 0.14)) * (1 - smooth(clamp01((u - 0.7) / 0.2)));
-    const empty = this.ammo <= 0 ? 1 : 0;
-    this.fingers.rotation.x = -0.3 * open + 0.5 * empty * (1 - open);
-    // At rest the thumb rolls the star a little between the fingers.
-    const fidget = u < 0 && this.ammo > 0 ? Math.sin(m.breath * 0.63) : 0;
-    this.thumb.rotation.z = 0.55 * open + 0.03 * fidget;
-    this.star.rotation.y = 0.5 + 0.1 * fidget;
+    if (u >= 0) this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.open, open);
+    else this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.fist, smooth(clamp01(this.empty)));
     this.star.visible = (u >= 0 && u < 0.2) || (this.ammo > 0 && (u < 0 || u > 0.78));
     this.aimForearm(this.leftForearm, this.left, -0.3);
   }
 
   /** Pose of the right hand at `time` seconds into the swing (negative = rest). */
-  private swingPose(time: number, out: Pose): void {
+  private swingPose(time: number, out: Grip): void {
     if (time < 0) {
-      out.splice(0, 6, ...RIGHT_REST);
+      mixGrip(RIGHT_REST, RIGHT_REST, 0, out);
       return;
     }
     const u = time / SWING_SECONDS;
     const { wind, end } = CUTS[this.cut]!;
-    if (u < U_RAISE) mix(RIGHT_REST, wind, easeOut(u / U_RAISE), out);
-    else if (u < U_CUT) mix(wind, end, smooth((u - U_RAISE) / (U_CUT - U_RAISE)), out);
-    else if (u < U_HOLD) mix(end, end, 0, out);
-    else mix(end, RIGHT_REST, smooth(clamp01((u - U_HOLD) / (1 - U_HOLD))), out);
+    if (u < U_RAISE) mixGrip(RIGHT_REST, wind, easeOut(u / U_RAISE), out);
+    else if (u < U_CUT) mixGrip(wind, end, smooth((u - U_RAISE) / (U_CUT - U_RAISE)), out);
+    else if (u < U_HOLD) mixGrip(end, end, 0, out);
+    else mixGrip(end, RIGHT_REST, smooth(clamp01((u - U_HOLD) / (1 - U_HOLD))), out);
   }
 
   /** Pose of the left hand at fraction `u` of the throw (negative = rest). */
   private throwPose(u: number, out: Pose): void {
-    if (u < 0) out.splice(0, 6, ...LEFT_REST);
+    const rest = this.leftBase;
+    mix(LEFT_REST, LEFT_EMPTY, smooth(clamp01(this.empty)), rest);
+    if (u < 0) out.splice(0, 6, ...rest);
     else if (u < 0.1) mix(LEFT_REST, LEFT_COCKED, easeOut(u / 0.1), out);
     else if (u < 0.4) mix(LEFT_COCKED, LEFT_OUT, easeOut((u - 0.1) / 0.3), out);
     else if (u < 0.62) mix(LEFT_OUT, LEFT_OUT, 0, out);
-    else mix(LEFT_OUT, LEFT_REST, smooth((u - 0.62) / 0.38), out);
+    else mix(LEFT_OUT, rest, smooth((u - 0.62) / 0.38), out);
   }
 
   /** Builds the streak from the blade positions of the last moments of the cut. It does not depend on the frame rate. */
@@ -582,8 +542,7 @@ export class ViewModel {
     const pose = this.samplePose;
     for (let i = 0; i < TRAIL_SAMPLES; i++) {
       this.swingPose(Math.min(end, Math.max(start, t - i * TRAIL_STEP_SECONDS)), pose);
-      this.scratchQuat.setFromEuler(this.scratchEuler.set(pose[3], pose[4], pose[5]));
-      this.scratchMatrix.compose(this.scratchPos.set(pose[0], pose[1], pose[2]), this.scratchQuat, ONE);
+      this.scratchMatrix.compose(pose.pos, pose.quat, ONE);
       const k = (1 - i / (TRAIL_SAMPLES - 1)) ** 1.5 * fade * 0.2;
       for (let j = 0; j < 2; j++) {
         // Inner point at a third of the blade, outer point at the tip (with the curve of the blade).

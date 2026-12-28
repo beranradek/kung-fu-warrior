@@ -2,25 +2,30 @@ import * as THREE from 'three/webgpu';
 import {
   aimBone, bendChain, boneNamesBelow, cleanRootMotion, findBone, measureGroundSpeed, rotateWorld, solveTwoBone, splitClip,
 } from '../../engine/view/index.ts';
-import type { CharacterTemplate, RootMotionOptions } from '../../engine/view/index.ts';
+import type { CharacterTemplate, ClipName, RootMotionOptions } from '../../engine/view/index.ts';
 import { Tuning } from '../sim/index.ts';
 import type { AttackState } from './playerBody.ts';
 import type { PlayerMotion } from './playerMotion.ts';
+import { Hand, HAND_POSES, KATANA_IN_HAND, STAR_IN_HAND } from './hand.ts';
 import { createKatana, SWING_SECONDS } from './viewModel.ts';
 
-const CLIPS = ['idle', 'run', 'crouch', 'jump', 'attack', 'attack2', 'hit', 'death'] as const;
-type HeroClip = (typeof CLIPS)[number];
-
-const ROOT_MOTION: Record<HeroClip, RootMotionOptions> = {
-  idle: { horizontal: 'centre', face: true },
-  run: { horizontal: 'centre' },
-  crouch: { horizontal: 'treadmill', face: true },
-  jump: { horizontal: 'centre', ground: true, face: true },
-  attack: { horizontal: 'start', face: true },
-  attack2: { horizontal: 'start', face: true },
-  hit: { horizontal: 'treadmill' },
-  death: { horizontal: 'start' },
-};
+/** Layers of the hero. Each plays a clip of the character (`source`); two layers can use one clip at different moments. */
+const CLIPS = {
+  idle: { source: 'idle', root: { horizontal: 'centre', face: true } },
+  run: { source: 'run', root: { horizontal: 'centre' } },
+  back: { source: 'back', root: { horizontal: 'centre' } },
+  crouch: { source: 'crouch', root: { horizontal: 'treadmill', face: true } },
+  jump: { source: 'jump', root: { horizontal: 'centre', ground: true, face: true } },
+  cutDown: { source: 'attack', root: { horizontal: 'start', face: true } },
+  cutBackhand: { source: 'attack3', root: { horizontal: 'start', anchor: 0.96, face: true } },
+  cutAcross: { source: 'attack3', root: { horizontal: 'start', anchor: 0.29, face: true } },
+  cutUp: { source: 'attack4', root: { horizontal: 'start', anchor: 0.82, face: true } },
+  cutOverhead: { source: 'attack5', root: { horizontal: 'start', anchor: 0.79, face: true } },
+  hit: { source: 'hit', root: { horizontal: 'treadmill' } },
+  death: { source: 'death', root: { horizontal: 'start' } },
+} satisfies Record<string, { source: ClipName; root: RootMotionOptions }>;
+type HeroClip = keyof typeof CLIPS;
+const CLIP_NAMES = Object.keys(CLIPS) as HeroClip[];
 
 const FEET = ['mixamorig:LeftFoot', 'mixamorig:RightFoot'];
 /** Ground speed of the crouch walk clip in metres per second, before the scale of the character. */
@@ -33,14 +38,29 @@ const CROUCH_EXTRA = 0.2;
 const JUMP_TAKEOFF = 0.47;
 const JUMP_FLIGHT = 0.6;
 /**
- * The two cuts. The clip plays from `start` with `speed`, so that the blade is at `start + windup * speed` when the
- * simulation resolves the hit. After `hold` seconds the body goes back to its other motion.
+ * The cuts, in the order of the first-person view (`CUTS` in viewModel.ts). The clip plays from `start` with `speed`,
+ * so that the blade is in the middle of its path when the simulation resolves the hit. After `hold` seconds the
+ * body goes back to its other motion.
  */
 const CUTS: { clip: HeroClip; start: number; speed: number; hold: number }[] = [
-  { clip: 'attack', start: 0.33, speed: 1.5, hold: 0.3 },
-  { clip: 'attack2', start: 1.07, speed: 2.25, hold: 0.25 },
+  { clip: 'cutDown', start: 0.33, speed: 1.5, hold: 0.3 },
+  { clip: 'cutBackhand', start: 0.96, speed: 1.5, hold: 0.3 },
+  { clip: 'cutAcross', start: 0.29, speed: 1.5, hold: 0.3 },
+  { clip: 'cutUp', start: 0.82, speed: 1.5, hold: 0.3 },
+  { clip: 'cutOverhead', start: 0.79, speed: 1.5, hold: 0.32 },
 ];
+/**
+ * The backward run clip goes back and to the right, with the chest to the front. For other directions the hips turn.
+ * Angle of its travel against the view (0 = forward, positive = right).
+ */
+const BACK_TRAVEL = (Math.PI * 3) / 4;
 const HIT_SECONDS = 0.45;
+/** A triangle of the model is part of a hand when the hand bone holds its three corners by more than this. */
+const HAND_CUT_WEIGHT = 0.6;
+/** Size of the hands with fingers against a real hand, their place along the forearm and their colour (x vertex colour). */
+const HAND_SCALE = 1.05;
+const HAND_WRIST_OFFSET = 0.02;
+const HERO_SKIN_TINT = new THREE.Color().setRGB(1.5, 1.33, 1.28, THREE.LinearSRGBColorSpace);
 
 /** Left arm in a throw, as directions in the frame of the character (x = left, y = up, z = forward). */
 const THROW_COCK_UPPER = new THREE.Vector3(-0.3, -0.8, 0.5).normalize();
@@ -76,6 +96,7 @@ export class HeroView {
   private readonly layers = {} as Record<HeroClip, Layer>;
   private readonly scale: number;
   private readonly runGroundSpeed: number;
+  private readonly backGroundSpeed: number;
 
   private readonly hips: THREE.Object3D;
   private readonly spine: THREE.Object3D[];
@@ -83,12 +104,17 @@ export class HeroView {
   private readonly legs: LegBones[];
   private readonly leftArm: { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D };
   private readonly star: THREE.Mesh;
+  private readonly leftHand: Hand;
+  /** 1 = the left hand has no star. */
+  private empty = 0;
   /** Bones that procedural motion changes, with their pose from the clips. The mixer writes only values that change. */
   private readonly touched: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
   private readonly hipsPos = new THREE.Vector3();
 
   private hipYaw = 0;
   private runDir = 1;
+  /** 1 = the legs run backward. */
+  private backBlend = 0;
   private attackBlend = 0;
   private deathBlend = 0;
   private deathTime = 0;
@@ -120,22 +146,31 @@ export class HeroView {
     for (const b of touched) this.touched.push({ bone: b, q: b.quaternion.clone() });
     this.hipsPos.copy(this.hips.position);
 
-    // Weapons go in the hands while the model is in its rest pose (arms down, palms to the body).
+    // The model has hands without finger bones. Hands with fingers take their place and hold the weapons.
     this.root.updateMatrixWorld(true);
+    this.removeHands([bone('RightHand'), bone('LeftHand')]);
+    const rightHand = this.attachHand(1, bone('RightHand'), bone('RightHandMiddle4'));
+    rightHand.pose(HAND_POSES.grip);
     const katana = createKatana().group;
-    this.hold(katana, bone('RightForeArm'), bone('RightHand'), 0.085, 0.1);
+    katana.position.copy(KATANA_IN_HAND.position);
+    katana.quaternion.copy(KATANA_IN_HAND.quaternion);
+    rightHand.root.add(katana);
+    this.leftHand = this.attachHand(-1, this.leftArm.hand, bone('LeftHandMiddle4'));
     this.star = new THREE.Mesh(shurikenGeometry, shurikenMaterial);
     this.star.scale.setScalar(0.6);
-    this.star.castShadow = true;
-    this.hold(this.star, this.leftArm.fore, this.leftArm.hand, 0.1, 0);
+    this.star.position.copy(STAR_IN_HAND.position);
+    this.star.quaternion.copy(STAR_IN_HAND.quaternion);
+    this.leftHand.root.add(this.star);
+    for (const hand of [rightHand, this.leftHand]) hand.root.traverse((o) => (o.castShadow = true));
 
     // Each clip becomes two actions: legs with hips, and the body above the hips.
     const probe = template.instantiate();
     const upperBones = boneNamesBelow(this.spine[0]!);
-    for (const name of CLIPS) {
-      const source = template.clips[name];
-      if (!source) throw new Error(`Hero: clip "${name}" is missing`);
-      const clip = cleanRootMotion(source, probe, 'mixamorig:Hips', FEET, ROOT_MOTION[name]);
+    for (const name of CLIP_NAMES) {
+      const def = CLIPS[name];
+      const source = template.clips[def.source];
+      if (!source) throw new Error(`Hero: clip "${def.source}" is missing`);
+      const clip = cleanRootMotion(source, probe, 'mixamorig:Hips', FEET, def.root);
       const parts = splitClip(clip, upperBones);
       const start = (part: THREE.AnimationClip): THREE.AnimationAction => {
         const action = this.mixer.clipAction(part);
@@ -148,6 +183,7 @@ export class HeroView {
       this.layers[name] = { lower: start(parts.outside), upper: start(parts.inside), duration: clip.duration, time: 0 };
     }
     this.runGroundSpeed = measureGroundSpeed(template, 'run', FEET) || 3.9;
+    this.backGroundSpeed = measureGroundSpeed(template, 'back', FEET) || 2.8;
     this.layers.crouch.time = CROUCH_PLANTS[0]! * this.layers.crouch.duration;
   }
 
@@ -167,12 +203,14 @@ export class HeroView {
       if (Math.abs(angle) > 1.95) this.runDir = -1;
       else if (Math.abs(angle) < 1.65) this.runDir = 1;
     }
-    const legAngle = this.runDir > 0 ? angle : angle - Math.sign(angle) * Math.PI;
+    const legAngle = this.runDir > 0 ? angle : Math.atan2(Math.sin(angle - BACK_TRAVEL), Math.cos(angle - BACK_TRAVEL));
     const wantedYaw = THREE.MathUtils.clamp(legAngle, -1.05, 1.05) * clamp01(speed / 2);
     this.hipYaw += (wantedYaw - this.hipYaw) * Math.min(1, dt * 9);
 
     L.idle.time += dt;
-    L.run.time += dt * THREE.MathUtils.clamp(speed / (this.runGroundSpeed || 1), 0.55, 1.5) * this.runDir;
+    this.backBlend += ((this.runDir < 0 ? 1 : 0) - this.backBlend) * Math.min(1, dt * 10);
+    L.run.time += dt * THREE.MathUtils.clamp(speed / this.runGroundSpeed, 0.55, 1.5);
+    L.back.time += dt * THREE.MathUtils.clamp(speed / this.backGroundSpeed, 0.55, 1.8);
     const crouch = L.crouch;
     if (speed > 0.4) {
       crouch.time += dt * Math.min(1.6, speed / (CROUCH_CLIP_SPEED * this.scale)) * this.runDir;
@@ -208,6 +246,8 @@ export class HeroView {
     this.deathBlend = dead ? Math.min(1, this.deathBlend + dt * 8) : 0;
     L.death.time = this.deathTime;
 
+    this.empty += ((attack.ammo <= 0 && attack.throw < 0 ? 1 : 0) - this.empty) * Math.min(1, dt * 7);
+
     this.setWeights(motion, attack.cut);
   }
 
@@ -218,7 +258,7 @@ export class HeroView {
     const crouch = motion.crouch;
     const hit = this.hitTime >= 0 ? 0.6 * (1 - this.hitTime / HIT_SECONDS) : 0;
     const cutClip = (CUTS[cutIndex] ?? CUTS[0]!).clip;
-    for (const name of CLIPS) {
+    for (const name of CLIP_NAMES) {
       L[name].lower.setEffectiveWeight(0);
       L[name].upper.setEffectiveWeight(0);
     }
@@ -234,6 +274,7 @@ export class HeroView {
     lower(cutClip, this.attackBlend * (1 - stride) * (1 - crouch));
     lower('hit', hit * (1 - stride) * (1 - crouch));
     lower('crouch', crouch);
+    lower('back', stride * this.backBlend);
     lower('run', stride);
     lower('idle', 1);
 
@@ -248,6 +289,7 @@ export class HeroView {
     upper('jump', motion.air);
     upper('hit', hit);
     upper('crouch', crouch);
+    upper('back', stride * this.backBlend);
     upper('run', stride);
     upper('idle', 1);
   }
@@ -291,6 +333,10 @@ export class HeroView {
 
     this.throwArm(attack, pitch, right);
     this.star.visible = attack.ammo > 0 && !(attack.throw >= 0.3 && attack.throw < 0.95);
+    const u = attack.throw;
+    const open = u < 0 ? 0 : smooth(clamp01((u - 0.25) / 0.12)) * (1 - smooth(clamp01((u - 0.75) / 0.2)));
+    if (u >= 0) this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.open, open);
+    else this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.fist, smooth(clamp01(this.empty)));
   }
 
   private lowerHips(drop: number, right: THREE.Vector3): void {
@@ -329,17 +375,59 @@ export class HeroView {
     aimBone(this.leftArm.fore, this.leftArm.hand, world(THROW_COCK_FORE, THROW_OUT_FORE, this.v1), weight);
   }
 
+  /** Takes the triangles of the hands out of the model (a copy of the shared geometry). */
+  private removeHands(hands: THREE.Object3D[]): void {
+    this.root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const handBones = new Set<number>();
+      mesh.skeleton.bones.forEach((b, i) => {
+        if (hands.some((h) => h === b || h === b.parent)) handBones.add(i);
+      });
+      const source = mesh.geometry;
+      const skinIndex = source.getAttribute('skinIndex');
+      const skinWeight = source.getAttribute('skinWeight');
+      const index = source.getIndex();
+      if (!index) return;
+      const inHand = (v: number): boolean => {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (handBones.has(skinIndex.getComponent(v, k))) w += skinWeight.getComponent(v, k);
+        return w > HAND_CUT_WEIGHT;
+      };
+      const kept: number[] = [];
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i);
+        const b = index.getX(i + 1);
+        const c = index.getX(i + 2);
+        if (!(inHand(a) && inHand(b) && inHand(c))) kept.push(a, b, c);
+      }
+      // Same attribute buffers, own index.
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
+      geometry.setIndex(kept);
+      geometry.boundingBox = source.boundingBox;
+      geometry.boundingSphere = source.boundingSphere;
+      mesh.geometry = geometry;
+    });
+  }
+
   /**
-   * Puts an object in a hand of the rest pose: `reach` metres past the wrist along the forearm. The object points
-   * forward (its -Z along the model +Z); `grip` is the distance from its origin back to the point the hand holds.
+   * Puts a hand with finger bones on a hand bone of the model in its rest pose (arms down, palms to the body):
+   * the fingers go along the bone to `tip`, the back of the hand looks away from the body.
    */
-  private hold(object: THREE.Object3D, forearm: THREE.Object3D, hand: THREE.Object3D, reach: number, grip: number): void {
-    const wrist = hand.getWorldPosition(new THREE.Vector3());
-    const along = wrist.clone().sub(forearm.getWorldPosition(new THREE.Vector3())).normalize();
-    object.position.copy(wrist).addScaledVector(along, reach * this.scale);
-    object.position.z += grip;
-    object.rotation.set(0, Math.PI, 0);
+  private attachHand(side: 1 | -1, wrist: THREE.Object3D, tip: THREE.Object3D): Hand {
+    const hand = new Hand(side, HERO_SKIN_TINT);
+    const from = wrist.getWorldPosition(new THREE.Vector3());
+    const z = from.clone().sub(tip.getWorldPosition(new THREE.Vector3())).normalize();
+    // The right hand of the model is on its -X side.
+    const out = new THREE.Vector3(-side, 0, 0).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion()));
+    const y = out.addScaledVector(z, -out.dot(z)).normalize();
+    const x = new THREE.Vector3().crossVectors(y, z);
+    hand.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    hand.root.position.copy(from).addScaledVector(z, -HAND_WRIST_OFFSET * this.scale);
+    hand.root.scale.setScalar(HAND_SCALE * this.scale);
     // `attach` keeps the world transform.
-    hand.attach(object);
+    wrist.attach(hand.root);
+    return hand;
   }
 }

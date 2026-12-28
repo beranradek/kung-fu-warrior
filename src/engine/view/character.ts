@@ -7,7 +7,8 @@ import type { HumanoidPalette } from './humanoid.ts';
 
 /** Clip names that game code can ask for. Each character maps them to its own clips. */
 export type ClipName =
-  | 'idle' | 'walk' | 'run' | 'back' | 'crouch' | 'jump' | 'attack' | 'attack2' | 'throw' | 'hit' | 'death';
+  | 'idle' | 'walk' | 'run' | 'back' | 'crouch' | 'jump'
+  | 'attack' | 'attack2' | 'attack3' | 'attack4' | 'attack5' | 'throw' | 'hit' | 'death';
 
 /**
  * Data description of a character. `procedural` is the built-in placeholder.
@@ -115,7 +116,7 @@ const _q3 = new THREE.Quaternion();
 
 /**
  * Ground speed that a walk or run clip is made for, in metres per second.
- * A foot that stands on the ground moves backward relative to the body with the locomotion speed.
+ * A foot that stands on the ground moves against the travel relative to the body, with the locomotion speed.
  * Play the clip with `simulation speed / this value` to stop foot sliding. Returns 0 when no foot bone is found.
  */
 export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipName, footBones: string[]): number {
@@ -130,14 +131,14 @@ export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipNa
   const steps = 60;
   const dt = clip.duration / steps;
   const pos = new THREE.Vector3();
-  const samples = feet.map(() => [] as { y: number; z: number }[]);
+  const samples = feet.map(() => [] as { x: number; y: number; z: number }[]);
   for (let i = 0; i <= steps; i++) {
     action.time = Math.min(i * dt, clip.duration - 1e-4);
     mixer.update(0);
     root.updateMatrixWorld(true);
     feet.forEach((foot, f) => {
       foot!.getWorldPosition(pos);
-      samples[f]!.push({ y: pos.y, z: pos.z });
+      samples[f]!.push({ x: pos.x, y: pos.y, z: pos.z });
     });
   }
   let sum = 0;
@@ -149,9 +150,9 @@ export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipNa
     for (let i = 1; i < track.length; i++) {
       const a = track[i - 1]!;
       const b = track[i]!;
-      // Stance phase: the foot is low and moves backward (-Z, because the model faces +Z).
-      if (a.y > stance || b.y > stance || b.z >= a.z) continue;
-      sum += (a.z - b.z) / dt;
+      // Stance phase: the foot is low and moves against the direction of travel (any direction: forward, back, side).
+      if (a.y > stance || b.y > stance) continue;
+      sum += Math.hypot(a.x - b.x, a.z - b.z) / dt;
       count++;
     }
   }
@@ -159,7 +160,9 @@ export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipNa
   return count > 0 ? Math.round((sum / count) * 100) / 100 : 0;
 }
 
-export const ONE_SHOT: ReadonlySet<ClipName> = new Set(['attack', 'attack2', 'throw', 'jump', 'hit', 'death']);
+export const ONE_SHOT: ReadonlySet<ClipName> = new Set([
+  'attack', 'attack2', 'attack3', 'attack4', 'attack5', 'throw', 'jump', 'hit', 'death',
+]);
 
 /** Plays named clips on one character instance, with cross-fades. */
 export class Animator {

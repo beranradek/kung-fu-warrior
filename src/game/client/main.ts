@@ -10,11 +10,14 @@ import { PlayerInput } from './input.ts';
 import { SceneView } from './sceneView.ts';
 import { startViewer } from './viewer.ts';
 import type { ViewerBridge } from './viewer.ts';
+import { startHandViewer } from './handViewer.ts';
+import type { HandViewerBridge } from './handViewer.ts';
 
 declare global {
   interface Window {
     __game?: GameBridge;
     __viewer?: ViewerBridge;
+    __hands?: HandViewerBridge;
     /** Set when start-up fails, so that automation gets the reason without a timeout. */
     __bootError?: string;
   }
@@ -26,6 +29,7 @@ declare global {
  * - `harness=1` - no real-time loop; the simulation moves only through `window.__game` (deterministic)
  * - `gl=1` - force the WebGL2 backend
  * - `scene=viewer&character=guard` - asset viewer in place of the game
+ * - `scene=hands` - hand viewer in place of the game
  */
 const HINT = 'CLICK TO PLAY - WASD MOVE, LMB KATANA, RMB SHURIKEN, SPACE JUMP, CTRL CROUCH, V VIEW';
 
@@ -35,6 +39,10 @@ async function boot(): Promise<void> {
   const harness = params.get('harness') === '1';
   const handle = await createRenderer(canvas, { forceWebGL: params.get('gl') === '1', pixelRatio: harness ? 1 : undefined });
 
+  if (params.get('scene') === 'hands') {
+    window.__hands = startHandViewer(handle, canvas);
+    return;
+  }
   if (params.get('scene') === 'viewer') {
     window.__viewer = await startViewer(handle, canvas, params.get('character') ?? 'guard');
     return;

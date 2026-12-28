@@ -11,6 +11,11 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-28
 
+- [x] [DONE 100%] Hands with finger bones (`Hand`: skinned skin, nails, cloth wrap, poses grip/pinch/fist/open/relaxed) for the
+  first-person view and for the hero model; natural katana grip and star hold; CLI `hands` viewer
+- [x] [DONE 100%] Five katana cuts in a row (down, backhand to the right, across, up, overhead) in first person and as full-body
+  clips of the hero; own backward run clip; asset build merges clips of more raw files and drops unused clips
+
 - [x] [DONE 100%] Hero model with full-body motion for the camera behind the player: clip layers for legs and upper body, hips turn
   into a side step, spine follows the aim, leg IK for crouch and landing, two full-body cuts, jump, hit, death (`HeroView`, `rig.ts`)
 - [x] [DONE 100%] First-person hands as one organic skin mesh (distance field + marching cubes, skin tones, cloth wraps) (`organic.ts`)

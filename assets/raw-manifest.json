@@ -17,6 +17,21 @@
    "sha256": "d0f60579dbc2ebc260d75e1b14c22c1fe8a53b88e39d0e82c0fde93446f9d999"
   },
   {
+   "path": "meshy/hero-moves/anim.glb",
+   "bytes": 5665200,
+   "sha256": "db6266789f0b2feeb4ecda0d9dfc231177518404899f8ce3f819c56af3aed10c"
+  },
+  {
+   "path": "meshy/hero-moves/rig.glb",
+   "bytes": 5495572,
+   "sha256": "6b90f4e1fe89ef33b17d876cdcda88e28785f654a0c84b4f08d5ebc66c61ce9e"
+  },
+  {
+   "path": "meshy/hero-moves/tasks.json",
+   "bytes": 9071,
+   "sha256": "b44bc1ce032af531ac384604ed989039c891ae29a6c90c35d71e8fbd7e92e82b"
+  },
+  {
    "path": "meshy/hero/anim.glb",
    "bytes": 5714160,
    "sha256": "20bbc065ebae29497a4f032d6cbcac43058c30a5fb5d5913ad013e46ac539665"

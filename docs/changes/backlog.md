@@ -20,7 +20,8 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Trim Meshy clips to the game timing in a build step (now done with playback speed and start offset)
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
 - [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
-- [ ] [BACKLOG 0%] Real fingers on the guard's staff grip; skinned first-person arms (now built from rigid parts)
+- [ ] [BACKLOG 0%] Real fingers on the guard's staff grip (use `Hand`); skinned first-person forearms (now rigid cylinders)
+- [ ] [BACKLOG 0%] Thrust attack (the Meshy thrust clip holds the blade up); mirrored backward run for the back-left direction
 
 ## Next: Visual quality (target: dense, detailed night scene with reflections)
 

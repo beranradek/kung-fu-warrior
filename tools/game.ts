@@ -25,6 +25,7 @@ Commands
   seq      Frame sequence as one tiled image.     --frames 8 --every 10 [--bot] --cam ...
   state    Game state as JSON, no image.          --steps N --bot N
   perf     Frame time and draw statistics.        --frames 300
+  hands    Hand close up from six sides.          --pose grip|relaxed|pinch|fist|open [--left] [--prop]
   asset    Character viewer.                      --character guard [--clip walk --t 0.3 | --sheet 6] --view side --skeleton
   smoke    Real-time loop + real keyboard input for 2 s (end-to-end check of the playable build).
   run      Script of operations from a JSON file. --script file.json
@@ -99,6 +100,9 @@ function parse(argv: string[]) {
       sheet: { type: 'string' },
       view: { type: 'string', default: 'three-quarter' },
       skeleton: { type: 'boolean', default: false },
+      pose: { type: 'string', default: 'relaxed' },
+      left: { type: 'boolean', default: false },
+      prop: { type: 'boolean', default: false },
       script: { type: 'string' },
       gl: { type: 'boolean', default: false },
       software: { type: 'boolean', default: false },
@@ -116,7 +120,7 @@ function chromeArgs(software: boolean): string[] {
 }
 
 async function openSession(
-  o: Options, query: Record<string, string>, readyFlag: '__game' | '__viewer', harness = true,
+  o: Options, query: Record<string, string>, readyFlag: '__game' | '__viewer' | '__hands', harness = true,
 ): Promise<Session> {
   const server = await createServer({ root: ROOT, logLevel: 'silent', server: { port: 0, host: 'localhost', strictPort: false } });
   await server.listen();
@@ -343,6 +347,31 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       }, { sheet, clip, t: Number(o.t), view: o.view!, skeleton: o.skeleton ?? false });
       const shot = await capture(s, o.out ?? (sheet > 0 ? `asset-${o.character}-sheet` : `asset-${o.character}-${clip}`));
       return { ...result, shots: [shot], consoleErrors: s.consoleErrors };
+    } finally {
+      await closeSession(s);
+    }
+  },
+
+  /** One hand in a pose, seen from six sides in one image. */
+  async hands(o) {
+    const s = await openSession({ ...o, size: '640x520' }, { scene: 'hands' }, '__hands');
+    try {
+      const name = o.out ?? `hand-${o.pose}${o.left ? '-left' : ''}`;
+      const views: [string, number, number][] = [
+        ['back', 0.01, 89], ['palm', 0.01, -89], ['thumb-side', o.left ? 90 : -90, 5],
+        ['fingertips', 0, 8], ['wrist', 180, 25], ['three-quarter', o.left ? 50 : -50, 35],
+      ];
+      const parts: ShotInfo[] = [];
+      for (const [label, around, above] of views) {
+        await s.page.evaluate(async ({ pose, left, prop, around, above }) => {
+          const v = window.__hands!;
+          v.show(pose, left, prop);
+          v.view(around, above);
+          await v.render();
+        }, { pose: o.pose!, left: o.left ?? false, prop: o.prop ?? false, around, above });
+        parts.push(await capture(s, `${name}-${label}`));
+      }
+      return { pose: o.pose, shots: [tile(parts.map((p) => p.path), 3, name)], parts, consoleErrors: s.consoleErrors };
     } finally {
       await closeSession(s);
     }

@@ -94,6 +94,12 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   keep the clip pose of each touched bone and put it back before the next `mixer.update` (see `HeroView.update`).
 - Meshy clips are not made to one standard: some move forward, some stand at an angle or off the origin, the jump moves the
   hips up. Clean them with `cleanRootMotion` (`centre`, `treadmill`, `start`, `ground`, `face`) before use.
-- The hero rig has no finger bones and the clip `Over_Shoulder_Throw` is not a forward throw: the throw is procedural
-  (`HeroView.throwArm`). The raw file keeps the unused clips `back` and `throw`.
+- The Meshy rig has no finger bones: `HeroView` cuts the hand triangles out of the model and puts `Hand` (finger bones) on the
+  hand bones. The throw is procedural (`HeroView.throwArm`); the Meshy throw clip was not a forward throw.
+- More clips for a rigged Meshy character: copy `tasks.json` to a new directory, set new `clips`, delete `steps.anim`, run
+  `meshy resume` (3 credits per clip). List the file in `extraClips` and the used clips in `clips` of the entry in `tools/assets.ts`.
+- Meshy clips used from their middle (cuts): set `anchor` in `RootMotionOptions`, or the hips are off the player position.
+  The clip `BackRight_Run` runs back and to the right with the chest forward; the hips turn for other directions (`BACK_TRAVEL`).
+- Marching cubes joins two surfaces that are nearer than one cell (fingers side by side): keep a gap of 2 mm or more in the rest pose.
+- Harness `teleport` to y = 0 puts the player 8 cm into the floor and the player cannot walk backward. Use the spawn point.
 - `bake()` keeps only position, normal and uv. Add meshes with vertex colours (hand skin) after `bake`.

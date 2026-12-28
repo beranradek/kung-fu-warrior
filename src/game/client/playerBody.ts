@@ -291,7 +291,7 @@ export class PlayerBody {
   }
 
   private swingPose(u: number, cut: number, out: ArmPose): void {
-    const { wind, end } = CUTS[cut]!;
+    const { wind, end } = CUTS[cut % CUTS.length]!;
     if (u < 0) mix(RIGHT_REST, RIGHT_REST, 0, out);
     else if (u < U_RAISE) mix(RIGHT_REST, wind, easeOut(u / U_RAISE), out);
     else if (u < U_CUT) mix(wind, end, smooth((u - U_RAISE) / (U_CUT - U_RAISE)), out);
