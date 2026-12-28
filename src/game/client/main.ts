@@ -42,7 +42,7 @@ async function boot(): Promise<void> {
   const templates = new Map<string, CharacterTemplate>();
   for (const def of Object.values(characters)) templates.set(def.id, await loadCharacter(def));
   const models = new Map<string, ModelTemplate>();
-  await Promise.all(Object.entries(propModels).map(async ([id, def]) => models.set(id, await loadModel(def.url, def.roughness))));
+  await Promise.all(Object.entries(propModels).map(async ([id, def]) => models.set(id, await loadModel(def.url, def))));
   const view = new SceneView(handle, game, templates, models);
   const hud = new Hud(document.body);
   view.onPlayerDamage = () => hud.damageFlash();

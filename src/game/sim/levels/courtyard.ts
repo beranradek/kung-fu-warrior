@@ -1,4 +1,4 @@
-import type { BoxDef, DecorDef, LevelDef, ModelDef } from '../level.ts';
+import type { BoxDef, DecorDef, LevelDef, LightDef, ModelDef } from '../level.ts';
 
 const STONE = 0x8a8478;
 const WALL = 0xd9d2c0;
@@ -33,8 +33,9 @@ const LANTERN_HEIGHT = 1.9;
 const LANTERN_LIGHT_Y = LANTERN_HEIGHT * 0.62;
 
 /** Stone lantern: model + invisible collider + a small glowing core that also places a point light. */
-function lantern(x: number, z: number): Solid & { glow: BoxDef } {
+function lantern(x: number, z: number): Solid & { glow: BoxDef; light: LightDef } {
   return {
+    light: { pos: [x, LANTERN_LIGHT_Y, z], color: 0xff9a3c, intensity: 22, range: 13, flicker: 0.5 },
     decor: [],
     models: [{ model: 'stone-lantern', pos: [x, 0, z], height: LANTERN_HEIGHT }],
     blocker: { pos: [x, LANTERN_HEIGHT / 2, z], size: [0.7, LANTERN_HEIGHT, 0.7] },
@@ -99,17 +100,32 @@ function banner(x: number, z: number, yaw: number, cloth: number): DecorDef[] {
   ];
 }
 
-/** Tree behind the wall: only the crown is visible from the courtyard. */
-function tree(x: number, z: number, height: number, leaf: number): DecorDef[] {
-  const r = height * 0.42;
-  const crown = { color: leaf, material: 'foliage' };
-  return [
-    { shape: 'cylinder', pos: [x, height / 2, z], size: [0.5, height, 0.5], color: 0x3b2a1e },
-    { shape: 'sphere', pos: [x, height, z], size: [r * 2, r * 1.5, r * 2], color: leaf, material: 'foliage' },
-    { shape: 'sphere', pos: [x + r * 0.6, height - r * 0.4, z + r * 0.3], size: [r * 1.4, r * 1.1, r * 1.4], ...crown },
-    { shape: 'sphere', pos: [x - r * 0.5, height - r * 0.3, z - r * 0.4], size: [r * 1.5, r * 1.1, r * 1.5], ...crown },
-  ];
+/** Tree behind the wall. `kind` is a model of the prop catalogue. */
+function tree(kind: 'maple-tree' | 'pine-tree', x: number, z: number, height: number, yaw: number): ModelDef {
+  return { model: kind, pos: [x, -0.2, z], height, yaw };
 }
+
+/** Rock with a box collider that is a little smaller than the model. */
+function rock(x: number, z: number, height: number, yaw: number): Solid {
+  return {
+    decor: [],
+    models: [{ model: 'rock-large', pos: [x, -0.1, z], height, yaw }],
+    blocker: { pos: [x, height * 0.4, z], size: [height * 1.0, height * 0.8, height * 0.9] },
+  };
+}
+
+function statue(x: number, z: number, yaw: number): Solid {
+  return {
+    decor: [],
+    models: [{ model: 'guardian-statue', pos: [x, 0, z], height: 2.1, yaw }],
+    blocker: { pos: [x, 1.05, z], size: [1.0, 2.1, 1.0] },
+  };
+}
+
+/** Paper lanterns in a row below the front beam of the hall. Each second one carries a light. */
+const HALL_LANTERN_X = [-6.2, -3.7, -1.2, 1.2, 3.7, 6.2];
+const HALL_LANTERNS: ModelDef[] = HALL_LANTERN_X.map((x) => ({ model: 'paper-lantern', pos: [x, 3.55, -10.9], height: 0.75 }));
+const HALL_LIGHTS: LightDef[] = [-5, 0, 5].map((x) => ({ pos: [x, 3.6, -10.6], color: 0xff7a3a, intensity: 14, range: 10, flicker: 0.25 }));
 
 /** Ring of far hills. The fog turns them into silhouettes. */
 function hills(): DecorDef[] {
@@ -143,6 +159,13 @@ const LANTERNS = [lantern(-6, 6), lantern(6, 6), lantern(-6, -4), lantern(6, -4)
 
 const SOLIDS: Solid[] = [
   ...LANTERNS,
+  {
+    decor: [],
+    models: [{ model: 'stone-blocks', pos: [-13, 0, 2], height: 1.6, yaw: 0.3 }],
+    blocker: { pos: [-13, 0.75, 2], size: [2.4, 1.5, 2.4] },
+  },
+  rock(-17.6, -16.8, 2.4, 0.4), rock(16.8, 16.6, 1.9, 2.2), rock(-16.9, 9.5, 1.5, 4.0),
+  statue(-3.6, 17.3, Math.PI), statue(3.6, 17.3, Math.PI),
   barrel(-18.6, 17.8), barrel(-17.6, 18.3, 1.2), barrel(-18.5, 16.7, 2.1), barrel(17.9, -17.6, 0.7), barrel(18.4, -16.4, 2.6),
   trainingPost(-11, -8, 0.3), trainingPost(-14, -11, 1.1), trainingPost(-9.5, -12.5, 2.0),
 ];
@@ -166,7 +189,6 @@ export const courtyard: LevelDef = {
     ...gate(0, 20),
     ...hall(),
     ...LANTERNS.map((l) => l.glow),
-    { pos: [-13, 0.75, 2], size: [3, 1.5, 3], color: STONE, material: 'stone' },
     { pos: [13, 0.4, -2], size: [4, 0.8, 4], color: STONE, material: 'stone' },
     { pos: [13, 1.0, -2], size: [2, 0.4, 2], color: STONE, material: 'stone' },
   ],
@@ -185,7 +207,20 @@ export const courtyard: LevelDef = {
     { pos: [20, 10, 0], size: [0.6, 20, 41] },
     ...SOLIDS.map((o) => o.blocker),
   ],
-  models: SOLIDS.flatMap((o) => o.models),
+  models: [
+    ...SOLIDS.flatMap((o) => o.models),
+    ...HALL_LANTERNS,
+    tree('maple-tree', -24.5, -12, 11, 0.4), tree('pine-tree', -25, 6, 13, 1.3), tree('maple-tree', 25, -3, 12, 2.2),
+    tree('pine-tree', 25.5, 13, 11, 3.1), tree('pine-tree', -9, -26, 14, 0.9), tree('maple-tree', 12, -26.5, 12, 4.0),
+    tree('maple-tree', -14, 25.5, 10, 5.1), tree('pine-tree', 15, 25, 12, 2.7),
+    { model: 'rock-cluster', pos: [18.3, 0, 11.5], height: 0.7, yaw: 0.6 },
+    { model: 'rock-cluster', pos: [-18.4, 0, -3.5], height: 0.8, yaw: 2.4 },
+    { model: 'rock-cluster', pos: [9.5, 0, 18.4], height: 0.6, yaw: 4.1 },
+    // Far towers behind the wall give the skyline depth.
+    { model: 'pagoda', pos: [34, -1, -40], height: 34, yaw: 0.5 },
+    { model: 'pagoda', pos: [-46, -1, -30], height: 26, yaw: 1.2 },
+  ],
+  lights: [...LANTERNS.map((l) => l.light), ...HALL_LIGHTS],
   decor: [
     ...SOLIDS.flatMap((o) => o.decor),
     // Stone path from the gate to the hall, a little above the ground to avoid flicker.
@@ -205,15 +240,12 @@ export const courtyard: LevelDef = {
     ...banner(3.2, 18.6, Math.PI, 0x9c2b1f),
     ...banner(-8.6, -10.4, 0, 0x2b3a55),
     ...banner(8.6, -10.4, 0, 0x2b3a55),
-    ...tree(-24, -12, 9, 0xb5442a), ...tree(-25, 6, 11, 0x9a5a1f), ...tree(24.5, -3, 10, 0xb5442a),
-    ...tree(25, 13, 8, 0x5f7a3a), ...tree(-9, -25, 12, 0x5f7a3a), ...tree(12, -25.5, 10, 0xc9792a),
-    ...tree(-14, 25, 9, 0x5f7a3a), ...tree(15, 24.5, 11, 0xb5442a),
     ...hills(),
   ],
   bounds: { min: [-20.5, -1, -20.5], max: [20.5, 30, 20.5] },
   enemies: [
-    { kind: 'guard', pos: [-4, 0, -2], yaw: Math.PI },
-    { kind: 'guard', pos: [5, 0, -6], yaw: Math.PI },
+    { kind: 'guard', pos: [-4, 0, -2], yaw: Math.PI, patrol: [[-10, -2], [-10, 6], [-3, 6], [-3, -2]] },
+    { kind: 'guard', pos: [5, 0, -6], yaw: Math.PI, patrol: [[10, -7], [10, 3], [4, 3], [4, -7]] },
     { kind: 'guard', pos: [0, 0.4, -14], yaw: Math.PI },
   ],
   // Rainy night: cool moonlight, warm lanterns, wet stone.
@@ -223,10 +255,12 @@ export const courtyard: LevelDef = {
     key: { pos: [-18, 26, 12], color: 0x8fa8ff, intensity: 0.9 },
     ambient: { sky: 0x3a4670, ground: 0x1a1612, intensity: 1.1 },
     reflections: 1.0,
-    glow: { color: 0xff9a3c, intensity: 22, range: 13 },
+    glowColor: 0xff9a3c,
     wetness: 0.85,
     rain: 1800,
     exposure: 1.15,
     bloom: { strength: 0.55, radius: 0.6, threshold: 0.9 },
+    screenReflections: 0.8,
+    ambientOcclusion: 0.9,
   },
 };

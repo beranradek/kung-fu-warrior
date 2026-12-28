@@ -11,6 +11,17 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-28
 
+- [x] [DONE 100%] First-person detail: hands with finger bones, katana (lofted blade with temper line, guard, wrapped grip),
+  two alternating cuts with a blade streak, left hand that holds and flicks the star, sharpened star model
+- [x] [DONE 100%] Blood effects (`HitEffects`): drops with gravity, stains on the ground, pool below a dead body, red mist,
+  blood on the blade that fades; sparks where a star hits a hard surface
+- [x] [DONE 100%] Visual tier 2: screen-space reflections and ambient occlusion in `FramePipeline`, point lights with flicker
+  (`LightDef`), bump maps, emissive paper lanterns - all set per level in `EnvironmentDef`
+- [x] [DONE 100%] Scene models: maple and pine trees, rocks, stone blocks, guardian statues, paper lanterns, pagodas in the background
+- [x] [DONE 100%] Guard animation: patrol routes (`patrol` state), head look-at on neck and head bones, walk and run speed set from
+  the measured ground speed of the clips (no foot sliding)
+- [x] [DONE 100%] Raw asset backup script `npm run backup` (manifest, status, push, verify, pull) with the tracked manifest
+  `assets/raw-manifest.json`; no backup target is set yet
 - [x] [DONE 100%] Visual tier 1: night rain look - image-based reflections, bloom pipeline, wet ground with puddles, rain, lit paper screens
 - [x] [DONE 100%] Meshy static props (`npm run meshy -- prop`): stone lantern, barrel, training dummy, crate - compressed
   and placed in the level

@@ -33,6 +33,17 @@ export interface ModelDef {
   yaw?: number;
 }
 
+/** Point light of the level. The view can make it flicker like a flame. */
+export interface LightDef {
+  pos: [number, number, number];
+  color: number;
+  intensity: number;
+  /** Distance in metres where the light ends. */
+  range: number;
+  /** 0 = steady, 1 = strong flame flicker. */
+  flicker?: number;
+}
+
 /** Axis-aligned play area. An entity that leaves it is put back to a safe place - a safety net behind the blockers. */
 export interface BoundsDef {
   min: [number, number, number];
@@ -49,14 +60,18 @@ export interface EnvironmentDef {
   ambient: { sky: number; ground: number; intensity: number };
   /** Strength of reflections from the sky. */
   reflections: number;
-  /** Colour and strength of the light from glowing boxes (lanterns). */
-  glow: { color: number; intensity: number; range: number };
+  /** Colour of the warm band in reflections (the common glow of the level lights). */
+  glowColor: number;
   /** 0 = dry, 1 = soaked: lower roughness and puddles on the ground. */
   wetness: number;
   /** Number of rain streaks around the camera; 0 = no rain. */
   rain: number;
   exposure: number;
   bloom: { strength: number; radius: number; threshold: number };
+  /** Screen-space reflections of the scene on smooth surfaces: 0 = off, 1 = full. */
+  screenReflections: number;
+  /** Ambient occlusion strength in the view: 0 = off, 1 = full. */
+  ambientOcclusion: number;
 }
 
 export interface LevelDef {
@@ -71,8 +86,9 @@ export interface LevelDef {
   blockers: { pos: [number, number, number]; size: [number, number, number] }[];
   decor: DecorDef[];
   models: ModelDef[];
+  lights: LightDef[];
   bounds: BoundsDef;
-  enemies: { kind: string; pos: [number, number, number]; yaw: number }[];
+  enemies: { kind: string; pos: [number, number, number]; yaw: number; patrol?: [number, number][] }[];
   /** Hints for the view only. */
   environment: EnvironmentDef;
 }

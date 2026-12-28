@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { Animator, createSkeletonHelpers, loadCharacter, readRenderStats } from '../../engine/view/index.ts';
+import {
+  Animator, createSkeletonHelpers, loadCharacter, measureGroundSpeed, readRenderStats,
+} from '../../engine/view/index.ts';
 import type { Backend, ClipName, RendererHandle } from '../../engine/view/index.ts';
 import { getCharacterDef } from './characters.ts';
 
@@ -7,7 +9,11 @@ import { getCharacterDef } from './characters.ts';
 export interface ViewerBridge {
   readonly backend: Backend;
   /** Bone, triangle and clip data of the character - numeric checks to go with the images. */
-  info(): { character: string; bones: string[]; triangles: number; skeletonHeight: number; clips: Record<string, number> };
+  info(): {
+    character: string; bones: string[]; triangles: number; skeletonHeight: number; clips: Record<string, number>;
+    /** Ground speed (m/s) that the walk and run clips are made for - use it to set clip speed against foot sliding. */
+    groundSpeed: Record<string, number>;
+  };
   /** One instance in a given clip at a given time. */
   pose(clip: ClipName, seconds: number): void;
   /** Contact sheet: one row per clip, `columns` moments of each clip from start to end. */
@@ -148,7 +154,13 @@ export async function startViewer(handle: RendererHandle, canvas: HTMLCanvasElem
       });
       const height = Math.round((maxY - minY) * 1000) / 1000;
       const clips = Object.fromEntries(Object.entries(template.clips).map(([n, c]) => [n, Math.round(c.duration * 1000) / 1000]));
-      return { character: characterId, bones, triangles, skeletonHeight: height, clips };
+      const feet = bones.filter((b) => /(Left|Right)Foot$/.test(b));
+      const footBones = feet.length === 2 ? feet : bones.filter((b) => /(Left|Right)Leg$/.test(b));
+      const groundSpeed = {
+        walk: measureGroundSpeed(template, 'walk', footBones),
+        run: measureGroundSpeed(template, 'run', footBones),
+      };
+      return { character: characterId, bones, triangles, skeletonHeight: height, clips, groundSpeed };
     },
     pose(clip, seconds) {
       clear();

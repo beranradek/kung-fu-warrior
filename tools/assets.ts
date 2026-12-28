@@ -37,6 +37,14 @@ export const ASSETS: Record<string, AssetEntry> = {
   barrel: prop('barrel', 512),
   'training-dummy': prop('training-dummy', 1024),
   crate: prop('crate', 512),
+  'maple-tree': prop('maple-tree', 1024),
+  'pine-tree': prop('pine-tree', 1024),
+  'rock-large': prop('rock-large', 1024),
+  'rock-cluster': prop('rock-cluster', 512),
+  'stone-blocks': prop('stone-blocks', 1024),
+  'paper-lantern': prop('paper-lantern', 512),
+  pagoda: prop('pagoda', 1024),
+  'guardian-statue': prop('guardian-statue', 1024),
 };
 
 async function build(name: string, entry: AssetEntry): Promise<Record<string, unknown>> {

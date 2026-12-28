@@ -9,7 +9,8 @@ import { applyDamage, setEnemyState } from './damage.ts';
 
 /**
  * Enemy state machine:
- * idle -> chase (sees the player) -> windup (in range) -> recover -> chase. Damage gives stagger; zero health gives dead.
+ * idle or patrol (walks its waypoints) -> chase (sees the player) -> windup (in range) -> recover -> chase.
+ * Damage gives stagger; zero health gives dead.
  */
 export const enemySystem: System = (ctx) => {
   const cfg = Tuning.enemy;
@@ -25,14 +26,27 @@ export const enemySystem: System = (ctx) => {
 
     switch (enemy.state) {
       case 'idle':
+      case 'patrol': {
         // Time slicing: each enemy checks sight in a different tick.
         if (playerAlive && (ctx.tick + entity) % cfg.sightPeriod === 0 && dist < cfg.sightRange && canSee(ctx, entity, t, pt)) {
           setEnemyState(ctx, entity, 'chase');
+          break;
+        }
+        const target = enemy.patrol[enemy.patrolIndex];
+        if (enemy.state === 'patrol' && target) {
+          const dx = target[0] - t.x;
+          const dz = target[1] - t.z;
+          if (Math.hypot(dx, dz) < 0.4) enemy.patrolIndex = (enemy.patrolIndex + 1) % enemy.patrol.length;
+          else {
+            t.yaw = Math.atan2(-dx, -dz);
+            speed = cfg.patrolSpeed;
+          }
         }
         break;
+      }
       case 'chase':
         if (!playerAlive) {
-          setEnemyState(ctx, entity, 'idle');
+          setEnemyState(ctx, entity, enemy.patrol.length > 0 ? 'patrol' : 'idle');
         } else {
           t.yaw = yawTowards(t, pt);
           if (dist <= cfg.attackRange) setEnemyState(ctx, entity, 'windup');

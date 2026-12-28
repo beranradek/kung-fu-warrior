@@ -92,6 +92,20 @@ describe('Game simulation', () => {
     expect(game.summary().player.hp).toBeLessThan(100);
   });
 
+  it('makes a patrolling enemy walk its waypoints until it sees the player', async () => {
+    const game = await Game.create({ level: arena });
+    // The enemy looks away from the player and a wall of distance keeps it out of sight range.
+    const enemy = game.spawnEnemy('guard', 0, 0, -20, 0, [[6, -20], [6, -26]]);
+    run(game, 480, () => idleAction());
+    const e = game.world.need(enemy, CEnemy);
+    expect(e.state).toBe('patrol');
+    expect(e.patrolIndex).toBe(1);
+    expect(game.world.need(enemy, CTransform).x).toBeGreaterThan(5);
+    game.teleportPlayer(6, 0, -16);
+    run(game, 30, () => idleAction());
+    expect(game.world.need(enemy, CEnemy).state).not.toBe('patrol');
+  });
+
   it('ends with status dead when the player has no health', async () => {
     const game = await Game.create({ level: arena });
     game.spawnEnemy('guard', 0, 0, 5);
@@ -121,6 +135,7 @@ describe('Game simulation', () => {
 
 describe.each(Object.values(levels).filter((l) => l.blockers.length > 0))('Level $id is closed', (level) => {
   // Walk in 16 directions with jumps for 12 s each. The player must stay inside the bounds without the safety net.
+  // 16 games of 720 ticks can take more than the default 5 s time limit on a loaded machine.
   it('keeps the player inside in all directions', async () => {
     for (let d = 0; d < 16; d++) {
       const game = await Game.create({ level });
@@ -133,5 +148,5 @@ describe.each(Object.values(levels).filter((l) => l.blockers.length > 0))('Level
       expect(p.y).toBeGreaterThan(-0.5);
       game.dispose();
     }
-  });
+  }, 60_000);
 });

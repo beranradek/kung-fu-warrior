@@ -17,6 +17,7 @@ export const Tuning = {
     height: 1.8,
     hp: 100,
     speed: 3.2,
+    patrolSpeed: 0.9,
     sightRange: 18,
     /** The enemy checks line of sight only each N-th tick (time slicing). */
     sightPeriod: 6,

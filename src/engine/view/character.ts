@@ -38,6 +38,8 @@ export type CharacterDef =
     scale?: number;
     tuning?: Partial<Record<ClipName, ClipTuning>>;
     props?: BoneProp[];
+    /** Bones that turn toward a look target, from the head down (for example head, neck). The turn is shared between them. */
+    lookBones?: string[];
   };
 
 export interface CharacterTemplate {
@@ -101,6 +103,61 @@ function attachProp(root: THREE.Object3D, prop: BoneProp, materials: Map<number,
   bone.add(mesh);
 }
 
+const MAX_LOOK_YAW = 1.1;
+const MAX_LOOK_PITCH = 0.45;
+const UP = new THREE.Vector3(0, 1, 0);
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _q1 = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _q3 = new THREE.Quaternion();
+
+/**
+ * Ground speed that a walk or run clip is made for, in metres per second.
+ * A foot that stands on the ground moves backward relative to the body with the locomotion speed.
+ * Play the clip with `simulation speed / this value` to stop foot sliding. Returns 0 when no foot bone is found.
+ */
+export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipName, footBones: string[]): number {
+  const clip = template.clips[clipName];
+  if (!clip) return 0;
+  const root = template.instantiate();
+  const feet = footBones.map((n) => root.getObjectByName(n) ?? root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n)));
+  if (feet.some((f) => !f)) return 0;
+  const mixer = new THREE.AnimationMixer(root);
+  const action = mixer.clipAction(clip);
+  action.play();
+  const steps = 60;
+  const dt = clip.duration / steps;
+  const pos = new THREE.Vector3();
+  const samples = feet.map(() => [] as { y: number; z: number }[]);
+  for (let i = 0; i <= steps; i++) {
+    action.time = Math.min(i * dt, clip.duration - 1e-4);
+    mixer.update(0);
+    root.updateMatrixWorld(true);
+    feet.forEach((foot, f) => {
+      foot!.getWorldPosition(pos);
+      samples[f]!.push({ y: pos.y, z: pos.z });
+    });
+  }
+  let sum = 0;
+  let count = 0;
+  for (const track of samples) {
+    const minY = Math.min(...track.map((s) => s.y));
+    const maxY = Math.max(...track.map((s) => s.y));
+    const stance = minY + (maxY - minY) * 0.2;
+    for (let i = 1; i < track.length; i++) {
+      const a = track[i - 1]!;
+      const b = track[i]!;
+      // Stance phase: the foot is low and moves backward (-Z, because the model faces +Z).
+      if (a.y > stance || b.y > stance || b.z >= a.z) continue;
+      sum += (a.z - b.z) / dt;
+      count++;
+    }
+  }
+  mixer.stopAllAction();
+  return count > 0 ? Math.round((sum / count) * 100) / 100 : 0;
+}
+
 const ONE_SHOT: ReadonlySet<ClipName> = new Set(['attack', 'hit', 'death']);
 
 /** Plays named clips on one character instance, with cross-fades. */
@@ -110,11 +167,23 @@ export class Animator {
   private readonly actions = new Map<ClipName, THREE.AnimationAction>();
   private current: ClipName | undefined;
   private readonly tuning: Partial<Record<ClipName, ClipTuning>>;
+  private readonly lookBones: THREE.Object3D[] = [];
+  private readonly lookTarget = new THREE.Vector3();
+  private lookWanted = 0;
+  private lookWeight = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
 
   constructor(template: CharacterTemplate) {
     this.root = template.instantiate();
     this.mixer = new THREE.AnimationMixer(this.root);
     this.tuning = template.def.tuning ?? {};
+    const lookNames = template.def.source === 'glb' ? (template.def.lookBones ?? []) : [];
+    for (const name of lookNames) {
+      const bone = this.root.getObjectByName(name) ?? this.root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
+      if (!bone) throw new Error(`Character ${template.def.id}: look bone "${name}" not found`);
+      this.lookBones.push(bone);
+    }
     for (const [name, clip] of Object.entries(template.clips) as [ClipName, THREE.AnimationClip][]) {
       const action = this.mixer.clipAction(clip);
       if (ONE_SHOT.has(name)) {
@@ -146,6 +215,48 @@ export class Animator {
 
   update(dt: number): void {
     this.mixer.update(dt);
+    this.applyLook(dt);
+  }
+
+  /** Point in world space that the head turns to, or `null` to follow the clip only. */
+  lookAt(target: { x: number; y: number; z: number } | null): void {
+    this.lookWanted = target ? 1 : 0;
+    if (target) this.lookTarget.set(target.x, target.y, target.z);
+  }
+
+  /**
+   * Procedural head turn on top of the clip: yaw and pitch toward the target, limited to a natural range,
+   * blended in and out, and shared between the look bones.
+   */
+  private applyLook(dt: number): void {
+    if (this.lookBones.length === 0) return;
+    this.lookWeight += (this.lookWanted - this.lookWeight) * Math.min(1, dt * 6);
+    if (this.lookWeight < 0.01) return;
+    this.root.updateMatrixWorld(true);
+    const head = this.lookBones[0]!;
+    const headPos = head.getWorldPosition(_v1);
+    const toTarget = _v2.copy(this.lookTarget).sub(headPos);
+    // Angles relative to where the body faces (root +Z).
+    const facing = this.root.getWorldQuaternion(_q1);
+    const local = toTarget.applyQuaternion(_q2.copy(facing).invert());
+    const yaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -MAX_LOOK_YAW, MAX_LOOK_YAW);
+    const pitch = THREE.MathUtils.clamp(Math.atan2(local.y, Math.hypot(local.x, local.z)), -MAX_LOOK_PITCH, MAX_LOOK_PITCH);
+    const k = Math.min(1, dt * 8);
+    this.lookYaw += (yaw - this.lookYaw) * k;
+    this.lookPitch += (pitch - this.lookPitch) * k;
+    const share = this.lookWeight / this.lookBones.length;
+    // World-space turn: yaw about the up axis, pitch about the body's right axis.
+    const right = _v1.set(1, 0, 0).applyQuaternion(facing);
+    const turn = _q2.setFromAxisAngle(UP, this.lookYaw * share).multiply(_q3.setFromAxisAngle(right, -this.lookPitch * share));
+    // Apply from the lowest bone up, so that each bone adds its share.
+    for (let i = this.lookBones.length - 1; i >= 0; i--) {
+      const bone = this.lookBones[i]!;
+      const parentWorld = bone.parent!.getWorldQuaternion(_q1);
+      const world = _q3.copy(parentWorld).multiply(bone.quaternion);
+      world.premultiply(turn);
+      bone.quaternion.copy(parentWorld.invert().multiply(world));
+      bone.updateMatrixWorld(true);
+    }
   }
 
   /** Shows one exact moment of a clip. Used by the asset viewer and visual tests. */

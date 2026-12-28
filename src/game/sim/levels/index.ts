@@ -11,6 +11,7 @@ export const arena: LevelDef = {
   blockers: [],
   decor: [],
   models: [],
+  lights: [],
   bounds: { min: [-30, -2, -30], max: [30, 40, 30] },
   enemies: [],
   environment: {
@@ -19,11 +20,13 @@ export const arena: LevelDef = {
     key: { pos: [-10, 20, 12], color: 0xffffff, intensity: 2.8 },
     ambient: { sky: 0xaab4c4, ground: 0x6b5a48, intensity: 2.0 },
     reflections: 0.6,
-    glow: { color: 0xffb060, intensity: 6, range: 9 },
+    glowColor: 0xffb060,
     wetness: 0,
     rain: 0,
     exposure: 1,
     bloom: { strength: 0, radius: 0.5, threshold: 1 },
+    screenReflections: 0,
+    ambientOcclusion: 0,
   },
 };
 

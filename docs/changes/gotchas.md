@@ -73,3 +73,14 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 
 - Generated models have any scale and origin. `loadModel` measures the bounds; level data gives the height in metres.
 - `meshy-n1` textures have no PBR maps; set roughness per prop in `propModels`.
+
+## Post-processing and effects (2026-12-28)
+
+- TSL effect nodes (`ssr`, `ao`) call `.sample(uv)` on the normal input. Wrap computed inputs in `sample((uv) => ...)`.
+- In harness mode a render can come before the first `advance(dt)`. Set the start scale and opacity of an effect when it spawns.
+- A point light low above the wet ground gives a bright round highlight on the ground. This is the reflection of the light, not a bug.
+- `--cam` values that start with a minus sign need the `=` form: `--cam=-7,1.7,9:-2,0.8,2`.
+- With the extra render targets (MRT) a transparent material overwrites the normal buffer by default. `FramePipeline` sets
+  material blending for these targets; call `keepOutOfSurfaceBuffers(material)` for additive effects (light streaks).
+- An `alphaMap` painted in a narrow band of V can miss the visible faces (texture flip). Paint over the full height or test with
+  the effect forced on.

@@ -17,7 +17,16 @@ export interface ModelTemplate {
  * Loads a static GLB. Generated models come in any scale and with any origin,
  * so the template measures the model and each instance is normalised to a size in metres.
  */
-export async function loadModel(url: string, roughness?: number): Promise<ModelTemplate> {
+export interface ModelOptions {
+  /** Overrides the roughness of the file (generated textures have no roughness map). */
+  roughness?: number;
+  /** Makes the surface glow with its own texture, for example a paper lantern. 1 is about as bright as a lit surface. */
+  emissive?: number;
+  /** False for far backdrop models: they do not cast or receive shadows. */
+  shadows?: boolean;
+}
+
+export async function loadModel(url: string, options: ModelOptions = {}): Promise<ModelTemplate> {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
   const source = gltf.scene;
   source.updateMatrixWorld(true);
@@ -27,9 +36,15 @@ export async function loadModel(url: string, roughness?: number): Promise<ModelT
   source.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    if (roughness !== undefined) (mesh.material as THREE.MeshStandardMaterial).roughness = roughness;
+    mesh.castShadow = options.shadows ?? true;
+    mesh.receiveShadow = options.shadows ?? true;
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    if (options.roughness !== undefined) material.roughness = options.roughness;
+    if (options.emissive) {
+      material.emissive.setHex(0xffffff);
+      material.emissiveMap = material.map;
+      material.emissiveIntensity = options.emissive;
+    }
   });
   // Move the content so that the bottom centre of the bounds is the origin.
   source.position.set(-centre.x, -box.min.y, -centre.z);

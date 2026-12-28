@@ -10,6 +10,7 @@ import type { EnemyState, Game, GameEvent, Renderable, Transform } from '../sim/
 import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
 import { getTexture } from './textures.ts';
+import { HitEffects } from './effects.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 
 export interface CameraOverride {
@@ -35,10 +36,8 @@ interface EntityView {
 }
 
 const STATE_CLIP: Record<EnemyState, ClipName> = {
-  idle: 'idle', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', dead: 'death',
+  idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', dead: 'death',
 };
-
-const PUFF_SECONDS = 0.3;
 
 /**
  * Presentation of one Game. It reads simulation state and events and never changes them.
@@ -59,15 +58,17 @@ export class SceneView {
   private cameraOverride: CameraOverride | undefined;
   private readonly viewModel: ViewModel;
   private readonly pipeline: FramePipeline;
+  private readonly lights: { light: THREE.PointLight; base: number; flicker: number; phase: number }[] = [];
+  private viewTime = 0;
   private readonly rain: Rain;
-  private readonly puffs: { mesh: THREE.Mesh; life: number }[] = [];
-  private nextPuff = 0;
+  private readonly effects = new HitEffects();
   private readonly shurikenGeometry = createShurikenGeometry();
-  private readonly shurikenMaterial = new THREE.MeshStandardMaterial({ color: 0xd5dae2, metalness: 0.35, roughness: 0.35 });
+  private readonly shurikenMaterial = new THREE.MeshStandardMaterial({ color: 0xc8ced8, metalness: 0.7, roughness: 0.3 });
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
   private readonly quatA = new THREE.Quaternion();
   private readonly quatB = new THREE.Quaternion();
   private readonly lookTarget = new THREE.Vector3();
+  private readonly lookPoint = { x: 0, y: 0, z: 0 };
 
   private readonly handle: RendererHandle;
   private readonly game: Game;
@@ -86,12 +87,14 @@ export class SceneView {
     this.camera.add(this.viewModel.root);
     this.buildEnvironment();
     this.buildStaticLevel();
-    this.buildPuffs();
+    this.scene.add(this.effects.object);
     const env = game.level.environment;
     this.rain = new Rain(env.rain);
     this.scene.add(this.rain.object);
     this.pipeline = new FramePipeline(handle.renderer, this.scene, this.camera, {
       bloomStrength: env.bloom.strength, bloomRadius: env.bloom.radius, bloomThreshold: env.bloom.threshold,
+      reflections: env.screenReflections,
+      occlusion: env.ambientOcclusion,
     });
     this.afterStep();
     for (const v of this.views.values()) copyTransform(v.prev, v.curr);
@@ -115,7 +118,18 @@ export class SceneView {
       }
       copyTransform(view.curr, t);
       const enemy = world.get(entity, CEnemy);
-      if (enemy && view.animator) view.animator.play(STATE_CLIP[enemy.state], enemy.state === 'dead' ? 0.08 : 0.15);
+      if (enemy && view.animator) {
+        view.animator.play(STATE_CLIP[enemy.state], enemy.state === 'dead' ? 0.08 : 0.15);
+        // An enemy that knows about the player keeps its eyes on the player.
+        const aware = enemy.state === 'chase' || enemy.state === 'windup' || enemy.state === 'recover';
+        if (aware) {
+          const pt = world.need(this.game.player, CTransform);
+          this.lookPoint.x = pt.x;
+          this.lookPoint.y = pt.y + Tuning.player.eyeHeight;
+          this.lookPoint.z = pt.z;
+        }
+        view.animator.lookAt(aware ? this.lookPoint : null);
+      }
     }
     for (const [entity, view] of this.views) {
       if (world.isAlive(entity)) continue;
@@ -138,14 +152,15 @@ export class SceneView {
     const pv = this.game.world.need(this.game.player, CPlayer);
     const pt = this.game.world.need(this.game.player, CTransform);
     this.rain.advance(dt);
-    this.viewModel.advance(dt, pv.grounded && this.playerSpeed(pt) > 0.5);
-    for (const puff of this.puffs) {
-      if (puff.life <= 0) continue;
-      puff.life -= dt;
-      const k = Math.max(0, puff.life / PUFF_SECONDS);
-      puff.mesh.scale.setScalar(0.05 + (1 - k) * 0.22);
-      puff.mesh.visible = puff.life > 0;
+    // Flame flicker: two sine waves of different speed per light, so that the lights do not pulse together.
+    this.viewTime += dt;
+    for (const l of this.lights) {
+      if (l.flicker <= 0) continue;
+      const wave = Math.sin(this.viewTime * 11 + l.phase) * 0.6 + Math.sin(this.viewTime * 23.7 + l.phase * 2.3) * 0.4;
+      l.light.intensity = l.base * (1 + wave * 0.18 * l.flicker);
     }
+    this.viewModel.advance(dt, pv.grounded && this.playerSpeed(pt) > 0.5, pv.shurikens);
+    this.effects.advance(dt);
   }
 
   /** Draws one frame. `alpha` (0..1) blends the last two simulation states. */
@@ -196,18 +211,39 @@ export class SceneView {
         this.viewModel.throwStar();
         break;
       case 'impact':
-        this.spawnPuff(event.point.x, event.point.y, event.point.z, 0xf2e2c0);
+        this.effects.sparkBurst(event.point.x, event.point.y, event.point.z, event.normal.x, event.normal.y, event.normal.z);
         break;
       case 'damage': {
-        this.spawnPuff(event.point.x, event.point.y, event.point.z, 0xb3140a);
         if (event.target === this.game.player) this.onPlayerDamage?.();
+        else this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
         if (view?.animator && this.game.world.get(event.target, CEnemy)?.state === 'stagger') view.animator.play('hit', 0.05, true);
+        break;
+      }
+      case 'died': {
+        const t = this.game.world.get(event.entity, CTransform);
+        // The body falls on its back: the pool is below the chest, behind the feet.
+        if (t && event.entity !== this.game.player) this.effects.pool(t.x + Math.sin(t.yaw) * 0.8, t.y, t.z + Math.cos(t.yaw) * 0.8);
         break;
       }
       default:
         break;
     }
+  }
+
+  /** Blood from an enemy wound. The spray goes away from the attacker; a katana cut also marks the blade. */
+  private bleed(target: Entity, source: Entity, amount: number, point: { x: number; y: number; z: number }): void {
+    const world = this.game.world;
+    const from = world.get(source, CTransform) ?? world.need(this.game.player, CTransform);
+    const floorY = world.get(target, CTransform)?.y ?? 0;
+    let dx = point.x - from.x;
+    let dz = point.z - from.z;
+    const length = Math.hypot(dx, dz) || 1;
+    dx /= length;
+    dz /= length;
+    const strength = Math.min(1, amount / 50);
+    this.effects.blood(point.x, point.y, point.z, dx, dz, floorY, strength);
+    if (source === this.game.player && this.viewModel.cutting) this.viewModel.bloody();
   }
 
   private isDynamicBox(entity: Entity): boolean {
@@ -299,25 +335,6 @@ export class SceneView {
     return p ? Math.hypot(t.x - p.x, t.z - p.z) / TICK_DT : 0;
   }
 
-  private spawnPuff(x: number, y: number, z: number, color: number): void {
-    const puff = this.puffs[this.nextPuff]!;
-    this.nextPuff = (this.nextPuff + 1) % this.puffs.length;
-    puff.life = PUFF_SECONDS;
-    puff.mesh.position.set(x, y, z);
-    (puff.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
-    puff.mesh.visible = true;
-  }
-
-  private buildPuffs(): void {
-    const geometry = new THREE.IcosahedronGeometry(1, 0);
-    for (let i = 0; i < 16; i++) {
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.puffs.push({ mesh, life: 0 });
-    }
-  }
-
   private buildEnvironment(): void {
     const env = this.game.level.environment;
     const renderer = this.handle.renderer;
@@ -331,7 +348,7 @@ export class SceneView {
     skyScene.add(createSkyDome(env.sky));
     const warm = new THREE.Mesh(
       new THREE.CylinderGeometry(60, 60, 14, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(env.glow.color).multiplyScalar(0.5), side: THREE.BackSide, fog: false }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(env.glowColor).multiplyScalar(0.5), side: THREE.BackSide, fog: false }),
     );
     warm.position.y = 4;
     skyScene.add(warm);
@@ -366,12 +383,12 @@ export class SceneView {
       this.scene.add(object);
     }
     this.sharedMaterials.push(...built.materials);
-    for (const [x, y, z] of built.glowPoints) {
-      const glow = this.game.level.environment.glow;
-      const light = new THREE.PointLight(glow.color, glow.intensity, glow.range, 2);
-      light.position.set(x, y, z);
+    this.game.level.lights.forEach((def, i) => {
+      const light = new THREE.PointLight(def.color, def.intensity, def.range, 2);
+      light.position.set(...def.pos);
       this.scene.add(light);
-    }
+      this.lights.push({ light, base: def.intensity, flicker: def.flicker ?? 0, phase: i * 1.7 });
+    });
   }
 }
 

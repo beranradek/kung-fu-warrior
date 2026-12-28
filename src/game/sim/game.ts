@@ -56,7 +56,7 @@ export class Game implements GameContext {
     for (const box of this.level.props) this.addBox(box, true);
     for (const b of this.level.blockers) this.addBlocker(b.pos, b.size);
     this.player = this.addPlayer();
-    for (const e of this.level.enemies) this.spawnEnemy(e.kind, e.pos[0], e.pos[1], e.pos[2], e.yaw);
+    for (const e of this.level.enemies) this.spawnEnemy(e.kind, e.pos[0], e.pos[1], e.pos[2], e.yaw, e.patrol);
     // One empty physics step so that queries see all colliders from tick 0.
     this.physics.step();
   }
@@ -75,10 +75,11 @@ export class Game implements GameContext {
     }
   }
 
-  spawnEnemy(kind: string, x: number, y: number, z: number, yaw = 0): Entity {
+  spawnEnemy(kind: string, x: number, y: number, z: number, yaw = 0, patrol: [number, number][] = []): Entity {
     const e = this.world.create();
     this.world.add(e, CTransform, transform(x, y, z, yaw));
-    this.world.add(e, CEnemy, { kind, state: 'idle', stateTicks: 0, velY: 0 });
+    const state = patrol.length > 0 ? 'patrol' : 'idle';
+    this.world.add(e, CEnemy, { kind, state, stateTicks: 0, velY: 0, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0 });
     this.world.add(e, CHealth, { hp: Tuning.enemy.hp, max: Tuning.enemy.hp });
     this.world.add(e, CRenderable, { kind: 'character', character: kind });
     this.physics.addCharacter(e, { x, y, z }, Tuning.enemy.radius, Tuning.enemy.height);

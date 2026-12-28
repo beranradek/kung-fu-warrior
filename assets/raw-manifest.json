@@ -1,0 +1,140 @@
+{
+ "version": 1,
+ "files": [
+  {
+   "path": "meshy/guard/anim.glb",
+   "bytes": 5937300,
+   "sha256": "2c9aa91fe5a5eca30da26a69963f556502e061ad415da4cb5e984de162ef3c6d"
+  },
+  {
+   "path": "meshy/guard/rig.glb",
+   "bytes": 5827660,
+   "sha256": "cacee37c5c191feed82c51c90e60f63254e4044eb147878a22ce88cf5d3e2a27"
+  },
+  {
+   "path": "meshy/guard/tasks.json",
+   "bytes": 8904,
+   "sha256": "d0f60579dbc2ebc260d75e1b14c22c1fe8a53b88e39d0e82c0fde93446f9d999"
+  },
+  {
+   "path": "meshy/props/barrel/model.glb",
+   "bytes": 5646460,
+   "sha256": "e080ce7cc2afc2afdcfab86f54477903e037f482ebc103f789dc60ef9e8b52ee"
+  },
+  {
+   "path": "meshy/props/barrel/tasks.json",
+   "bytes": 2480,
+   "sha256": "435d2df025858c0458ef51cb160a4b32f0016bdeb2059391e40511922c532e0b"
+  },
+  {
+   "path": "meshy/props/crate/model.glb",
+   "bytes": 5856636,
+   "sha256": "cc0e9a4dbbc5c4dccc329597f4b3dfba1d7bba8f1177ea72a0ed07a108c9f477"
+  },
+  {
+   "path": "meshy/props/crate/tasks.json",
+   "bytes": 2530,
+   "sha256": "b30b505fd219449a84c3ecea9ef31c448760e63f719273a90353a445304ca529"
+  },
+  {
+   "path": "meshy/props/guardian-statue/model.glb",
+   "bytes": 6738048,
+   "sha256": "feca7652077c9bd58a0a56f05b3255aa94e0169dea3495551eaddc99db14b070"
+  },
+  {
+   "path": "meshy/props/guardian-statue/tasks.json",
+   "bytes": 2524,
+   "sha256": "000fc5ae8027addf373c65977e9aea003cf3e2fa78fd52247a7bcee5ebe5d84b"
+  },
+  {
+   "path": "meshy/props/maple-tree/model.glb",
+   "bytes": 4774752,
+   "sha256": "9a673fbdb6d3264ed392152646387269bde11c73e22ca0ab569d1b37041e5d95"
+  },
+  {
+   "path": "meshy/props/maple-tree/tasks.json",
+   "bytes": 2517,
+   "sha256": "356e3d14ebab62914b2d519e9a97eade7ee4959c0fb300be9ec2de28804c9e40"
+  },
+  {
+   "path": "meshy/props/pagoda/model.glb",
+   "bytes": 6841036,
+   "sha256": "7f0f9d2faa469cf666f54f2c16d8703ee71cfa2abc88367b0c1f62883a3cf70f"
+  },
+  {
+   "path": "meshy/props/pagoda/tasks.json",
+   "bytes": 2553,
+   "sha256": "a726b359e2ebcaf25b347f755cb711ca6a478917b0722059fb0b97df4f5c733d"
+  },
+  {
+   "path": "meshy/props/paper-lantern/model.glb",
+   "bytes": 4496016,
+   "sha256": "44db7be92756401de126976d4071111ce3e1a3ae4d95e392de864a368927e620"
+  },
+  {
+   "path": "meshy/props/paper-lantern/tasks.json",
+   "bytes": 2520,
+   "sha256": "aadb7bc2e26849a8311bc701cc6d83b4c771dee8724c9b03cbf6248632a46531"
+  },
+  {
+   "path": "meshy/props/pine-tree/model.glb",
+   "bytes": 5983532,
+   "sha256": "c4abf03db03c48e27507b8864a207b655289531bd0e3e0f8f13a7b940cc3fe0c"
+  },
+  {
+   "path": "meshy/props/pine-tree/tasks.json",
+   "bytes": 2522,
+   "sha256": "a2836b9cb73a5ecb5d1bbf99763bf15762fcf98116accb4e3d77972ad8a74c02"
+  },
+  {
+   "path": "meshy/props/rock-cluster/model.glb",
+   "bytes": 6304724,
+   "sha256": "cf48a8121012d49e721d80c96caef9deaa8d028350e5965367c677dd05855a98"
+  },
+  {
+   "path": "meshy/props/rock-cluster/tasks.json",
+   "bytes": 2501,
+   "sha256": "36a3ae5f39377a6de36e30302424ba17f80f1b46fb067e1639e9647ac77529be"
+  },
+  {
+   "path": "meshy/props/rock-large/model.glb",
+   "bytes": 6079824,
+   "sha256": "058f340976cdebdd2e847a3cd80991d3bd846d458ba4352f1536a64ae1cd8c1f"
+  },
+  {
+   "path": "meshy/props/rock-large/tasks.json",
+   "bytes": 2495,
+   "sha256": "d51fb9839aa1d3e9ab552a8e6b665e23f7f1df554ea6e5c9ae39e6926707fbab"
+  },
+  {
+   "path": "meshy/props/stone-blocks/model.glb",
+   "bytes": 6018932,
+   "sha256": "3a5a53a911a996bb82e791ac195b5bca57e77e0ccb9b29694b2cc5dafb4e3ee5"
+  },
+  {
+   "path": "meshy/props/stone-blocks/tasks.json",
+   "bytes": 2500,
+   "sha256": "07a28155ab8b46b271b5cd0a0a359133675e73dea1ff35e3a9c71bca02f6ed62"
+  },
+  {
+   "path": "meshy/props/stone-lantern/model.glb",
+   "bytes": 5470820,
+   "sha256": "23aa16a6ef7d7779641d0f31b558470016d9c986e2040455350c0f91a9f6380f"
+  },
+  {
+   "path": "meshy/props/stone-lantern/tasks.json",
+   "bytes": 2549,
+   "sha256": "375185f4662adeadec2f5dcd0ba27c34d05ffead7d39d691045944409c7374e3"
+  },
+  {
+   "path": "meshy/props/training-dummy/model.glb",
+   "bytes": 5150840,
+   "sha256": "61af9f5100d2acd21d848dc5be6b91de7c2eabaccdca09d9ac9d36cd7305ca56"
+  },
+  {
+   "path": "meshy/props/training-dummy/tasks.json",
+   "bytes": 2545,
+   "sha256": "45e1d170fa1888223ee693168aa20ae8b61bd555a6d38c34ccf0e741b4289265"
+  }
+ ]
+}

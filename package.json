@@ -17,7 +17,8 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "game": "node tools/game.ts",
     "meshy": "node tools/meshy.ts",
-    "assets": "node tools/assets.ts"
+    "assets": "node tools/assets.ts",
+    "backup": "node tools/backup.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",

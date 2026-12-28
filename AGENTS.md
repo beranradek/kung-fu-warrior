@@ -59,6 +59,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
+| `tools/backup.ts` | Backup of raw assets: manifest with checksums, push, verify, pull |
 | `public/` | Runtime assets served as they are (`/characters/<name>.glb`) |
 | `docs/research` | Research reports that the architecture is based on |
 | `.agent/`, `assets-raw/` | Gitignored work directories (screenshots, raw downloads) |
@@ -121,7 +122,10 @@ flowchart LR
   -> add the character to `src/game/client/characters.ts` -> check with `npm run game -- asset --character <id> --sheet 6`.
 - Static props: `npm run meshy -- prop --name <name> --prompt "..." --no-pbr --yes` -> `prop()` line in `tools/assets.ts`
   -> `npm run assets` -> entry in `propModels` -> `models` in the level definition (+ a blocker for collision).
-- Look of a level (sky, light, rain, wetness, bloom) is data: `EnvironmentDef` in `src/game/sim/level.ts`.
+- Look of a level (sky, light, rain, wetness, bloom, reflections, ambient occlusion) is data: `EnvironmentDef` in
+  `src/game/sim/level.ts`. Point lights are `lights` (`LightDef`) in the level definition.
+- Raw files backup: `npm run backup -- manifest | status | push <dir> | verify <dir> | pull <dir>`.
+  The manifest `assets/raw-manifest.json` is in git; run `manifest` after new raw files.
 - Never load raw files in the game. Storage rules: `docs/decisions/2026-12-28-asset-storage.md`.
 - Level content: `boxes` (visible + solid), `props` (physics), `decor` (visible only), `blockers` (solid only), `bounds` (safety net).
 

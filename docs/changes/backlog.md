@@ -19,16 +19,16 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 - [ ] [BACKLOG 0%] Trim Meshy clips to the game timing in a build step (now done with playback speed and start offset)
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
-- [ ] [BACKLOG 0%] Raw asset storage: Git LFS or object storage for `assets-raw/` (git-lfs is not installed)
-- [ ] [BACKLOG 0%] Environment map for metal reflections; real fingers on the guard's staff grip
+- [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
+- [ ] [BACKLOG 0%] Real fingers on the guard's staff grip; skinned first-person arms (now built from rigid parts)
 
 ## Next: Visual quality (target: dense, detailed night scene with reflections)
 
 - [ ] [BACKLOG 0%] Buildings and walls as detailed models (Meshy or modular kit) in place of textured boxes
-- [ ] [BACKLOG 0%] Screen-space reflections and ambient occlusion (SSR, GTAO nodes), anti-aliasing with post-processing (TRAA/SMAA)
+- [ ] [BACKLOG 0%] Anti-aliasing with post-processing (TRAA/SMAA); shadows from point lights (lanterns cast no shadows now)
 - [ ] [BACKLOG 0%] PBR texture sets (normal, roughness) for ground, plaster, wood, roof; decals (moss, cracks, leaves)
 - [ ] [BACKLOG 0%] More light sources with light budget: hanging lanterns, window light, light cookies; rain splashes and ripples
-- [ ] [BACKLOG 0%] Trees, foliage and hills as detailed models; volumetric fog around lights
+- [ ] [BACKLOG 0%] Hills and ground foliage as detailed models; volumetric fog around lights; lit windows of the stone lanterns
 - [ ] [BACKLOG 0%] Quality presets (low/medium/high) with measured frame budgets
 
 ## Next: Gameplay

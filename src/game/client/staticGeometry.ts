@@ -75,6 +75,11 @@ function materialFor(name: string, wetness: number): THREE.Material {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true, map: getTexture(name) ?? null, roughness, flatShading: name === 'foliage',
   });
+  // The light-and-dark pattern of the texture also works as a height map: joints and gaps catch the light.
+  if (name === 'stone' || name === 'wood' || name === 'door' || name === 'roof') {
+    material.bumpMap = getTexture(name) ?? null;
+    material.bumpScale = name === 'roof' ? 3 : 1.5;
+  }
   if (name === 'paper') {
     // Paper screens are lit from behind.
     material.emissive.setHex(0xffb870);
@@ -96,8 +101,6 @@ export interface StaticLevelMesh {
   meshes: THREE.Mesh[];
   /** Lit materials, for the wireframe debug layer. */
   materials: THREE.Material[];
-  /** Centres of glowing boxes - the caller puts lights there. */
-  glowPoints: [number, number, number][];
 }
 
 /**
@@ -112,11 +115,9 @@ export function buildStaticLevel(level: LevelDef): StaticLevelMesh {
     list.push(g.index ? g.toNonIndexed() : g);
     groups.set(name, list);
   };
-  const glowPoints: [number, number, number][] = [];
   for (const box of level.boxes) {
     const name = box.material ?? 'default';
     add(name, boxGeometry(box, TILE_METRES[name] ?? 2));
-    if (name === 'glow') glowPoints.push(box.pos);
   }
   for (const decor of level.decor) add(decor.material ?? 'default', decorGeometry(decor));
 
@@ -135,5 +136,5 @@ export function buildStaticLevel(level: LevelDef): StaticLevelMesh {
     if (lit) materials.push(material);
     meshes.push(mesh);
   }
-  return { meshes, materials, glowPoints };
+  return { meshes, materials };
 }

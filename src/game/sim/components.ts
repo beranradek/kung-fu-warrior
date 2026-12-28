@@ -30,7 +30,7 @@ export interface Player {
   shurikens: number;
 }
 
-export type EnemyState = 'idle' | 'chase' | 'windup' | 'recover' | 'stagger' | 'dead';
+export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'dead';
 
 export interface Enemy {
   kind: string;
@@ -38,6 +38,9 @@ export interface Enemy {
   /** Ticks spent in the current state. */
   stateTicks: number;
   velY: number;
+  /** Waypoints (x, z) that the enemy walks between while it has not seen the player. Empty = stands still. */
+  patrol: [number, number][];
+  patrolIndex: number;
 }
 
 export interface Projectile {

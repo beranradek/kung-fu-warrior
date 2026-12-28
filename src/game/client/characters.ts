@@ -1,4 +1,4 @@
-import type { CharacterDef } from '../../engine/view/index.ts';
+import type { CharacterDef, ModelOptions } from '../../engine/view/index.ts';
 
 /**
  * Character catalogue. GLB characters come from Meshy (`npm run meshy -- character ...`); the file goes to `public/characters/`.
@@ -12,7 +12,10 @@ export const characters: Record<string, CharacterDef> = {
     clips: { idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Attack', hit: 'Hit_Reaction', death: 'dying_backwards' },
     // The staff runs along the hand bone, so it stands upright in idle and leads the arm in the strike.
     // The strike of the source clip is at about 1.1 s; the simulation hits 0.37 s after the wind-up starts.
-    tuning: { attack: { start: 0.3, speed: 2.2 }, hit: { speed: 2.4 }, death: { speed: 1.4 } },
+    // Walk and run speeds stop foot sliding: simulation speed / ground speed of the clip
+    // (0.9 / 0.67 and 3.2 / 3.65 m/s; measure with `npm run game -- asset`, field `groundSpeed`).
+    tuning: { walk: { speed: 1.34 }, run: { speed: 0.88 }, attack: { start: 0.3, speed: 2.2 }, hit: { speed: 2.4 }, death: { speed: 1.4 } },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
     props: [{ bone: 'mixamorig:RightHand', shape: 'cylinder', size: [0.04, 1.7, 0.04], offset: [0, 0.09, 0.035], color: 0x5a3a22 }],
   },
   /** Procedural placeholder. Keep it as a fallback and as a test of the rig + clip path without a file. */
@@ -34,10 +37,18 @@ export function getCharacterDef(id: string): CharacterDef {
   return def;
 }
 
-/** Static prop models (`public/props/`), built by `npm run assets`. `roughness` overrides the value of the file. */
-export const propModels: Record<string, { url: string; roughness?: number }> = {
+/** Static prop models (`public/props/`), built by `npm run assets`. Options tune what the generated file does not hold. */
+export const propModels: Record<string, { url: string } & ModelOptions> = {
   'stone-lantern': { url: '/props/stone-lantern.glb', roughness: 0.55 },
   barrel: { url: '/props/barrel.glb', roughness: 0.5 },
   'training-dummy': { url: '/props/training-dummy.glb', roughness: 0.6 },
   crate: { url: '/props/crate.glb', roughness: 0.55 },
+  'maple-tree': { url: '/props/maple-tree.glb', roughness: 0.8 },
+  'pine-tree': { url: '/props/pine-tree.glb', roughness: 0.8 },
+  'rock-large': { url: '/props/rock-large.glb', roughness: 0.45 },
+  'rock-cluster': { url: '/props/rock-cluster.glb', roughness: 0.45 },
+  'stone-blocks': { url: '/props/stone-blocks.glb', roughness: 0.5 },
+  'paper-lantern': { url: '/props/paper-lantern.glb', roughness: 0.8, emissive: 2.6 },
+  pagoda: { url: '/props/pagoda.glb', roughness: 0.7, shadows: false },
+  'guardian-statue': { url: '/props/guardian-statue.glb', roughness: 0.5 },
 };
