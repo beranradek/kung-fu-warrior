@@ -11,6 +11,7 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-28
 
+- [x] [DONE 100%] Balance: archers are weaker (arrow damage 14 -> 10, slower arrows, longer pause between shots)
 - [x] [DONE 100%] Loot and staff: dead enemies leave health (gourd) and throwing stars, a guard sometimes its staff; the player takes
   them by walking over them. The staff is a fifth weapon (key 5, two wide strikes and a thrust), with two-hand poses in first person
   and new two-hand clips for the hero (`pickup.ts`, `pickups.ts`, `Tuning.pickup`, `Tuning.staff`)

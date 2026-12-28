@@ -123,8 +123,8 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
     windup: 14, recover: 16, stagger: 16, staggerFrom: 1, knock: 1,
   },
   archer: {
-    radius: 0.35, height: 1.8, hp: 70, speed: 3.0, patrolSpeed: 0.9, attackRange: 15, hitRange: 30, damage: 14,
-    windup: 48, recover: 60, stagger: 24, staggerFrom: 1, knock: 1, arrowSpeed: 26,
+    radius: 0.35, height: 1.8, hp: 70, speed: 3.0, patrolSpeed: 0.9, attackRange: 15, hitRange: 30, damage: 10,
+    windup: 52, recover: 80, stagger: 24, staggerFrom: 1, knock: 1, arrowSpeed: 23,
   },
 };
 
