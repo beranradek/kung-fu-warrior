@@ -11,6 +11,16 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-28
 
+- [x] [DONE 100%] Hero model with full-body motion for the camera behind the player: clip layers for legs and upper body, hips turn
+  into a side step, spine follows the aim, leg IK for crouch and landing, two full-body cuts, jump, hit, death (`HeroView`, `rig.ts`)
+- [x] [DONE 100%] First-person hands as one organic skin mesh (distance field + marching cubes, skin tones, cloth wraps) (`organic.ts`)
+- [x] [DONE 100%] Wooden props (barrels, crates, training dummies) break under the katana, with chips and planks (`CBreakable`)
+- [x] [DONE 100%] Fix: the player went down into the floor after crouch + stand up (collider position was one step late)
+
+- [x] [DONE 100%] Crouch as a game rule (held input): lower capsule and eye, slower walk, no stand-up below a low obstacle, no jump,
+  shorter enemy sight range; body pose with one knee down
+- [x] [DONE 100%] Switchable camera behind the player (key V, script op `view`): wall-safe chase camera, body with arms, katana and
+  the same attack motion as the first-person hands
 - [x] [DONE 100%] Player presence: `PlayerMotion` (stride, weight shift, turn lag, landing dip, hit kick, breath, death fall) drives
   camera, hands and the new `PlayerBody` (robe, sash, legs with walk cycle, feet; casts the player's shadow, seen on a look down)
 - [x] [DONE 100%] First-person detail: hands with finger bones, katana (lofted blade with temper line, guard, wrapped grip),

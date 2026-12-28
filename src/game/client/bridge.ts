@@ -21,6 +21,8 @@ export interface GameBridge {
   spawn(kind: string, x: number, y: number, z: number, yaw?: number): number;
   debug(flags: Partial<DebugFlags>): DebugFlags;
   hud(visible: boolean): void;
+  /** `third` = camera behind the player, `first` = first person. */
+  view(mode: 'first' | 'third'): void;
   /** Measures `frames` simulation steps and renders. Times are in milliseconds per frame. */
   perf(frames: number): Promise<{ stepMs: number; renderMs: number; stats: RenderStats; backend: Backend }>;
 }
@@ -56,7 +58,7 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, hud:
 
   const held = (action: Partial<ActionFrame> = {}): ActionFrame => {
     const t = game.world.need(game.player, CTransform);
-    return { moveX: 0, moveZ: 0, yaw: t.yaw, pitch: t.pitch, jump: false, melee: false, throwShuriken: false, ...action };
+    return { moveX: 0, moveZ: 0, yaw: t.yaw, pitch: t.pitch, jump: false, crouch: false, melee: false, throwShuriken: false, ...action };
   };
 
   return {
@@ -87,6 +89,7 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, hud:
     spawn: (kind, x, y, z, yaw = 0) => game.spawnEnemy(kind, x, y, z, yaw),
     debug: (flags) => view.setDebug(flags),
     hud: (visible) => hud.setVisible(visible),
+    view: (mode) => view.setThirdPerson(mode === 'third'),
     async perf(frames) {
       let stepMs = 0;
       let renderMs = 0;

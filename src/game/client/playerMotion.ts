@@ -38,6 +38,8 @@ export class PlayerMotion {
   kickRoll = 0;
   /** Phase of the breathing cycle in radians. */
   breath = 0;
+  /** 0 = stands, 1 = full crouch (eased). */
+  crouch = 0;
   /** 0 = alive, 1 = lies on the ground. */
   death = 0;
 
@@ -49,7 +51,9 @@ export class PlayerMotion {
   private kickSide = 1;
 
   /** Call one time per simulation tick with the player state before and after the step. */
-  step(prev: Transform, curr: Transform, grounded: boolean, velY: number): void {
+  step(prev: Transform, curr: Transform, grounded: boolean, velY: number, crouch: number): void {
+    // The simulation value is linear; ease its two ends, as a body that starts and stops to move.
+    this.crouch = crouch * crouch * (3 - 2 * crouch);
     const scale = 1 / (TICK_DT * Tuning.player.speed);
     const dx = (curr.x - prev.x) * scale;
     const dz = (curr.z - prev.z) * scale;
@@ -81,7 +85,8 @@ export class PlayerMotion {
     this.turnPitch += (this.rawTurnPitch - this.turnPitch) * follow;
     this.air += ((this.grounded ? 0 : 1) - this.air) * Math.min(1, dt * 9);
 
-    const speed = Math.min(1, Math.hypot(this.rawStrafe, this.rawForward));
+    // A crouched walk is slow but still a full stride, with shorter steps.
+    const speed = Math.min(1, Math.hypot(this.rawStrafe, this.rawForward) * (1 + this.crouch));
     const target = this.grounded && !dead && speed > 0.08 ? speed : 0;
     this.stride += (target - this.stride) * Math.min(1, dt * 10);
     this.stridePhase += dt * 11 * this.stride;

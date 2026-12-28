@@ -33,6 +33,7 @@ function prop(name: string, textureSize: number): AssetEntry {
 /** One line per runtime asset. Add new Meshy characters here. */
 export const ASSETS: Record<string, AssetEntry> = {
   guard: { source: 'meshy/guard/anim.glb', target: 'characters/guard.glb', textureSize: 1024, textureQuality: 82 },
+  hero: { source: 'meshy/hero/anim.glb', target: 'characters/hero.glb', textureSize: 1024, textureQuality: 82 },
   'stone-lantern': prop('stone-lantern', 1024),
   barrel: prop('barrel', 512),
   'training-dummy': prop('training-dummy', 1024),

@@ -7,6 +7,8 @@ export interface BoxDef {
   /** Material name for the view (for example 'stone', 'wood', 'paper'). */
   material?: string;
   yaw?: number;
+  /** Hit points of a breakable prop (see `LevelDef.props` and `LevelDef.breakables`). One katana hit takes 50. */
+  hp?: number;
 }
 
 /** View-only decoration without collision. Use `blockers` or `boxes` when the player must not walk through it. */
@@ -80,8 +82,10 @@ export interface LevelDef {
   playerStart: { pos: [number, number, number]; yaw: number };
   /** Static geometry. */
   boxes: BoxDef[];
-  /** Physics-driven boxes that the player can push or hit. */
+  /** Physics-driven boxes that the player can push or hit. A box with `hp` breaks under the katana. */
   props: BoxDef[];
+  /** Fixed wooden objects that break under the katana. Each needs `hp`; `material` names the model of the view. */
+  breakables: BoxDef[];
   /** Invisible static colliders that keep characters inside the play area. */
   blockers: { pos: [number, number, number]; size: [number, number, number] }[];
   decor: DecorDef[];

@@ -28,6 +28,8 @@ export interface Player {
   meleeHitIn: number;
   throwCooldown: number;
   shurikens: number;
+  /** 0 = stands, 1 = full crouch. It changes over some ticks; the collider height and the eye height follow it. */
+  crouch: number;
 }
 
 export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'dead';
@@ -65,6 +67,13 @@ export interface Prop {
   dynamic: boolean;
 }
 
+/** A prop that the katana can break (wooden barrel, crate, training post). At zero `hp` the entity is removed. */
+export interface Breakable {
+  hp: number;
+  /** Full size of the box, for the debris of the view. */
+  size: [number, number, number];
+}
+
 export const CTransform = defineComponent<Transform>('transform');
 export const CHealth = defineComponent<Health>('health');
 export const CPlayer = defineComponent<Player>('player');
@@ -72,6 +81,7 @@ export const CEnemy = defineComponent<Enemy>('enemy');
 export const CProjectile = defineComponent<Projectile>('projectile');
 export const CRenderable = defineComponent<Renderable>('renderable');
 export const CProp = defineComponent<Prop>('prop');
+export const CBreakable = defineComponent<Breakable>('breakable');
 
 export const transform = (x: number, y: number, z: number, yaw = 0): Transform => ({
   x, y, z, yaw, pitch: 0, qx: 0, qy: Math.sin(yaw / 2), qz: 0, qw: Math.cos(yaw / 2),

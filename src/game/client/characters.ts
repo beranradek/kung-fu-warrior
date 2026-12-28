@@ -5,6 +5,16 @@ import type { CharacterDef, ModelOptions } from '../../engine/view/index.ts';
  * `clips` maps engine clip names to clip names in the file.
  */
 export const characters: Record<string, CharacterDef> = {
+  // The player. Third-person and outside cameras show this model; `HeroView` drives it.
+  hero: {
+    id: 'hero', source: 'glb', url: '/characters/hero.glb',
+    // The game is made for a person of 1.8 m; the source model is 1.67 m.
+    scale: 1.06,
+    clips: {
+      idle: 'Combat_Stance', run: 'Run_02', crouch: 'Cautious_Crouch_Walk_Forward', jump: 'Regular_Jump',
+      attack: 'Right_Hand_Sword_Slash', attack2: 'Left_Slash', hit: 'Hit_Reaction', death: 'dying_backwards',
+    },
+  },
   guard: {
     id: 'guard',
     source: 'glb',

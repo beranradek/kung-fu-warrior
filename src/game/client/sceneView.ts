@@ -1,17 +1,19 @@
 import * as THREE from 'three/webgpu';
-import { lerp, lerpAngle } from '../../engine/sim/index.ts';
+import { Layer, lerp, lerpAngle, lookDirection } from '../../engine/sim/index.ts';
 import type { Entity } from '../../engine/sim/index.ts';
 import {
   Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, readRenderStats,
 } from '../../engine/view/index.ts';
 import type { CharacterTemplate, ClipName, ModelTemplate, RendererHandle, RenderStats } from '../../engine/view/index.ts';
-import { CEnemy, CPlayer, CProjectile, CProp, CRenderable, CTransform, Tuning } from '../sim/index.ts';
+import { CBreakable, CEnemy, CPlayer, CProjectile, CProp, CRenderable, CTransform, eyeHeight } from '../sim/index.ts';
 import type { EnemyState, Game, GameEvent, Renderable, Transform } from '../sim/index.ts';
 import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
 import { getTexture } from './textures.ts';
 import { HitEffects } from './effects.ts';
+import { HeroView } from './heroView.ts';
 import { PlayerBody } from './playerBody.ts';
+import type { AttackState } from './playerBody.ts';
 import { PlayerMotion } from './playerMotion.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 
@@ -41,6 +43,11 @@ const STATE_CLIP: Record<EnemyState, ClipName> = {
   idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', dead: 'death',
 };
 
+/** Camera behind the player: distance along the view, and the offset up and to the right, in metres. */
+const CHASE_DISTANCE = 3.1;
+const CHASE_UP = 0.35;
+const CHASE_SIDE = 0.45;
+
 /**
  * Presentation of one Game. It reads simulation state and events and never changes them.
  * Call order per frame: (beforeStep, game.step, afterStep)* -> advance(dt) -> render(alpha).
@@ -60,7 +67,15 @@ export class SceneView {
   private cameraOverride: CameraOverride | undefined;
   private readonly viewModel: ViewModel;
   private readonly motion = new PlayerMotion();
-  private readonly body = new PlayerBody();
+  private readonly body: PlayerBody;
+  /** The hero model, for the camera behind the player and outside cameras. Missing only if the character is not loaded. */
+  private readonly hero: HeroView | undefined;
+  private readonly attack: AttackState = { swing: -1, cut: 0, throw: -1, ammo: 0 };
+  private thirdPerson = false;
+  private chaseLength = CHASE_DISTANCE;
+  private readonly chaseDir = { x: 0, y: 0, z: 0 };
+  private readonly chasePivot = { x: 0, y: 0, z: 0 };
+  private readonly chaseBack = { x: 0, y: 0, z: 0 };
   private readonly pipeline: FramePipeline;
   private readonly lights: { light: THREE.PointLight; base: number; flicker: number; phase: number }[] = [];
   private viewTime = 0;
@@ -89,7 +104,13 @@ export class SceneView {
     this.scene.add(this.camera, this.dynamicRoot, this.colliderDebug.object);
     this.viewModel = new ViewModel(this.shurikenGeometry, this.shurikenMaterial, this.motion);
     this.camera.add(this.viewModel.root);
+    this.body = new PlayerBody(this.shurikenGeometry, this.shurikenMaterial);
     this.scene.add(this.body.root);
+    const heroTemplate = characters.get('hero');
+    if (heroTemplate) {
+      this.hero = new HeroView(heroTemplate, this.shurikenGeometry, this.shurikenMaterial);
+      this.scene.add(this.hero.root);
+    }
     this.buildEnvironment();
     this.buildStaticLevel();
     this.scene.add(this.effects.object);
@@ -114,7 +135,7 @@ export class SceneView {
   afterStep(): void {
     const world = this.game.world;
     for (const [entity, renderable] of world.each(CRenderable)) {
-      if (renderable.kind === 'box' && !this.isDynamicBox(entity)) continue;
+      if (renderable.kind === 'box' && !this.isDynamicBox(entity) && !world.has(entity, CBreakable)) continue;
       let view = this.views.get(entity);
       const t = world.need(entity, CTransform);
       if (!view) {
@@ -130,7 +151,7 @@ export class SceneView {
         if (aware) {
           const pt = world.need(this.game.player, CTransform);
           this.lookPoint.x = pt.x;
-          this.lookPoint.y = pt.y + Tuning.player.eyeHeight;
+          this.lookPoint.y = pt.y + eyeHeight(world.need(this.game.player, CPlayer).crouch);
           this.lookPoint.z = pt.z;
         }
         view.animator.lookAt(aware ? this.lookPoint : null);
@@ -165,6 +186,8 @@ export class SceneView {
     }
     this.motion.advance(dt, this.game.status === 'dead');
     this.viewModel.advance(dt, pv.shurikens);
+    this.readAttack(pv.shurikens);
+    this.hero?.advance(dt, this.motion, this.game.status === 'dead', this.attack);
     this.effects.advance(dt);
   }
 
@@ -221,10 +244,24 @@ export class SceneView {
       case 'damage': {
         if (event.target === this.game.player) {
           this.motion.hit();
+          this.hero?.hit();
           this.onPlayerDamage?.();
         } else this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
         if (view?.animator && this.game.world.get(event.target, CEnemy)?.state === 'stagger') view.animator.play('hit', 0.05, true);
+        break;
+      }
+      case 'prop-hit': {
+        const from = this.game.world.need(this.game.player, CTransform);
+        let dx = event.centre.x - from.x;
+        let dz = event.centre.z - from.z;
+        const length = Math.hypot(dx, dz) || 1;
+        dx /= length;
+        dz /= length;
+        // A prop on top of a different prop: the pieces fall to the ground where the player stands.
+        const floorY = Math.min(event.centre.y - event.size[1] / 2, from.y);
+        if (event.broken) this.effects.woodBreak(event.centre.x, event.centre.y, event.centre.z, event.size, dx, dz, floorY);
+        else this.effects.woodChips(event.point.x, event.point.y, event.point.z, dx, dz, floorY);
         break;
       }
       case 'died': {
@@ -273,7 +310,10 @@ export class SceneView {
       const model = this.models.get(renderable.material);
       if (model) {
         // The physics body is a box around its centre; the model stands on its bottom, so shift it down by half the height.
-        const fitted = model.instantiate(new THREE.Vector3(renderable.sx, renderable.sy, renderable.sz));
+        // A crate fills its box; other models (barrel, training post) keep their proportions at the height of the box.
+        const fitted = model.instantiate(
+          renderable.material === 'crate' ? new THREE.Vector3(renderable.sx, renderable.sy, renderable.sz) : renderable.sy,
+        );
         fitted.position.y = -renderable.sy / 2;
         object = new THREE.Group().add(fitted);
       } else {
@@ -306,27 +346,58 @@ export class SceneView {
     }
   }
 
+  private readAttack(ammo: number): void {
+    this.attack.swing = this.viewModel.swingProgress;
+    this.attack.cut = this.viewModel.cutIndex;
+    this.attack.throw = this.viewModel.throwProgress;
+    this.attack.ammo = ammo;
+  }
+
+  /** Switches between the first-person view and the camera behind the player. */
+  setThirdPerson(on: boolean): void {
+    this.thirdPerson = on;
+  }
+
+  get isThirdPerson(): boolean {
+    return this.thirdPerson;
+  }
+
   private updateCamera(alpha: number): void {
     const o = this.cameraOverride;
     const m = this.motion;
-    this.viewModel.root.visible = !o && this.game.status !== 'dead';
-    const t = this.game.world.need(this.game.player, CTransform);
+    const firstPerson = !o && !this.thirdPerson;
+    this.viewModel.root.visible = firstPerson && this.game.status !== 'dead';
+    const world = this.game.world;
+    const t = world.need(this.game.player, CTransform);
     const prev = this.playerPrev ?? t;
     const x = lerp(prev.x, t.x, alpha);
     const y = lerp(prev.y, t.y, alpha);
     const z = lerp(prev.z, t.z, alpha);
     const yaw = lerpAngle(prev.yaw, t.yaw, alpha);
     const pitch = lerp(prev.pitch, t.pitch, alpha);
-    this.body.update(m, x, y, z, yaw, pitch, !o);
+    this.readAttack(world.need(this.game.player, CPlayer).shurikens);
+    // First person: the simple body gives belly, legs and the shadow. Other cameras show the hero model.
+    const simpleBody = firstPerson || !this.hero;
+    this.body.root.visible = simpleBody;
+    if (simpleBody) this.body.update(m, x, y, z, yaw, pitch, firstPerson, this.attack);
+    if (this.hero) {
+      this.hero.root.visible = !firstPerson;
+      if (!firstPerson) this.hero.update(m, x, y, z, yaw, pitch, this.attack);
+    }
     if (o) {
       this.camera.position.set(...o.pos);
       this.camera.lookAt(this.lookTarget.set(...o.target));
       return;
     }
+    const standing = eyeHeight(world.need(this.game.player, CPlayer).crouch);
+    if (this.thirdPerson) {
+      this.updateChaseCamera(x, y + standing, z, yaw, pitch);
+      return;
+    }
     // The head moves with the body: step bob and weight shift, landing dip, breath. At death it falls to the ground.
     const fall = m.death * m.death * (3 - 2 * m.death);
     const alive = 1 - fall;
-    const eye = lerp(Tuning.player.eyeHeight + (m.bobY + m.landing + m.breathWave * 0.003) * alive, 0.3, fall);
+    const eye = lerp(standing + (m.bobY + m.landing + m.breathWave * 0.003) * alive, 0.3, fall);
     const side = m.bobX * alive;
     this.camera.position.set(x + Math.cos(yaw) * side, y + eye, z - Math.sin(yaw) * side);
     this.camera.rotation.set(
@@ -335,6 +406,35 @@ export class SceneView {
       // Lean into a side step, sway with the steps, roll over at death.
       (-m.strafe * 0.022 + Math.cos(m.stridePhase) * 0.004 * m.stride) * alive + m.kickRoll + fall * 1.15,
     );
+  }
+
+  /**
+   * Camera behind the right shoulder of the player. It looks along the view direction of the player, so that the
+   * centre of the screen stays the aim point. A ray from the head to the camera keeps the camera out of walls.
+   */
+  private updateChaseCamera(x: number, eyeY: number, z: number, yaw: number, pitch: number): void {
+    const m = this.motion;
+    const dir = lookDirection(yaw, Math.max(-1.1, Math.min(0.9, pitch)), this.chaseDir);
+    const pivot = this.chasePivot;
+    pivot.x = x;
+    pivot.y = eyeY + 0.1 + m.landing * 0.5;
+    pivot.z = z;
+    // From the head: back along the view, a little up and to the right.
+    const back = this.chaseBack;
+    back.x = -dir.x * CHASE_DISTANCE + Math.cos(yaw) * CHASE_SIDE;
+    back.y = -dir.y * CHASE_DISTANCE + CHASE_UP;
+    back.z = -dir.z * CHASE_DISTANCE - Math.sin(yaw) * CHASE_SIDE;
+    const length = Math.hypot(back.x, back.y, back.z);
+    back.x /= length;
+    back.y /= length;
+    back.z /= length;
+    const hit = this.game.physics.raycast(pivot, back, length + 0.3, this.game.player, Layer.World | Layer.Prop);
+    const target = hit ? Math.max(0.45, hit.distance - 0.3) : length;
+    // Move in at once (never show the inside of a wall), move out slowly.
+    this.chaseLength = target < this.chaseLength ? target : Math.min(target, this.chaseLength + 0.12);
+    const d = this.chaseLength;
+    this.camera.position.set(pivot.x + back.x * d, Math.max(pivot.y + back.y * d, eyeY - 1.4), pivot.z + back.z * d);
+    this.camera.rotation.set(pitch + m.kickPitch * 0.5, yaw, m.kickRoll * 0.5 - m.strafe * 0.01);
   }
 
   private playerPrev: Transform | undefined;
@@ -346,7 +446,7 @@ export class SceneView {
     this.playerPrev = this.playerCurr ? { ...this.playerCurr } : { ...t };
     this.playerCurr = { ...t };
     const pv = this.game.world.need(this.game.player, CPlayer);
-    this.motion.step(this.playerPrev, this.playerCurr, pv.grounded, pv.velY);
+    this.motion.step(this.playerPrev, this.playerCurr, pv.grounded, pv.velY, pv.crouch);
   }
 
   private buildEnvironment(): void {

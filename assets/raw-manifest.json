@@ -17,6 +17,21 @@
    "sha256": "d0f60579dbc2ebc260d75e1b14c22c1fe8a53b88e39d0e82c0fde93446f9d999"
   },
   {
+   "path": "meshy/hero/anim.glb",
+   "bytes": 5714160,
+   "sha256": "20bbc065ebae29497a4f032d6cbcac43058c30a5fb5d5913ad013e46ac539665"
+  },
+  {
+   "path": "meshy/hero/rig.glb",
+   "bytes": 5495572,
+   "sha256": "6b90f4e1fe89ef33b17d876cdcda88e28785f654a0c84b4f08d5ebc66c61ce9e"
+  },
+  {
+   "path": "meshy/hero/tasks.json",
+   "bytes": 9091,
+   "sha256": "9f94b5d6288c2463f162386583cd0a1e3a4f818101973e58c800cb577965f75e"
+  },
+  {
    "path": "meshy/props/barrel/model.glb",
    "bytes": 5646460,
    "sha256": "e080ce7cc2afc2afdcfab86f54477903e037f482ebc103f789dc60ef9e8b52ee"

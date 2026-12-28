@@ -61,7 +61,8 @@ type Triple = [number, number, number];
 
 /** One operation of a `run` script. */
 interface ScriptOp {
-  op: 'step' | 'bot' | 'camera' | 'debug' | 'hud' | 'teleport' | 'spawn' | 'shot' | 'state';
+  op: 'step' | 'bot' | 'camera' | 'debug' | 'hud' | 'view' | 'teleport' | 'spawn' | 'shot' | 'state';
+  mode?: 'first' | 'third';
   n?: number;
   action?: Record<string, number | boolean>;
   pos?: Triple;
@@ -372,7 +373,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
     }
   },
 
-  /** Script: JSON array of `{ "op": "step"|"bot"|"camera"|"debug"|"teleport"|"spawn"|"shot"|"state", ... }`. */
+  /** Script: JSON array of `{ "op": "step"|"bot"|"camera"|"debug"|"hud"|"view"|"teleport"|"spawn"|"shot"|"state", ... }`. */
   async run(o) {
     if (!o.script) throw new Error('run needs --script <file.json>');
     const ops = JSON.parse(readFileSync(resolve(o.script), 'utf8')) as ScriptOp[];
@@ -393,6 +394,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
             case 'camera': g.camera(a.pos && a.target ? { pos: a.pos, target: a.target } : null); break;
             case 'debug': g.debug(a.flags ?? {}); break;
             case 'hud': g.hud(Boolean(a.visible)); break;
+            case 'view': g.view(a.mode === 'third' ? 'third' : 'first'); break;
             case 'teleport': g.teleport(a.x ?? 0, a.y ?? 0, a.z ?? 0); break;
             case 'spawn': g.spawn(a.kind ?? 'guard', a.x ?? 0, a.y ?? 0, a.z ?? 0, a.yaw ?? 0); break;
             case 'state': return g.state();

@@ -2,15 +2,17 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { keepOutOfSurfaceBuffers } from '../../engine/view/index.ts';
 import type { PlayerMotion } from './playerMotion.ts';
-import { bake, ball, chain, limb, mesh } from './shapes.ts';
+import { bake, ball, mesh } from './shapes.ts';
 import type { Triple } from './shapes.ts';
+import { createSkin, fingerBones } from './organic.ts';
+import type { SkinPart } from './organic.ts';
 import { getTexture } from './textures.ts';
 
-const SWING_SECONDS = 0.5;
+export const SWING_SECONDS = 0.5;
 /** Parts of the swing as a fraction of its time: raise, cut, hold, then return. The simulation hits in the middle of the cut. */
-const U_RAISE = 0.16;
-const U_CUT = 0.4;
-const U_HOLD = 0.56;
+export const U_RAISE = 0.16;
+export const U_CUT = 0.4;
+export const U_HOLD = 0.56;
 const THROW_SECONDS = 0.36;
 /** A new attack starts from the pose of the moment, blended over this time, so that fast repeats do not jump. */
 const BLEND_SECONDS = 0.05;
@@ -183,32 +185,47 @@ interface HandMaterials {
   wrist: THREE.Material;
 }
 
+/** Material of the hand skin. The colour is per vertex, see `createSkin`. */
+function skinMaterial(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+}
+
 /**
  * Right hand closed around a grip that runs along Z (blade side = -Z). Each finger has three bones that go over the
- * grip, down its left side and below it; the thumb lies over the top behind the guard.
+ * grip, down its left side and below it; the thumb lies over the top behind the guard. All skin is one surface.
  */
 function createFist(m: HandMaterials): THREE.Group {
   const hand = new THREE.Group();
   const radii = [0.0098, 0.0102, 0.0096, 0.0086];
+  const base: SkinPart = { bones: [], blobs: [] };
+  const fingers: SkinPart[] = [];
+  const flush: { at: Triple; radius: number }[] = [];
   for (let i = 0; i < 4; i++) {
     const z = -0.033 + i * 0.022;
     const k = i === 3 ? 0.93 : 1;
     const r = radii[i]!;
     const path: Triple[] = [[0.03, 0.032 * k, z], [0.002, 0.042 * k, z], [-0.026, 0.016, z], [-0.01, -0.029 * k, z + 0.002]];
-    hand.add(...chain(m.skin, path, r, 0.94));
     // Knuckle, and the hand bone from the knuckle back to the wrist.
-    hand.add(ball(m.skin, [0.031, 0.033 * k, z], r * 1.18));
-    hand.add(limb(m.skin, [0.032, 0.03 * k, z], [0.04, -0.03, z * 0.62 + 0.004], 0.0125));
+    fingers.push({ bones: fingerBones(path, r, 0.94), blobs: [{ c: [0.031, 0.034 * k, z], r: [r * 1.2, r * 1.2, r * 1.12] }] });
+    base.bones!.push({ a: [0.032, 0.03 * k, z], b: [0.04, -0.03, z * 0.62 + 0.004], ra: 0.0125, rb: 0.0135 });
+    flush.push({ at: path[0]!, radius: 0.012 }, { at: path[1]!, radius: 0.01 });
+    flush.push({ at: path[2]!, radius: 0.009 }, { at: path[3]!, radius: 0.011 });
   }
-  // Back of the hand: one smooth slab over the hand bones.
-  hand.add(ball(m.skin, [0.034, 0, 0], 1, [0.016, 0.04, 0.047]));
-  // Cloth wrap around the hand, between the knuckles and the wrist.
-  hand.add(ball(m.wrist, [0.0345, -0.008, 0.002], 1, [0.0185, 0.021, 0.0495]));
-  // Thumb: mound at the base, two bones over the grip, nail.
-  hand.add(ball(m.skin, [0.022, -0.016, -0.028], 0.02, [1, 1.15, 1.2]));
-  hand.add(...chain(m.skin, [[0.026, -0.008, -0.04], [0.013, 0.027, -0.058], [-0.013, 0.034, -0.064]], 0.0112, 0.92));
-  hand.add(ball(m.nail, [-0.01, 0.0425, -0.064], 0.0075, [1.15, 0.35, 0.95]));
-  hand.add(ball(m.skin, [0.034, -0.032, 0.004], 0.031, [1, 1, 1.2]));
+  // Back of the hand, heel of the hand and the mound at the base of the thumb.
+  base.blobs!.push({ c: [0.034, 0, 0], r: [0.016, 0.04, 0.047] });
+  base.blobs!.push({ c: [0.034, -0.032, 0.004], r: [0.031, 0.031, 0.037] });
+  base.blobs!.push({ c: [0.022, -0.016, -0.028], r: [0.02, 0.023, 0.024] });
+  // Thumb: three bones over the grip.
+  const thumb: Triple[] = [[0.026, -0.008, -0.04], [0.016, 0.02, -0.054], [0.002, 0.032, -0.062], [-0.014, 0.034, -0.064]];
+  fingers.push({ bones: fingerBones(thumb, 0.0118, 0.95) });
+  flush.push({ at: thumb[1]!, radius: 0.011 }, { at: thumb[3]!, radius: 0.012 });
+  // Cloth wrap around the hand, between the knuckles and the wrist; nail of the thumb.
+  hand.add(ball(m.nail, [-0.011, 0.0432, -0.064], 0.0075, [1.15, 0.3, 0.95]));
+  bake(hand);
+  const material = skinMaterial();
+  hand.add(new THREE.Mesh(createSkin({ base, fingers, blend: 0.007, cell: 0.0016, color: SKIN, flush }), material));
+  const wrap = { thickness: 0.0022, axis: 1, min: -0.034, max: 0.012 } as const;
+  hand.add(new THREE.Mesh(createSkin({ fingers: [base], blend: 0.007, cell: 0.002, color: WRIST, cloth: wrap }), material));
   return hand;
 }
 
@@ -228,6 +245,76 @@ function createForearm(m: HandMaterials): THREE.Group {
   arm.add(cuff);
   bake(arm);
   return arm;
+}
+
+/** Katana model with its blood layer. The guard is at the origin, the blade goes along -Z, the grip along +Z. */
+export interface Katana {
+  group: THREE.Group;
+  bloodMesh: THREE.Mesh;
+  bloodMaterial: THREE.MeshStandardMaterial;
+}
+
+export function createKatana(): Katana {
+  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.2, side: THREE.DoubleSide });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc19a45, metalness: 0.85, roughness: 0.32 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a30, metalness: 0.7, roughness: 0.5 });
+  const wrapTexture = getTexture('wrap')!.clone();
+  wrapTexture.repeat.set(1, 7);
+  wrapTexture.needsUpdate = true;
+  const grip = new THREE.MeshStandardMaterial({
+    color: 0x9c2a22, map: wrapTexture, bumpMap: wrapTexture, bumpScale: 1.5, roughness: 0.85,
+  });
+  // Katana: the guard is at the origin, the blade goes along -Z, the grip along +Z.
+  const fittings = new THREE.Group();
+  // Blade collar (habaki) and the two washers at the guard.
+  fittings.add(mesh(new THREE.BoxGeometry(0.0105, 0.035, 0.03), brass, 0, 0.0005, -0.02));
+  for (const z of [-0.0055, 0.0055]) {
+    const washer = mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.0018, 20), brass, 0, 0, z);
+    washer.rotation.x = Math.PI / 2;
+    washer.scale.set(0.8, 1, 1.25);
+    fittings.add(washer);
+  }
+  // Guard (tsuba): iron disc with two openings and a brass rim.
+  const disc = new THREE.Shape();
+  disc.absarc(0, 0, 0.041, 0, Math.PI * 2, false);
+  for (const side of [-1, 1]) {
+    const opening = new THREE.Path();
+    opening.absellipse(side * 0.024, 0, 0.007, 0.012, 0, Math.PI * 2, true);
+    disc.holes.push(opening);
+  }
+  const tsubaGeometry = new THREE.ExtrudeGeometry(disc, {
+    depth: 0.004, bevelEnabled: true, bevelSize: 0.0015, bevelThickness: 0.0015, bevelSegments: 1, curveSegments: 24,
+  });
+  tsubaGeometry.translate(0, 0, -0.002);
+  fittings.add(mesh(tsubaGeometry, iron));
+  fittings.add(mesh(new THREE.TorusGeometry(0.0425, 0.003, 6, 28), brass));
+  // Grip: collar, wrapped core, side ornaments, pommel cap with the cord knot.
+  const oval = (m: THREE.Mesh): THREE.Mesh => {
+    m.rotation.x = Math.PI / 2;
+    m.scale.set(0.8, 1, 1.25);
+    return m;
+  };
+  fittings.add(oval(mesh(new THREE.CylinderGeometry(0.0185, 0.0185, 0.014, 16), brass, 0, 0, 0.014)));
+  fittings.add(oval(mesh(new THREE.CylinderGeometry(0.0165, 0.0178, 0.232, 16), grip, 0, 0, 0.137)));
+  for (const side of [-1, 1]) {
+    fittings.add(ball(brass, [side * 0.0138, 0.002, 0.1 + side * 0.03], 0.006, [0.5, 1, 2.6]));
+  }
+  fittings.add(oval(mesh(new THREE.CylinderGeometry(0.019, 0.0175, 0.02, 16), brass, 0, 0, 0.262)));
+  fittings.add(ball(grip, [0, 0, 0.275], 0.007, [1, 1.4, 0.8]));
+  bake(fittings);
+
+  const bladeGeometry = createBladeGeometry();
+  const blade = mesh(bladeGeometry, steel, 0, 0, -0.03);
+  const bloodMaterial = new THREE.MeshStandardMaterial({
+    color: 0xa3110d, roughness: 0.3, alphaMap: createBladeBloodTexture(), transparent: true, opacity: 0, depthWrite: false,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const bloodMesh = mesh(bladeGeometry, bloodMaterial, 0, 0, -0.03);
+  bloodMesh.scale.set(1.3, 1, 1);
+  bloodMesh.visible = false;
+  const group = new THREE.Group();
+  group.add(fittings, blade, bloodMesh);
+  return { group, bloodMesh, bloodMaterial };
 }
 
 /**
@@ -267,15 +354,6 @@ export class ViewModel {
 
   constructor(shurikenGeometry: THREE.BufferGeometry, shurikenMaterial: THREE.Material, motion: PlayerMotion) {
     this.motion = motion;
-    const steel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.2, side: THREE.DoubleSide });
-    const brass = new THREE.MeshStandardMaterial({ color: 0xc19a45, metalness: 0.85, roughness: 0.32 });
-    const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a30, metalness: 0.7, roughness: 0.5 });
-    const wrapTexture = getTexture('wrap')!.clone();
-    wrapTexture.repeat.set(1, 7);
-    wrapTexture.needsUpdate = true;
-    const grip = new THREE.MeshStandardMaterial({
-      color: 0x9c2a22, map: wrapTexture, bumpMap: wrapTexture, bumpScale: 1.5, roughness: 0.85,
-    });
     const hands: HandMaterials = {
       skin: new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.8 }),
       nail: new THREE.MeshStandardMaterial({ color: NAIL, roughness: 0.3 }),
@@ -283,66 +361,24 @@ export class ViewModel {
       wrist: new THREE.MeshStandardMaterial({ color: WRIST, roughness: 0.9 }),
     };
 
-    // Katana: the guard is at the origin, the blade goes along -Z, the grip along +Z.
-    const fittings = new THREE.Group();
-    // Blade collar (habaki) and the two washers at the guard.
-    fittings.add(mesh(new THREE.BoxGeometry(0.0105, 0.035, 0.03), brass, 0, 0.0005, -0.02));
-    for (const z of [-0.0055, 0.0055]) {
-      const washer = mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.0018, 20), brass, 0, 0, z);
-      washer.rotation.x = Math.PI / 2;
-      washer.scale.set(0.8, 1, 1.25);
-      fittings.add(washer);
-    }
-    // Guard (tsuba): iron disc with two openings and a brass rim.
-    const disc = new THREE.Shape();
-    disc.absarc(0, 0, 0.041, 0, Math.PI * 2, false);
-    for (const side of [-1, 1]) {
-      const opening = new THREE.Path();
-      opening.absellipse(side * 0.024, 0, 0.007, 0.012, 0, Math.PI * 2, true);
-      disc.holes.push(opening);
-    }
-    const tsubaGeometry = new THREE.ExtrudeGeometry(disc, {
-      depth: 0.004, bevelEnabled: true, bevelSize: 0.0015, bevelThickness: 0.0015, bevelSegments: 1, curveSegments: 24,
-    });
-    tsubaGeometry.translate(0, 0, -0.002);
-    fittings.add(mesh(tsubaGeometry, iron));
-    fittings.add(mesh(new THREE.TorusGeometry(0.0425, 0.003, 6, 28), brass));
-    // Grip: collar, wrapped core, side ornaments, pommel cap with the cord knot.
-    const oval = (m: THREE.Mesh): THREE.Mesh => {
-      m.rotation.x = Math.PI / 2;
-      m.scale.set(0.8, 1, 1.25);
-      return m;
-    };
-    fittings.add(oval(mesh(new THREE.CylinderGeometry(0.0185, 0.0185, 0.014, 16), brass, 0, 0, 0.014)));
-    fittings.add(oval(mesh(new THREE.CylinderGeometry(0.0165, 0.0178, 0.232, 16), grip, 0, 0, 0.137)));
-    for (const side of [-1, 1]) {
-      fittings.add(ball(brass, [side * 0.0138, 0.002, 0.1 + side * 0.03], 0.006, [0.5, 1, 2.6]));
-    }
-    fittings.add(oval(mesh(new THREE.CylinderGeometry(0.019, 0.0175, 0.02, 16), brass, 0, 0, 0.262)));
-    fittings.add(ball(grip, [0, 0, 0.275], 0.007, [1, 1.4, 0.8]));
-    bake(fittings);
-
-    const bladeGeometry = createBladeGeometry();
-    const blade = mesh(bladeGeometry, steel, 0, 0, -0.03);
-    this.bladeBlood = new THREE.MeshStandardMaterial({
-      color: 0xa3110d, roughness: 0.3, alphaMap: createBladeBloodTexture(), transparent: true, opacity: 0, depthWrite: false,
-      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    });
-    this.bloodMesh = mesh(bladeGeometry, this.bladeBlood, 0, 0, -0.03);
-    this.bloodMesh.scale.set(1.3, 1, 1);
-    this.bloodMesh.visible = false;
+    const katana = createKatana();
+    this.bladeBlood = katana.bloodMaterial;
+    this.bloodMesh = katana.bloodMesh;
 
     const fist = createFist(hands);
     fist.position.set(0, -0.004, 0.07);
-    bake(fist);
     this.rightForearm = createForearm(hands);
     this.rightForearm.position.set(0.034, -0.036, 0.074);
-    this.right.add(fittings, blade, this.bloodMesh, fist, this.rightForearm);
+    this.right.add(katana.group, fist, this.rightForearm);
 
     // Left hand, palm up: fingers point along -Z, the thumb is on the -X side. The star lies on the fingers below the thumb.
     const palm = new THREE.Group();
     const fingerX = [-0.033, -0.011, 0.011, 0.033];
     const fingerLength = [0.94, 1, 0.95, 0.8];
+    const knuckleZ = -0.04;
+    const fingerParts: SkinPart[] = [];
+    const fingerFlush: { at: Triple; radius: number }[] = [];
+    const palmPart: SkinPart = { blobs: [] };
     for (let i = 0; i < 4; i++) {
       const x = fingerX[i]!;
       const l = fingerLength[i]!;
@@ -350,21 +386,33 @@ export class ViewModel {
       // Index and middle finger carry the star and stay nearly flat; ring and little finger curl in.
       const c = i < 2 ? 1 : 2.4;
       const path: Triple[] = [[x, 0, 0], [x, 0.002 * c, -0.04 * l], [x, 0.006 * c, -0.064 * l], [x, 0.011 * c, -0.082 * l]];
-      this.fingers.add(...chain(hands.skin, path, r, 0.93));
-      this.fingers.add(ball(hands.skin, [x, 0, 0], r * 1.15));
+      fingerParts.push({ bones: fingerBones(path, r, 0.93), blobs: [{ c: [x, 0, 0], r: [r * 1.15, r * 1.15, r * 1.15] }] });
+      fingerFlush.push({ at: path[1]!, radius: 0.009 }, { at: path[2]!, radius: 0.008 }, { at: path[3]!, radius: 0.011 });
+      // The palm ends in the same knuckles, so the fingers can turn without a gap.
+      palmPart.blobs!.push({ c: [x, 0, knuckleZ], r: [r * 1.15, r * 1.15, r * 1.15] });
     }
-    palm.add(ball(hands.skin, [0, -0.002, 0.002], 1, [0.046, 0.015, 0.05]));
-    palm.add(ball(hands.wrist, [0, -0.002, 0.016], 1, [0.0485, 0.0172, 0.024]));
-    palm.add(ball(hands.skin, [-0.032, 0.006, 0.016], 0.019, [1, 0.8, 1.5]));
-    palm.add(ball(hands.skin, [0.03, 0.004, 0.012], 0.014, [1, 0.8, 1.9]));
-    palm.add(ball(hands.skin, [0, -0.004, 0.05], 0.03, [1.15, 0.8, 1]));
-    bake(palm);
-    this.fingers.position.set(0, 0, -0.04);
-    bake(this.fingers);
+    // Palm, the two mounds below thumb and little finger, heel of the hand.
+    palmPart.blobs!.push({ c: [0, -0.002, 0.002], r: [0.046, 0.015, 0.05] });
+    palmPart.blobs!.push({ c: [-0.032, 0.006, 0.016], r: [0.019, 0.0152, 0.0285] });
+    palmPart.blobs!.push({ c: [0.03, 0.004, 0.012], r: [0.014, 0.0112, 0.0266] });
+    palmPart.blobs!.push({ c: [0, -0.004, 0.05], r: [0.0345, 0.024, 0.03] });
+    const skin = skinMaterial();
+    const wrap = { thickness: 0.0022, axis: 2, min: -0.004, max: 0.036 } as const;
+    palm.add(new THREE.Mesh(createSkin({ fingers: [palmPart], blend: 0.012, cell: 0.002, color: WRIST, cloth: wrap }), skin));
+    const palmFlush = [{ at: [-0.032, 0.012, 0.016] as Triple, radius: 0.02 }, { at: [0.03, 0.01, 0.012] as Triple, radius: 0.016 }];
+    palm.add(new THREE.Mesh(createSkin({ fingers: [palmPart], blend: 0.012, cell: 0.0018, color: SKIN, flush: palmFlush }), skin));
+    this.fingers.position.set(0, 0, knuckleZ);
+    const fingerSkin = createSkin({ fingers: fingerParts, blend: 0.006, cell: 0.0016, color: SKIN, flush: fingerFlush });
+    this.fingers.add(new THREE.Mesh(fingerSkin, skin));
     this.thumb.position.set(-0.044, 0.006, 0.004);
-    this.thumb.add(...chain(hands.skin, [[0, 0, 0], [0.004, 0.022, -0.036], [0.026, 0.03, -0.06]], 0.0112, 0.92));
-    this.thumb.add(ball(hands.nail, [0.02, 0.0385, -0.056], 0.0075, [1, 0.35, 1.2]));
+    const thumbPath: Triple[] = [[0, 0, 0], [0.003, 0.016, -0.026], [0.011, 0.026, -0.046], [0.026, 0.03, -0.06]];
+    this.thumb.add(ball(hands.nail, [0.021, 0.0388, -0.057], 0.0075, [1, 0.3, 1.2]));
     bake(this.thumb);
+    this.thumb.add(new THREE.Mesh(
+      createSkin({ fingers: [{ bones: fingerBones(thumbPath, 0.012, 0.94) }], blend: 0.006, cell: 0.0016, color: SKIN,
+        flush: [{ at: thumbPath[3]!, radius: 0.012 }, { at: thumbPath[1]!, radius: 0.01 }] }),
+      skin,
+    ));
     this.star = mesh(shurikenGeometry, shurikenMaterial, -0.016, 0.027, -0.086);
     this.star.scale.setScalar(HAND_STAR_SCALE);
     this.star.rotation.y = 0.5;
@@ -408,6 +456,21 @@ export class ViewModel {
     this.throwTime = 0;
   }
 
+  /** Fraction 0..1 of the running swing, or -1. The body model of the outside view plays the same attack. */
+  get swingProgress(): number {
+    return this.swingTime >= 0 ? this.swingTime / SWING_SECONDS : -1;
+  }
+
+  /** Which of the two cuts runs (0 or 1). */
+  get cutIndex(): number {
+    return this.cut;
+  }
+
+  /** Fraction 0..1 of the running throw, or -1. */
+  get throwProgress(): number {
+    return this.throwTime >= 0 ? this.throwTime / THROW_SECONDS : -1;
+  }
+
   /** True while the blade moves through the cut. A hit in this time puts blood on the blade. */
   get cutting(): boolean {
     return this.swingTime >= 0 && this.swingTime < SWING_SECONDS * U_HOLD;
@@ -443,11 +506,13 @@ export class ViewModel {
     const r = this.rightPose;
     this.swingPose(this.swingTime, r);
     if (this.swingTime >= 0 && this.swingTime < BLEND_SECONDS) mix(this.rightFrom, r, smooth(this.swingTime / BLEND_SECONDS), r);
-    this.right.position.set(r[0] + bobX + lagX * busy, r[1] + bobY + lagY + breath * 0.0035, r[2] + lagZ);
+    // In a crouch the hands come in and the blade turns flat, ready for a low cut.
+    const low = m.crouch * busy;
+    this.right.position.set(r[0] + bobX + lagX * busy - 0.02 * low, r[1] + bobY + lagY + breath * 0.0035 + 0.015 * low, r[2] + lagZ);
     this.right.rotation.set(
       r[3] + (clamp(m.turnPitch * 0.014, -0.08, 0.08) + breath * 0.012 + m.landing * 0.6) * busy,
       r[4] + clamp(-m.turnYaw * 0.02, -0.12, 0.12) * busy,
-      r[5] + roll * busy,
+      r[5] + roll * busy - 0.22 * low,
     );
     // The forearm always goes from the wrist toward the player's right elbow (down, right, back in camera space),
     // whatever the weapon rotation is. This keeps the arm believable during the swing.
@@ -466,7 +531,7 @@ export class ViewModel {
     this.left.rotation.set(
       l[3] + clamp(m.turnPitch * 0.016, -0.1, 0.1) + leftBreath * 0.014 + m.landing * 0.7,
       l[4] + clamp(-m.turnYaw * 0.024, -0.14, 0.14),
-      l[5] + roll * 1.2,
+      l[5] + roll * 1.2 + 0.15 * m.crouch,
     );
     // Fingers open at the release and close again on the next star.
     const open = u < 0 ? 0 : smooth(clamp01((u - 0.18) / 0.14)) * (1 - smooth(clamp01((u - 0.7) / 0.2)));

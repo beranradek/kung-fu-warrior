@@ -1,8 +1,9 @@
 import { clamp, Layer, lookDirection, TICK_DT } from '../../../engine/sim/index.ts';
-import { CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, transform } from '../components.ts';
+import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, transform } from '../components.ts';
+import type { Transform } from '../components.ts';
 import { scratch } from '../context.ts';
 import type { GameContext, System } from '../context.ts';
-import { Tuning } from '../tuning.ts';
+import { eyeHeight, Tuning } from '../tuning.ts';
 import { applyDamage } from './damage.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.05;
@@ -31,20 +32,46 @@ export const playerMoveSystem: System = (ctx, action) => {
       wishX /= len;
       wishZ /= len;
     }
-    if (p.grounded && action.jump) {
+    if (p.grounded && action.jump && p.crouch === 0) {
       p.velY = cfg.jumpSpeed;
       ctx.events.push({ type: 'jumped', entity: ctx.player });
     }
   }
   p.velY -= cfg.gravity * TICK_DT;
 
+  // Crouch: go down while the input is held; stand up only where there is room for the head.
+  const crouchStep = 1 / cfg.crouchTicks;
+  if (alive && action.crouch) p.crouch = Math.min(1, p.crouch + crouchStep);
+  else if (p.crouch > 0 && hasHeadroom(ctx, t, p.crouch)) p.crouch = Math.max(0, p.crouch - crouchStep);
+  ctx.physics.setCharacterHeight(ctx.player, cfg.height + (cfg.crouchHeight - cfg.height) * p.crouch);
+  const speed = cfg.speed * (1 + (cfg.crouchSpeed - 1) * p.crouch);
+
   const delta = scratch.a;
-  delta.x = wishX * cfg.speed * TICK_DT;
+  delta.x = wishX * speed * TICK_DT;
   delta.y = p.velY * TICK_DT;
-  delta.z = wishZ * cfg.speed * TICK_DT;
+  delta.z = wishZ * speed * TICK_DT;
   p.grounded = ctx.physics.moveCharacter(ctx.player, delta, t);
   if (p.grounded && p.velY < 0) p.velY = 0;
 };
+
+const UP = { x: 0, y: 1, z: 0 };
+
+/** True if nothing solid is above the head of the crouched player up to the full standing height. */
+function hasHeadroom(ctx: GameContext, feet: Transform, crouch: number): boolean {
+  const cfg = Tuning.player;
+  const height = cfg.height + (cfg.crouchHeight - cfg.height) * crouch;
+  const reach = cfg.height - height + 0.08;
+  const from = scratch.b;
+  const r = cfg.radius * 0.7;
+  // Centre and four points near the edge of the capsule.
+  for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]] as const) {
+    from.x = feet.x + ox;
+    from.y = feet.y + height - 0.05;
+    from.z = feet.z + oz;
+    if (ctx.physics.raycast(from, UP, reach, ctx.player, Layer.World | Layer.Prop)) return false;
+  }
+  return true;
+}
 
 /** Katana: a swing starts on input and hits after a short wind-up. */
 export const meleeSystem: System = (ctx, action) => {
@@ -69,7 +96,7 @@ function resolveMeleeHit(ctx: GameContext): void {
   const t = ctx.world.need(ctx.player, CTransform);
   const eye = scratch.a;
   eye.x = t.x;
-  eye.y = t.y + Tuning.player.eyeHeight;
+  eye.y = t.y + eyeHeight(ctx.world.need(ctx.player, CPlayer).crouch);
   eye.z = t.z;
   const dir = lookDirection(t.yaw, t.pitch, scratch.b);
   const to = scratch.c;
@@ -92,9 +119,33 @@ function resolveMeleeHit(ctx: GameContext): void {
     applyDamage(ctx, entity, ctx.player, cfg.damage, { x: et.x, y: et.y + 1.2, z: et.z });
   }
 
+  // Wooden props in the arc of the blade take damage and break at zero hit points.
+  for (const [entity, breakable] of ctx.world.each(CBreakable)) {
+    const bt = ctx.world.need(entity, CTransform);
+    to.x = bt.x - eye.x;
+    to.y = bt.y - eye.y;
+    to.z = bt.z - eye.z;
+    const dist = Math.hypot(to.x, to.y, to.z);
+    // The range is to the surface of the prop, not to its centre.
+    const reach = cfg.range + Math.max(breakable.size[0], breakable.size[2]) * 0.5;
+    if (dist > reach || dist < 1e-4) continue;
+    to.x /= dist;
+    to.y /= dist;
+    to.z /= dist;
+    if (to.x * dir.x + to.y * dir.y + to.z * dir.z < cfg.halfAngleCos) continue;
+    const first = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
+    if (first && first.entity !== entity) continue;
+    breakable.hp -= cfg.damage;
+    const broken = breakable.hp <= 0;
+    const point = first ? first.point : { x: bt.x, y: bt.y, z: bt.z };
+    ctx.events.push({ type: 'prop-hit', entity, point, broken, centre: { x: bt.x, y: bt.y, z: bt.z }, size: breakable.size });
+    if (broken) ctx.world.destroy(entity);
+  }
+
   const hit = ctx.physics.raycast(eye, dir, cfg.range, ctx.player, Layer.World | Layer.Prop);
   if (!hit) return;
-  ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
+  // Wood gives splinters (event `prop-hit`), not sparks.
+  if (!ctx.world.has(hit.entity, CBreakable)) ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
   if (ctx.world.get(hit.entity, CProp)?.dynamic) {
     ctx.physics.applyImpulse(hit.entity, { x: dir.x * cfg.pushImpulse, y: cfg.pushImpulse * 0.3, z: dir.z * cfg.pushImpulse }, hit.point);
   }
@@ -112,7 +163,7 @@ export const throwSystem: System = (ctx, action) => {
   const t = ctx.world.need(ctx.player, CTransform);
   const dir = lookDirection(t.yaw, t.pitch, scratch.a);
   const e = ctx.world.create();
-  ctx.world.add(e, CTransform, transform(t.x + dir.x * 0.4, t.y + Tuning.player.eyeHeight - 0.1 + dir.y * 0.4, t.z + dir.z * 0.4, t.yaw));
+  ctx.world.add(e, CTransform, transform(t.x + dir.x * 0.4, t.y + eyeHeight(p.crouch) - 0.1 + dir.y * 0.4, t.z + dir.z * 0.4, t.yaw));
   ctx.world.add(e, CProjectile, {
     owner: ctx.player, vx: dir.x * cfg.speed, vy: dir.y * cfg.speed, vz: dir.z * cfg.speed, ttl: cfg.ttl, damage: cfg.damage, stuck: false,
   });

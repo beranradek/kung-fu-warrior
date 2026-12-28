@@ -53,9 +53,9 @@ These documents serve as a living up-to-date implementation log for the project.
 | Path | Contents |
 |---|---|
 | `src/engine/sim` | Reusable, pure simulation core: seeded RNG, ECS `World`, fixed stepper, state hash, physics wrapper (Rapier) |
-| `src/engine/view` | Reusable presentation: renderer set-up, characters (rig + clips), `Animator`, debug draw |
+| `src/engine/view` | Reusable presentation: renderer set-up, characters (rig + clips), `Animator`, rig tools (layers, IK), debug draw |
 | `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
-| `src/game/client` | Browser client: input, `SceneView`, first-person hands, player body and motion, hit effects, HUD, asset viewer, bridge `window.__game` |
+| `src/game/client` | Browser client: input, `SceneView`, hands, hero model, player motion, effects, HUD, asset viewer, bridge `window.__game` |
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
@@ -109,7 +109,8 @@ flowchart LR
 
 ### Build & test commands
 
-- `npm run dev` - play in the browser (click the canvas; WASD, mouse, LMB katana, RMB shuriken, Space, R restart)
+- `npm run dev` - play in the browser (click the canvas; WASD, mouse, LMB katana, RMB shuriken, Space jump, Ctrl or C crouch,
+  V camera behind the player, R restart)
 - `npm run check` - type-check + lint + tests (run before each hand-over)
 - `npm run build` - production build
 - `npm run game -- help` - agent control CLI
@@ -127,7 +128,10 @@ flowchart LR
 - Raw files backup: `npm run backup -- manifest | status | push <dir> | verify <dir> | pull <dir>`.
   The manifest `assets/raw-manifest.json` is in git; run `manifest` after new raw files.
 - Never load raw files in the game. Storage rules: `docs/decisions/2026-12-28-asset-storage.md`.
-- Level content: `boxes` (visible + solid), `props` (physics), `decor` (visible only), `blockers` (solid only), `bounds` (safety net).
+- Level content: `boxes` (visible + solid), `props` (physics), `breakables` (static, break under the katana), `decor` (visible only),
+  `blockers` (solid only), `bounds` (safety net). A box with `hp` breaks under the katana (event `prop-hit`).
+- The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
+  (hands) and `PlayerBody` (belly, legs, shadow).
 
 ## Automatized validation of implementation
 

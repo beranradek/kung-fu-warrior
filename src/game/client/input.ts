@@ -46,6 +46,7 @@ export class PlayerInput {
       yaw: this.yaw,
       pitch: this.pitch,
       jump: k.has('Space'),
+      crouch: k.has('ControlLeft') || k.has('KeyC'),
       melee: this.melee || k.has('KeyF'),
       throwShuriken: this.throwing || k.has('KeyE'),
     };

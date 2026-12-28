@@ -27,6 +27,8 @@ declare global {
  * - `gl=1` - force the WebGL2 backend
  * - `scene=viewer&character=guard` - asset viewer in place of the game
  */
+const HINT = 'CLICK TO PLAY - WASD MOVE, LMB KATANA, RMB SHURIKEN, SPACE JUMP, CTRL CROUCH, V VIEW';
+
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -67,6 +69,7 @@ async function boot(): Promise<void> {
   const input = new PlayerInput(canvas, game.world.need(game.player, CTransform).yaw);
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyR') location.reload();
+    if (e.code === 'KeyV' && !e.repeat) view.setThirdPerson(!view.isThirdPerson);
   });
   const stepper = new FixedStepper();
   let last = performance.now();
@@ -81,7 +84,7 @@ async function boot(): Promise<void> {
     });
     view.advance(dt);
     view.render(alpha);
-    hud.update(game.summary(), dt, input.locked ? '' : 'CLICK TO PLAY - WASD MOVE, LMB KATANA, RMB SHURIKEN, SPACE JUMP');
+    hud.update(game.summary(), dt, input.locked ? '' : HINT);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

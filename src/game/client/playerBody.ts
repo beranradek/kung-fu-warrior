@@ -1,11 +1,17 @@
 import * as THREE from 'three/webgpu';
 import type { PlayerMotion } from './playerMotion.ts';
 import { bake, ball, limb, mesh } from './shapes.ts';
+import { createKatana, U_CUT, U_HOLD, U_RAISE } from './viewModel.ts';
 
 const HIP_Y = 0.93;
 const THIGH = 0.44;
 const SHIN = 0.41;
+const LEG = THIGH + SHIN;
 const HIP_X = 0.095;
+const UPPER_ARM = 0.28;
+const FOREARM = 0.27;
+/** How far the hips go down in a full crouch. */
+const CROUCH_DROP = 0.47;
 /**
  * In first person the body stands this far behind the eye. A person who looks down bends the neck and the head goes
  * forward; the second number is this extra distance at a full look down. Without it the belly hides the feet.
@@ -20,94 +26,151 @@ const SKIN = 0xc8946c;
 const SOLE = 0x2a1e14;
 const HAIR = 0x0e0d10;
 
+/** Arm pose: shoulder forward angle, shoulder side angle (positive = away from the body), elbow bend, chest twist. */
+type ArmPose = [number, number, number, number];
+
+const RIGHT_REST: ArmPose = [0.25, 0.05, 1.0, 0];
+/** The two cuts of the view model, seen from outside: down from the right shoulder, then back up from the left hip. */
+const CUTS: { wind: ArmPose; end: ArmPose }[] = [
+  { wind: [2.3, 0.2, 1.3, -0.35], end: [0.7, -0.75, 0.35, 0.45] },
+  { wind: [0.5, -0.8, 0.5, 0.45], end: [1.7, 0.35, 0.5, -0.35] },
+];
+const LEFT_REST: ArmPose = [0.15, 0.05, 0.75, 0];
+const LEFT_COCKED: ArmPose = [0.5, -0.7, 1.3, -0.25];
+const LEFT_OUT: ArmPose = [1.35, 0.15, 0.15, 0.3];
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const smooth = (v: number): number => v * v * (3 - 2 * v);
+const easeOut = (v: number): number => 1 - (1 - v) * (1 - v);
+
+function mix(a: ArmPose, b: ArmPose, k: number, out: ArmPose): void {
+  for (let i = 0; i < 4; i++) out[i] = a[i]! + (b[i]! - a[i]!) * k;
+}
+
 interface Leg {
   hip: THREE.Group;
   knee: THREE.Group;
   foot: THREE.Group;
 }
 
+interface Arm {
+  shoulder: THREE.Group;
+  elbow: THREE.Group;
+}
+
+/** State of the attacks, taken from the view model so that both views play the same motion. */
+export interface AttackState {
+  /** Fraction 0..1 of the swing, or -1. */
+  swing: number;
+  cut: number;
+  /** Fraction 0..1 of the throw, or -1. */
+  throw: number;
+  ammo: number;
+}
+
 /**
- * Body of the player, built from simple shapes: robe, sash, legs with a walk cycle, feet in sandals.
- * In first person the player sees it when they look down, and it casts the player's shadow.
- * Head and arms show only for an outside camera; in first person the hands of the view model take their place.
+ * Body of the player, built from simple shapes: robe, sash, legs with a walk cycle and a crouch, feet in sandals,
+ * arms with the katana and a star. In first person the player sees belly and legs on a look down, and the body casts
+ * the player's shadow; chest, head and arms show only for an outside camera, because the view model has the hands.
  */
 export class PlayerBody {
   readonly root = new THREE.Group();
   private readonly pelvis = new THREE.Group();
+  /** Pivot of the upper body at the height of the hips. */
   private readonly chest = new THREE.Group();
   private readonly upper = new THREE.Group();
+  private readonly head = new THREE.Group();
   private readonly legs: Leg[] = [];
-  private readonly arms: THREE.Group[] = [];
+  private readonly arms: Arm[] = [];
+  private readonly star: THREE.Mesh;
+  private readonly rightPose: ArmPose = [...RIGHT_REST];
+  private readonly leftPose: ArmPose = [...LEFT_REST];
 
-  constructor() {
-    const robe = new THREE.MeshStandardMaterial({ color: ROBE, roughness: 0.92 });
+  constructor(shurikenGeometry: THREE.BufferGeometry, shurikenMaterial: THREE.Material) {
+    const robe = new THREE.MeshStandardMaterial({ color: ROBE, roughness: 0.92, side: THREE.DoubleSide });
     const trousers = new THREE.MeshStandardMaterial({ color: TROUSERS, roughness: 0.95 });
     const sash = new THREE.MeshStandardMaterial({ color: SASH, roughness: 0.85 });
     const skin = new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.8 });
     const sole = new THREE.MeshStandardMaterial({ color: SOLE, roughness: 0.9 });
     const hair = new THREE.MeshStandardMaterial({ color: HAIR, roughness: 0.6 });
 
-    // The body looks along -Z (yaw 0).
+    // The body looks along -Z (yaw 0). Parts of pelvis and chest are modelled around the hip joint at the origin.
     const hips = new THREE.Group();
-    hips.add(ball(trousers, [0, HIP_Y + 0.02, 0], 1, [0.175, 0.12, 0.125]));
+    hips.add(ball(trousers, [0, 0.02, 0], 1, [0.175, 0.12, 0.125]));
     // Lower edge of the robe, the sash with its knot and two loose ends at the left hip.
-    const skirt = mesh(new THREE.CylinderGeometry(0.168, 0.2, 0.26, 18, 1, true), robe, 0, HIP_Y + 0.02, 0);
+    const skirt = mesh(new THREE.CylinderGeometry(0.168, 0.2, 0.26, 18, 1, true), robe, 0, 0.02, 0);
     skirt.scale.z = 0.74;
-    (skirt.material as THREE.Material).side = THREE.DoubleSide;
-    const belt = mesh(new THREE.CylinderGeometry(0.172, 0.176, 0.085, 18), sash, 0, HIP_Y + 0.14, 0);
+    const belt = mesh(new THREE.CylinderGeometry(0.172, 0.176, 0.085, 18), sash, 0, 0.14, 0);
     belt.scale.z = 0.76;
-    hips.add(skirt, belt, ball(sash, [-0.1, HIP_Y + 0.14, -0.1], 0.034, [1.2, 1, 0.8]));
-    hips.add(limb(sash, [-0.1, HIP_Y + 0.13, -0.11], [-0.125, HIP_Y - 0.14, -0.12], 0.016));
-    hips.add(limb(sash, [-0.095, HIP_Y + 0.13, -0.11], [-0.07, HIP_Y - 0.09, -0.125], 0.015));
+    hips.add(skirt, belt, ball(sash, [-0.1, 0.14, -0.1], 0.034, [1.2, 1, 0.8]));
+    hips.add(limb(sash, [-0.1, 0.13, -0.11], [-0.125, -0.14, -0.12], 0.016));
+    hips.add(limb(sash, [-0.095, 0.13, -0.11], [-0.07, -0.09, -0.125], 0.015));
     bake(hips);
     this.pelvis.add(hips);
 
-    // Chest: robe body, crossed collar with a red trim, shoulders.
-    const torso = new THREE.Group();
-    const belly = limb(robe, [0, HIP_Y + 0.16, 0], [0, HIP_Y + 0.27, 0], 0.158);
-    belly.scale.z = 0.72;
-    torso.add(belly);
-    torso.add(limb(sash, [0.03, HIP_Y + 0.4, -0.1], [-0.06, HIP_Y + 0.2, -0.118], 0.012));
-    bake(torso);
-    this.chest.add(torso);
+    const belly = new THREE.Group();
+    const lower = limb(robe, [0, 0.16, 0], [0, 0.27, 0], 0.158);
+    lower.scale.z = 0.72;
+    belly.add(lower, limb(sash, [0.03, 0.4, -0.1], [-0.06, 0.2, -0.118], 0.012));
+    bake(belly);
+    this.chest.add(belly);
 
     // Upper chest, shoulders, head and arms: only for an outside camera. In first person they would fill the view.
     const ribs = new THREE.Group();
-    const body = limb(robe, [0, HIP_Y + 0.27, 0], [0, HIP_Y + 0.44, 0], 0.158);
+    const body = limb(robe, [0, 0.27, 0], [0, 0.44, 0], 0.158);
     body.scale.z = 0.72;
     ribs.add(body);
-    ribs.add(limb(sash, [0.085, HIP_Y + 0.52, -0.085], [0.03, HIP_Y + 0.4, -0.1], 0.012));
-    ribs.add(limb(sash, [-0.085, HIP_Y + 0.52, -0.085], [0.0, HIP_Y + 0.36, -0.116], 0.012));
-    ribs.add(limb(robe, [-0.15, HIP_Y + 0.47, 0], [0.15, HIP_Y + 0.47, 0], 0.068));
+    ribs.add(limb(sash, [0.085, 0.52, -0.085], [0.03, 0.4, -0.1], 0.012));
+    ribs.add(limb(sash, [-0.085, 0.52, -0.085], [0.0, 0.36, -0.116], 0.012));
+    ribs.add(limb(robe, [-0.15, 0.47, 0], [0.15, 0.47, 0], 0.068));
     bake(ribs);
     this.upper.add(ribs);
 
-    const head = new THREE.Group();
-    head.add(limb(skin, [0, HIP_Y + 0.5, 0], [0, HIP_Y + 0.6, 0], 0.048));
-    head.add(ball(skin, [0, HIP_Y + 0.69, -0.005], 1, [0.088, 0.108, 0.098]));
-    head.add(ball(hair, [0, HIP_Y + 0.715, 0.012], 1, [0.092, 0.095, 0.1]));
-    head.add(ball(hair, [0, HIP_Y + 0.815, 0.03], 0.034, [1, 1.2, 1]));
-    const band = mesh(new THREE.CylinderGeometry(0.091, 0.091, 0.026, 18), sash, 0, HIP_Y + 0.73, 0);
+    // Head on a neck pivot: face, hair with a top knot, headband with a loose end.
+    this.head.position.set(0, 0.52, 0);
+    const skull = new THREE.Group();
+    skull.add(limb(skin, [0, -0.03, 0], [0, 0.08, 0], 0.048));
+    skull.add(ball(skin, [0, 0.17, -0.005], 1, [0.088, 0.108, 0.098]));
+    skull.add(ball(skin, [0, 0.15, -0.098], 0.016, [1, 1.3, 1]));
+    skull.add(ball(hair, [0, 0.195, 0.012], 1, [0.092, 0.095, 0.1]));
+    skull.add(ball(hair, [0, 0.295, 0.03], 0.034, [1, 1.2, 1]));
+    const band = mesh(new THREE.CylinderGeometry(0.091, 0.091, 0.026, 18), sash, 0, 0.21, 0);
     band.scale.z = 1.08;
-    head.add(band, limb(sash, [0.02, HIP_Y + 0.73, 0.098], [0.06, HIP_Y + 0.56, 0.14], 0.012));
-    bake(head);
-    this.upper.add(head);
+    skull.add(band, limb(sash, [0.02, 0.21, 0.098], [0.06, 0.04, 0.14], 0.012));
+    bake(skull);
+    this.head.add(skull);
+    this.upper.add(this.head);
+
     for (const side of [-1, 1]) {
-      const arm = new THREE.Group();
-      arm.position.set(side * 0.2, HIP_Y + 0.46, 0);
-      arm.add(limb(robe, [0, 0, 0], [side * 0.03, -0.27, 0.02], 0.056));
-      arm.add(limb(robe, [side * 0.03, -0.27, 0.02], [side * 0.01, -0.4, -0.2], 0.05));
-      arm.add(limb(sash, [side * 0.01, -0.4, -0.2], [0, -0.43, -0.27], 0.04));
-      arm.add(ball(skin, [0, -0.44, -0.31], 0.042, [0.8, 1, 1.2]));
-      bake(arm);
-      this.arms.push(arm);
-      this.upper.add(arm);
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.2, 0.46, 0);
+      const upperArm = new THREE.Group();
+      upperArm.add(limb(robe, [0, 0, 0], [0, -UPPER_ARM, 0], 0.056));
+      bake(upperArm);
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -UPPER_ARM, 0);
+      const forearm = new THREE.Group();
+      forearm.add(limb(robe, [0, 0, 0], [0, -0.15, 0], 0.052));
+      forearm.add(limb(sash, [0, -0.15, 0], [0, -FOREARM + 0.03, 0], 0.04));
+      forearm.add(ball(skin, [0, -FOREARM - 0.03, 0], 0.043, [0.85, 1.1, 1]));
+      bake(forearm);
+      elbow.add(forearm);
+      shoulder.add(upperArm, elbow);
+      this.arms.push({ shoulder, elbow });
+      this.upper.add(shoulder);
     }
+    // Right hand: the katana, held at the grip. Left hand: a star.
+    const katana = createKatana().group;
+    katana.position.set(0, -FOREARM - 0.035, -0.07);
+    this.arms[1]!.elbow.add(katana);
+    this.star = mesh(shurikenGeometry, shurikenMaterial, 0, -FOREARM - 0.05, -0.05);
+    this.star.scale.setScalar(0.6);
+    this.arms[0]!.elbow.add(this.star);
     this.chest.add(this.upper);
 
     for (const side of [-1, 1]) {
       const hip = new THREE.Group();
-      hip.position.set(side * HIP_X, HIP_Y, 0);
+      hip.position.set(side * HIP_X, 0, 0);
       const thigh = new THREE.Group();
       thigh.add(limb(trousers, [0, 0, 0], [0, -THIGH, 0], 0.082));
       bake(thigh);
@@ -152,48 +215,95 @@ export class PlayerBody {
   }
 
   /**
-   * Writes the pose. (x, y, z) is the position of the feet, `yaw` the view direction.
-   * `firstPerson` hides head and arms and moves the body back from the eye; `pitch` is the view pitch (negative = down).
+   * Writes the pose. (x, y, z) is the position of the feet, `yaw` and `pitch` the view direction (pitch negative = down).
+   * `firstPerson` hides chest, head and arms and moves the body back from the eye.
    */
-  update(motion: PlayerMotion, x: number, y: number, z: number, yaw: number, pitch: number, firstPerson: boolean): void {
-    const back = firstPerson ? FIRST_PERSON_BACK + LOOK_DOWN_BACK * Math.max(0, Math.sin(-pitch)) : 0;
+  update(
+    motion: PlayerMotion, x: number, y: number, z: number, yaw: number, pitch: number, firstPerson: boolean, attack: AttackState,
+  ): void {
+    const crouch = motion.crouch;
+    // In first person the crouched body stays behind the eye, or the belly comes into the view.
+    const back = firstPerson ? FIRST_PERSON_BACK + LOOK_DOWN_BACK * Math.max(0, Math.sin(-pitch)) + 0.1 * crouch : 0;
     this.root.position.set(x + Math.sin(yaw) * back, y, z + Math.cos(yaw) * back);
     this.root.rotation.set(0, yaw, 0);
     this.upper.visible = !firstPerson;
     // A dead player lies on the back; in first person the camera is then on the ground and the body is hidden.
     this.root.visible = !(firstPerson && motion.death > 0);
     if (motion.death > 0) {
-      const k = motion.death * motion.death * (3 - 2 * motion.death);
+      const k = smooth(motion.death);
       this.root.rotation.x = k * Math.PI * 0.5;
       this.root.position.y = y + k * 0.14;
     }
 
     const stride = motion.stride;
     const air = motion.air;
+    // Hips: down in a crouch and after a landing, a small drop and roll with each step.
+    const hipY = HIP_Y - CROUCH_DROP * crouch + motion.landing * 0.9 - Math.abs(Math.sin(motion.stridePhase)) * 0.025 * stride;
+    this.pelvis.position.y = hipY;
+    this.pelvis.rotation.set(-0.12 * crouch, Math.sin(motion.stridePhase) * 0.09 * stride, Math.cos(motion.stridePhase) * 0.03 * stride);
+
     // Direction of travel in the body frame: the legs swing along it, so that a side step does not look like a march.
     const along = Math.abs(motion.forward) > Math.abs(motion.strafe) * 0.6 ? Math.sign(motion.forward) || 1 : 0.35;
     const side = motion.strafe * (1 - Math.min(1, Math.abs(motion.forward)));
+    const reach = hipY - (HIP_Y - LEG);
     for (let i = 0; i < 2; i++) {
       const leg = this.legs[i]!;
       const phase = motion.stridePhase + (i === 0 ? 0 : Math.PI);
-      const swing = Math.sin(phase) * 0.52 * stride * along;
+      // Stance from two-bone geometry: the ankle stays on the ground below the hip while the hip goes down.
+      // In a crouch the left foot is in front and the right foot behind on its toes - a stance ready to move.
+      const ahead = (i === 0 ? 0.2 : -0.24) * crouch;
+      const d = Math.min(LEG - 1e-4, Math.hypot(ahead, reach));
+      const hipAngle = Math.atan2(ahead, reach) + Math.acos((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d));
+      const kneeAngle = Math.PI - Math.acos((THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN));
+      const swing = Math.sin(phase) * (0.52 - 0.2 * crouch) * stride * along;
       // The knee bends while the leg comes forward, and a little when the foot takes the weight.
-      const bend = (0.12 + 0.75 * Math.max(0, Math.cos(phase))) * stride;
-      leg.hip.rotation.x = swing * (1 - air) + 0.45 * air;
-      leg.hip.rotation.z = (i === 0 ? -1 : 1) * 0.035 - Math.sin(phase) * 0.22 * stride * side;
-      leg.knee.rotation.x = -(bend * (1 - air) + 0.8 * air) - 0.04;
-      // The foot stays close to level: it takes back the rotation of hip and knee, with a push-off at the end of the step.
-      leg.foot.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.85 + Math.max(0, -Math.sin(phase)) * 0.3 * stride + 0.3 * air;
+      const bend = (0.12 + 0.75 * Math.max(0, Math.cos(phase))) * stride * (1 - 0.5 * crouch);
+      leg.hip.rotation.x = (hipAngle + swing) * (1 - air) + 0.45 * air;
+      leg.hip.rotation.z = (i === 0 ? -1 : 1) * (0.035 + 0.16 * crouch) - Math.sin(phase) * 0.22 * stride * side;
+      leg.knee.rotation.x = -((kneeAngle + bend) * (1 - air) + 0.8 * air) - 0.04;
+      // The foot stays close to level: it takes back the rotation of hip and knee. Push-off at the end of a step;
+      // the rear foot of the crouch stands on its toes.
+      const heel = Math.max(0, -Math.sin(phase)) * 0.3 * stride + (i === 1 ? 0.55 * crouch * (1 - stride) : 0);
+      leg.foot.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.9 + heel + 0.3 * air - this.pelvis.rotation.x;
+      leg.foot.rotation.z = -leg.hip.rotation.z;
     }
-    // Hips drop and roll with the steps, the chest turns against them and rises with the breath.
-    const dip = motion.landing * 0.9 - Math.abs(Math.sin(motion.stridePhase)) * 0.025 * stride;
-    this.pelvis.position.y = dip;
-    this.pelvis.rotation.set(0, Math.sin(motion.stridePhase) * 0.09 * stride, Math.cos(motion.stridePhase) * 0.03 * stride);
-    this.chest.position.y = dip + motion.breathWave * 0.004;
-    this.chest.rotation.set(-0.015 - motion.forward * 0.03 * stride, -Math.sin(motion.stridePhase) * 0.07 * stride, -motion.strafe * 0.05);
-    for (let i = 0; i < 2; i++) {
-      const phase = motion.stridePhase + (i === 0 ? Math.PI : 0);
-      this.arms[i]!.rotation.x = Math.sin(phase) * 0.3 * stride;
-    }
+
+    // Arms and chest twist from the attacks.
+    const r = this.rightPose;
+    const l = this.leftPose;
+    this.swingPose(attack.swing, attack.cut, r);
+    this.throwPose(attack.throw, l);
+    const walk = Math.sin(motion.stridePhase) * stride;
+    const right = this.arms[1]!;
+    right.shoulder.rotation.set(r[0] - walk * 0.1 + 0.25 * crouch, 0, r[1]);
+    right.elbow.rotation.x = r[2];
+    const left = this.arms[0]!;
+    left.shoulder.rotation.set(l[0] + walk * 0.3 + 0.2 * crouch, 0, -l[1]);
+    left.elbow.rotation.x = l[2] + 0.3 * crouch;
+    this.star.visible = attack.ammo > 0 && (attack.throw < 0 || attack.throw < 0.2 || attack.throw > 0.78);
+
+    // Chest: leans forward in a crouch and with speed, turns against the hips, rises with the breath.
+    const lean = -0.03 - (firstPerson ? 0.12 : 0.5) * crouch - motion.forward * 0.1 * stride;
+    this.chest.position.y = hipY + motion.breathWave * 0.004;
+    this.chest.rotation.set(lean, -Math.sin(motion.stridePhase) * 0.07 * stride + r[3] + l[3], -motion.strafe * 0.06);
+    // The head keeps the eyes on the target: it takes back the lean of the chest and follows the view pitch.
+    this.head.rotation.set(-lean * 0.85 + pitch * 0.55, 0, 0);
+  }
+
+  private swingPose(u: number, cut: number, out: ArmPose): void {
+    const { wind, end } = CUTS[cut]!;
+    if (u < 0) mix(RIGHT_REST, RIGHT_REST, 0, out);
+    else if (u < U_RAISE) mix(RIGHT_REST, wind, easeOut(u / U_RAISE), out);
+    else if (u < U_CUT) mix(wind, end, smooth((u - U_RAISE) / (U_CUT - U_RAISE)), out);
+    else if (u < U_HOLD) mix(end, end, 0, out);
+    else mix(end, RIGHT_REST, smooth(clamp01((u - U_HOLD) / (1 - U_HOLD))), out);
+  }
+
+  private throwPose(u: number, out: ArmPose): void {
+    if (u < 0) mix(LEFT_REST, LEFT_REST, 0, out);
+    else if (u < 0.1) mix(LEFT_REST, LEFT_COCKED, easeOut(u / 0.1), out);
+    else if (u < 0.4) mix(LEFT_COCKED, LEFT_OUT, easeOut((u - 0.1) / 0.3), out);
+    else if (u < 0.62) mix(LEFT_OUT, LEFT_OUT, 0, out);
+    else mix(LEFT_OUT, LEFT_REST, smooth((u - 0.62) / 0.38), out);
   }
 }

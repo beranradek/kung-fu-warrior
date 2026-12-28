@@ -12,7 +12,7 @@ Architecture and instructions for agents: [AGENTS.md](AGENTS.md).
 
 ```sh
 npm install
-npm run dev            # play: click the canvas, WASD + mouse, LMB katana, RMB shuriken, Space jump, R restart
+npm run dev            # play: click the canvas, WASD + mouse, LMB katana, RMB shuriken, Space jump, Ctrl crouch, V view, R restart
 npm run check          # type-check, lint, tests
 npm run game -- help   # control CLI for automated visual checks
 ```

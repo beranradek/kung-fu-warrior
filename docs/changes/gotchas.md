@@ -84,5 +84,16 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   material blending for these targets; call `keepOutOfSurfaceBuffers(material)` for additive effects (light streaks).
 - An `alphaMap` painted in a narrow band of V can miss the visible faces (texture flip). Paint over the full height or test with
   the effect forced on.
+- `PhysicsWorld.setCharacterHeight` changes the capsule and moves the body centre in one call; call it before `moveCharacter`.
+  After `body.setTranslation` call `world.propagateModifiedBodyPositionsToColliders()`: the character controller reads the
+  collider position, which is one step late without it (the player went down into the floor).
+- Enemy sight is checked each 6th tick: a crouch that starts in sight does not hide the player. Tests must crouch first.
 - First-person body: the chest must stay hidden and the body moves back when the player looks down (`LOOK_DOWN_BACK`).
   A body right below the eye fills the view and hides the feet.
+- `AnimationMixer` writes a bone only when its value changes. Procedural bone turns after the mixer add up on a still pose:
+  keep the clip pose of each touched bone and put it back before the next `mixer.update` (see `HeroView.update`).
+- Meshy clips are not made to one standard: some move forward, some stand at an angle or off the origin, the jump moves the
+  hips up. Clean them with `cleanRootMotion` (`centre`, `treadmill`, `start`, `ground`, `face`) before use.
+- The hero rig has no finger bones and the clip `Over_Shoulder_Throw` is not a forward throw: the throw is procedural
+  (`HeroView.throwArm`). The raw file keeps the unused clips `back` and `throw`.
+- `bake()` keeps only position, normal and uv. Add meshes with vertex colours (hand skin) after `bake`.

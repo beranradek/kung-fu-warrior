@@ -6,7 +6,8 @@ import { createHumanoid, createHumanoidClips } from './humanoid.ts';
 import type { HumanoidPalette } from './humanoid.ts';
 
 /** Clip names that game code can ask for. Each character maps them to its own clips. */
-export type ClipName = 'idle' | 'walk' | 'run' | 'attack' | 'hit' | 'death';
+export type ClipName =
+  | 'idle' | 'walk' | 'run' | 'back' | 'crouch' | 'jump' | 'attack' | 'attack2' | 'throw' | 'hit' | 'death';
 
 /**
  * Data description of a character. `procedural` is the built-in placeholder.
@@ -158,7 +159,7 @@ export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipNa
   return count > 0 ? Math.round((sum / count) * 100) / 100 : 0;
 }
 
-const ONE_SHOT: ReadonlySet<ClipName> = new Set(['attack', 'hit', 'death']);
+export const ONE_SHOT: ReadonlySet<ClipName> = new Set(['attack', 'attack2', 'throw', 'jump', 'hit', 'death']);
 
 /** Plays named clips on one character instance, with cross-fades. */
 export class Animator {

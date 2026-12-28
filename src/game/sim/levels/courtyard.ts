@@ -71,22 +71,17 @@ interface Solid {
   blocker: { pos: [number, number, number]; size: [number, number, number] };
 }
 
-function barrel(x: number, z: number, yaw = 0): Solid {
-  return {
-    decor: [],
-    models: [{ model: 'barrel', pos: [x, 0, z], height: 1.05, yaw }],
-    blocker: { pos: [x, 0.52, z], size: [0.72, 1.05, 0.72] },
-  };
+/** Wooden barrel: a physics prop that one katana hit breaks. */
+function barrel(x: number, z: number, yaw = 0): BoxDef {
+  return { pos: [x, 0.53, z], size: [0.72, 1.05, 0.72], color: 0x7a4a2a, material: 'barrel', yaw, hp: 50 };
 }
 
-/** Wooden training dummy on a stone base. */
-function trainingPost(x: number, z: number, yaw: number): Solid {
-  return {
-    decor: [{ shape: 'cylinder', pos: [x, 0.04, z], size: [1.1, 0.08, 1.1], color: STONE, material: 'stone' }],
-    models: [{ model: 'training-dummy', pos: [x, 0.08, z], height: 1.85, yaw }],
-    blocker: { pos: [x, 0.9, z], size: [0.5, 1.8, 0.5] },
-  };
+/** Wooden training dummy: fixed in place, three katana hits break it. */
+function trainingPost(x: number, z: number, yaw: number): BoxDef {
+  return { pos: [x, 1.0, z], size: [0.5, 1.85, 0.5], color: 0x7a4a2a, material: 'training-dummy', yaw, hp: 150 };
 }
+
+const POSTS: [number, number, number][] = [[-11, -8, 0.3], [-14, -11, 1.1], [-9.5, -12.5, 2.0]];
 
 /** Banner on a pole: two-tone cloth, no symbol. */
 function banner(x: number, z: number, yaw: number, cloth: number): DecorDef[] {
@@ -166,8 +161,6 @@ const SOLIDS: Solid[] = [
   },
   rock(-17.6, -16.8, 2.4, 0.4), rock(16.8, 16.6, 1.9, 2.2), rock(-16.9, 9.5, 1.5, 4.0),
   statue(-3.6, 17.3, Math.PI), statue(3.6, 17.3, Math.PI),
-  barrel(-18.6, 17.8), barrel(-17.6, 18.3, 1.2), barrel(-18.5, 16.7, 2.1), barrel(17.9, -17.6, 0.7), barrel(18.4, -16.4, 2.6),
-  trainingPost(-11, -8, 0.3), trainingPost(-14, -11, 1.1), trainingPost(-9.5, -12.5, 2.0),
 ];
 
 /**
@@ -193,12 +186,17 @@ export const courtyard: LevelDef = {
     { pos: [13, 1.0, -2], size: [2, 0.4, 2], color: STONE, material: 'stone' },
   ],
   props: [
-    { pos: [3.5, 0.5, 9], size: [1, 1, 1], color: 0xa9793f, material: 'crate' },
-    { pos: [4.6, 0.5, 9.3], size: [1, 1, 1], color: 0xa9793f, material: 'crate' },
-    { pos: [4.0, 1.5, 9.1], size: [1, 1, 1], color: 0xb98848, material: 'crate' },
-    { pos: [-9, 0.4, -6], size: [0.8, 0.8, 0.8], color: 0xa9793f, material: 'crate' },
-    { pos: [-4, 0.9, -13], size: [0.7, 1.0, 0.7], color: 0x7a4a2a, material: 'crate' },
+    // Wooden crates and barrels: the katana breaks them (crate two hits, barrel one hit).
+    { pos: [3.5, 0.5, 9], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
+    { pos: [4.6, 0.5, 9.3], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
+    { pos: [4.0, 1.5, 9.1], size: [1, 1, 1], color: 0xb98848, material: 'crate', hp: 100 },
+    { pos: [-9, 0.4, -6], size: [0.8, 0.8, 0.8], color: 0xa9793f, material: 'crate', hp: 100 },
+    { pos: [-4, 0.9, -13], size: [0.7, 1.0, 0.7], color: 0x7a4a2a, material: 'crate', hp: 100 },
+    barrel(-18.6, 17.8), barrel(-17.6, 18.3, 1.2), barrel(-18.5, 16.7, 2.1), barrel(17.9, -17.6, 0.7), barrel(18.4, -16.4, 2.6),
+    // Two barrels close to the start, so that the player meets a breakable prop early.
+    barrel(-2.6, 12.2, 0.4), barrel(-3.4, 12.8, 1.9),
   ],
+  breakables: POSTS.map(([x, z, yaw]) => trainingPost(x, z, yaw)),
   // Invisible walls above the visible ones: stacked crates + a jump must not get the player over the wall.
   blockers: [
     { pos: [0, 10, -20], size: [41, 20, 0.6] },
@@ -223,6 +221,8 @@ export const courtyard: LevelDef = {
   lights: [...LANTERNS.map((l) => l.light), ...HALL_LIGHTS],
   decor: [
     ...SOLIDS.flatMap((o) => o.decor),
+    // Stone bases of the training posts.
+    ...POSTS.map(([x, z]): DecorDef => ({ shape: 'cylinder', pos: [x, 0.04, z], size: [1.1, 0.08, 1.1], color: STONE, material: 'stone' })),
     // Stone path from the gate to the hall, a little above the ground to avoid flicker.
     { shape: 'box', pos: [0, 0.012, 4.4], size: [3.2, 0.024, 30], color: 0x6f6a61, material: 'stone' },
     // Stone course at the foot of the walls.

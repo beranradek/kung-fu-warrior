@@ -1,6 +1,6 @@
 import { TICK_DT, yawTowards } from '../../../engine/sim/index.ts';
 import type { Entity } from '../../../engine/sim/index.ts';
-import { CEnemy, CHealth, CTransform } from '../components.ts';
+import { CEnemy, CHealth, CPlayer, CTransform } from '../components.ts';
 import type { Transform } from '../components.ts';
 import { scratch } from '../context.ts';
 import type { GameContext, System } from '../context.ts';
@@ -16,6 +16,8 @@ export const enemySystem: System = (ctx) => {
   const cfg = Tuning.enemy;
   const pt = ctx.world.need(ctx.player, CTransform);
   const playerAlive = ctx.status !== 'dead';
+  const crouch = ctx.world.need(ctx.player, CPlayer).crouch;
+  const sightRange = cfg.sightRange * (1 + (cfg.crouchSight - 1) * crouch);
 
   for (const [entity, enemy] of ctx.world.each(CEnemy)) {
     if (enemy.state === 'dead') continue;
@@ -28,7 +30,7 @@ export const enemySystem: System = (ctx) => {
       case 'idle':
       case 'patrol': {
         // Time slicing: each enemy checks sight in a different tick.
-        if (playerAlive && (ctx.tick + entity) % cfg.sightPeriod === 0 && dist < cfg.sightRange && canSee(ctx, entity, t, pt)) {
+        if (playerAlive && (ctx.tick + entity) % cfg.sightPeriod === 0 && dist < sightRange && canSee(ctx, entity, t, pt)) {
           setEnemyState(ctx, entity, 'chase');
           break;
         }

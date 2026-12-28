@@ -7,6 +7,8 @@ const MAX_STAINS = 256;
 const MAX_MISTS = 8;
 const MIST_SECONDS = 0.28;
 const BLOOD = 0x8a0d0a;
+const MAX_DEBRIS = 220;
+const DEBRIS_FADE_SECONDS = 0.7;
 
 interface Particle {
   x: number; y: number; z: number;
@@ -146,6 +148,112 @@ class Burst {
   }
 }
 
+interface Piece {
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  rx: number; ry: number; rz: number;
+  wx: number; wy: number; wz: number;
+  sx: number; sy: number; sz: number;
+  life: number;
+  floorY: number;
+  resting: boolean;
+}
+
+/** Pool of wooden pieces (planks, splinters): they fly, turn, bounce on the ground, lie there and then go away. */
+class Debris {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly pieces: Piece[] = [];
+  private next = 0;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly quat = new THREE.Quaternion();
+  private readonly euler = new THREE.Euler();
+  private readonly pos = new THREE.Vector3();
+  private readonly scale = new THREE.Vector3();
+  private readonly color = new THREE.Color();
+
+  constructor() {
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, MAX_DEBRIS);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    for (let i = 0; i < MAX_DEBRIS; i++) {
+      this.pieces.push({
+        x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, sx: 0, sy: 0, sz: 0,
+        life: 0, floorY: 0, resting: true,
+      });
+      this.mesh.setMatrixAt(i, this.matrix.makeScale(0, 0, 0));
+      this.mesh.setColorAt(i, this.color.set(0x8a5a30));
+    }
+  }
+
+  spawn(shade: number): Piece {
+    const i = this.next;
+    this.next = (this.next + 1) % MAX_DEBRIS;
+    // Wood colours from dark to light.
+    this.mesh.setColorAt(i, this.color.setRGB(0.3 + shade * 0.32, 0.17 + shade * 0.2, 0.08 + shade * 0.1));
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    const p = this.pieces[i]!;
+    p.resting = false;
+    return p;
+  }
+
+  advance(dt: number): void {
+    let moved = false;
+    for (let i = 0; i < MAX_DEBRIS; i++) {
+      const p = this.pieces[i]!;
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (!p.resting) {
+        p.vy -= GRAVITY * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.rx += p.wx * dt;
+        p.ry += p.wy * dt;
+        p.rz += p.wz * dt;
+        const ground = p.floorY + Math.min(p.sx, p.sy, p.sz) * 0.5;
+        if (p.y <= ground) {
+          p.y = ground;
+          if (Math.abs(p.vy) < 1.2) {
+            // The piece comes to rest flat on the ground.
+            p.resting = true;
+            p.rx = Math.round(p.rx / Math.PI) * Math.PI;
+            p.rz = Math.round(p.rz / Math.PI) * Math.PI + (p.sy > p.sx ? Math.PI / 2 : 0);
+          } else {
+            p.vy = -p.vy * 0.32;
+            p.vx *= 0.6;
+            p.vz *= 0.6;
+            p.wx *= 0.5;
+            p.wy *= 0.5;
+            p.wz *= 0.5;
+          }
+        }
+      } else if (p.life > DEBRIS_FADE_SECONDS) {
+        continue;
+      }
+      this.write(i, p);
+      moved = true;
+    }
+    if (moved) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  write(i: number, p: Piece): void {
+    if (p.life <= 0) {
+      this.mesh.setMatrixAt(i, this.matrix.makeScale(0, 0, 0));
+      return;
+    }
+    const k = Math.min(1, p.life / DEBRIS_FADE_SECONDS);
+    this.quat.setFromEuler(this.euler.set(p.rx, p.ry, p.rz));
+    this.mesh.setMatrixAt(i, this.matrix.compose(this.pos.set(p.x, p.y, p.z), this.quat, this.scale.set(p.sx * k, p.sy * k, p.sz * k)));
+  }
+
+  flush(): void {
+    for (let i = 0; i < MAX_DEBRIS; i++) this.write(i, this.pieces[i]!);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /**
  * View-only hit effects: blood drops that fall and leave stains on the ground, a blood pool below a dead body,
  * a short red mist at the wound and sparks where steel hits a hard surface.
@@ -154,11 +262,12 @@ export class HitEffects {
   readonly object = new THREE.Group();
   private readonly drops: Burst;
   private readonly sparks: Burst;
+  private readonly debris = new Debris();
   private readonly stains: THREE.InstancedMesh;
   private readonly stainData: Stain[] = [];
   private nextStain = 0;
   private stainsDirty = false;
-  private readonly mists: { sprite: THREE.Sprite; life: number; size: number }[] = [];
+  private readonly mists: { sprite: THREE.Sprite; life: number; size: number; opacity: number }[] = [];
   private nextMist = 0;
   private readonly rand = lcg(20261228);
   private readonly matrix = new THREE.Matrix4();
@@ -194,10 +303,10 @@ export class HitEffects {
       const material = new THREE.SpriteMaterial({ map: mistTexture, color: 0x8a1410, transparent: true, depthWrite: false });
       const sprite = new THREE.Sprite(material);
       sprite.visible = false;
-      this.mists.push({ sprite, life: 0, size: 0.3 });
+      this.mists.push({ sprite, life: 0, size: 0.3, opacity: 0.55 });
       this.object.add(sprite);
     }
-    this.object.add(this.drops.mesh, this.sparks.mesh, this.stains);
+    this.object.add(this.drops.mesh, this.sparks.mesh, this.stains, this.debris.mesh);
   }
 
   /**
@@ -222,14 +331,7 @@ export class HitEffects {
       p.floorY = floorY;
     }
     this.drops.flush();
-    const mist = this.mists[this.nextMist]!;
-    this.nextMist = (this.nextMist + 1) % this.mists.length;
-    mist.life = MIST_SECONDS;
-    mist.size = 0.22 + strength * 0.22;
-    mist.sprite.position.set(x, y, z);
-    mist.sprite.scale.setScalar(mist.size * 0.4);
-    (mist.sprite.material as THREE.SpriteMaterial).opacity = 0.55;
-    mist.sprite.visible = true;
+    this.puff(x, y, z, 0x8a1410, 0.22 + strength * 0.22, 0.55);
   }
 
   /** Blood pool that grows slowly below a body at (x, z). */
@@ -239,6 +341,90 @@ export class HitEffects {
       const a = this.rand() * Math.PI * 2;
       this.addStain(x + Math.cos(a) * 0.4, floorY, z + Math.sin(a) * 0.4, 0.35 + this.rand() * 0.3, 3.2);
     }
+  }
+
+  /** Splinters from a cut into wood at (x, y, z). The chips fly along (dx, dz), away from the blade. */
+  woodChips(x: number, y: number, z: number, dx: number, dz: number, floorY: number): void {
+    const rand = this.rand;
+    for (let i = 0; i < 12; i++) {
+      const p = this.debris.spawn(rand());
+      this.launch(p, x, y, z, floorY);
+      const speed = 1 + rand() * 3;
+      p.vx = (dx * 0.6 + (rand() - 0.5) * 1.6) * speed;
+      p.vz = (dz * 0.6 + (rand() - 0.5) * 1.6) * speed;
+      p.vy = 1 + rand() * 3;
+      p.sx = 0.012 + rand() * 0.02;
+      p.sy = 0.05 + rand() * 0.12;
+      p.sz = 0.006 + rand() * 0.01;
+      p.life = 3 + rand() * 2;
+    }
+    this.debris.flush();
+  }
+
+  /**
+   * A wooden prop breaks: its box (centre and full size) turns into planks and splinters that fly away from the blade.
+   */
+  woodBreak(cx: number, cy: number, cz: number, size: [number, number, number], dx: number, dz: number, floorY: number): void {
+    const rand = this.rand;
+    const [sx, sy, sz] = size;
+    const planks = 16;
+    for (let i = 0; i < planks + 26; i++) {
+      const plank = i < planks;
+      const p = this.debris.spawn(rand());
+      // Planks start on the shell of the prop, splinters anywhere in it.
+      const a = (i / planks) * Math.PI * 2 + rand() * 0.3;
+      const ox = plank ? Math.cos(a) * sx * 0.45 : (rand() - 0.5) * sx;
+      const oz = plank ? Math.sin(a) * sz * 0.45 : (rand() - 0.5) * sz;
+      this.launch(p, cx + ox, cy + (rand() - 0.5) * sy * (plank ? 0.3 : 0.9), cz + oz, floorY);
+      const out = 1.2 + rand() * 2.4;
+      p.vx = ox / (sx * 0.5) * out + dx * (1.5 + rand() * 2);
+      p.vz = oz / (sz * 0.5) * out + dz * (1.5 + rand() * 2);
+      p.vy = 1.5 + rand() * 3.5;
+      if (plank) {
+        p.sx = 0.07 + rand() * 0.05;
+        p.sy = sy * (0.35 + rand() * 0.45);
+        p.sz = 0.018 + rand() * 0.008;
+        p.ry = -a + Math.PI / 2;
+        p.life = 9 + rand() * 4;
+      } else {
+        p.sx = 0.015 + rand() * 0.03;
+        p.sy = 0.06 + rand() * 0.2;
+        p.sz = 0.008 + rand() * 0.012;
+        p.life = 4 + rand() * 4;
+      }
+    }
+    this.debris.flush();
+    this.puff(cx, cy, cz, 0x9a8468, Math.max(sx, sy) * 1.5, 0.5);
+  }
+
+  /** Common start state of a wooden piece. */
+  private launch(p: Piece, x: number, y: number, z: number, floorY: number): void {
+    const rand = this.rand;
+    p.x = x;
+    p.y = Math.max(y, floorY + 0.05);
+    p.z = z;
+    p.rx = rand() * 6.28;
+    p.ry = rand() * 6.28;
+    p.rz = rand() * 6.28;
+    p.wx = (rand() - 0.5) * 16;
+    p.wy = (rand() - 0.5) * 10;
+    p.wz = (rand() - 0.5) * 16;
+    p.floorY = floorY;
+  }
+
+  /** Short soft cloud (blood mist, wood dust). */
+  private puff(x: number, y: number, z: number, color: number, size: number, opacity: number): void {
+    const mist = this.mists[this.nextMist]!;
+    this.nextMist = (this.nextMist + 1) % this.mists.length;
+    mist.life = MIST_SECONDS;
+    mist.size = size;
+    mist.opacity = opacity;
+    mist.sprite.position.set(x, y, z);
+    mist.sprite.scale.setScalar(size * 0.4);
+    const material = mist.sprite.material as THREE.SpriteMaterial;
+    material.color.setHex(color);
+    material.opacity = opacity;
+    mist.sprite.visible = true;
   }
 
   /** Sparks where a blade or a star hits a hard surface. (nx, ny, nz) is the surface normal. */
@@ -261,6 +447,7 @@ export class HitEffects {
   }
 
   advance(dt: number): void {
+    this.debris.advance(dt);
     this.drops.advance(dt, (p) => this.addStain(p.x, p.floorY, p.z, p.size * (5 + this.rand() * 7), 0.12));
     this.sparks.advance(dt);
     for (let i = 0; i < MAX_STAINS; i++) {
@@ -278,7 +465,7 @@ export class HitEffects {
       mist.life -= dt;
       const k = Math.max(0, mist.life / MIST_SECONDS);
       mist.sprite.scale.setScalar(mist.size * (0.4 + (1 - k) * 0.6));
-      (mist.sprite.material as THREE.SpriteMaterial).opacity = k * 0.55;
+      (mist.sprite.material as THREE.SpriteMaterial).opacity = k * mist.opacity;
       mist.sprite.visible = mist.life > 0;
     }
   }

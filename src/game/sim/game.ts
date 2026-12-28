@@ -1,7 +1,7 @@
 import { EventBuffer, hashState, initPhysics, PhysicsWorld, Rng, World } from '../../engine/sim/index.ts';
 import type { BodyPose, Entity } from '../../engine/sim/index.ts';
 import type { ActionFrame } from './actions.ts';
-import { CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, transform } from './components.ts';
+import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, transform } from './components.ts';
 import type { GameContext, GameStatus, System } from './context.ts';
 import type { GameEvent } from './events.ts';
 import type { LevelDef } from './level.ts';
@@ -20,7 +20,7 @@ export interface GameSummary {
   tick: number;
   status: GameStatus;
   level: string;
-  player: { x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shurikens: number; grounded: boolean };
+  player: { x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shurikens: number; grounded: boolean; crouch: number };
   enemies: { id: Entity; kind: string; state: string; hp: number; x: number; y: number; z: number }[];
   projectiles: number;
   hash: string;
@@ -54,6 +54,7 @@ export class Game implements GameContext {
     this.physics = new PhysicsWorld();
     for (const box of this.level.boxes) this.addBox(box, false);
     for (const box of this.level.props) this.addBox(box, true);
+    for (const box of this.level.breakables) this.addBox(box, false);
     for (const b of this.level.blockers) this.addBlocker(b.pos, b.size);
     this.player = this.addPlayer();
     for (const e of this.level.enemies) this.spawnEnemy(e.kind, e.pos[0], e.pos[1], e.pos[2], e.yaw, e.patrol);
@@ -112,7 +113,7 @@ export class Game implements GameContext {
       level: this.level.id,
       player: {
         x: round(t.x), y: round(t.y), z: round(t.z), yaw: round(t.yaw), pitch: round(t.pitch),
-        hp: this.world.need(this.player, CHealth).hp, shurikens: p.shurikens, grounded: p.grounded,
+        hp: this.world.need(this.player, CHealth).hp, shurikens: p.shurikens, grounded: p.grounded, crouch: round(p.crouch),
       },
       enemies,
       projectiles: this.world.count(CProjectile),
@@ -134,14 +135,15 @@ export class Game implements GameContext {
     const e = this.world.create();
     this.world.add(e, CTransform, transform(x, y, z, this.level.playerStart.yaw));
     this.world.add(e, CPlayer, {
-      velY: 0, grounded: false, meleeCooldown: 0, meleeHitIn: -1, throwCooldown: 0, shurikens: Tuning.player.shurikens,
+      velY: 0, grounded: false, meleeCooldown: 0, meleeHitIn: -1, throwCooldown: 0, shurikens: Tuning.player.shurikens, crouch: 0,
     });
     this.world.add(e, CHealth, { hp: Tuning.player.hp, max: Tuning.player.hp });
     this.physics.addCharacter(e, { x, y, z }, Tuning.player.radius, Tuning.player.height);
     return e;
   }
 
-  private addBox(box: LevelDef['boxes'][number], dynamic: boolean): void {
+  /** Adds a box to the world. A box with `hp` is breakable. Levels use it at start; tests use it for obstacles. */
+  addBox(box: LevelDef['boxes'][number], dynamic: boolean): Entity {
     const e = this.world.create();
     const [x, y, z] = box.pos;
     const [sx, sy, sz] = box.size;
@@ -150,9 +152,12 @@ export class Game implements GameContext {
     this.world.add(e, CProp, { dynamic });
     if (dynamic) this.physics.addDynamicBox(e, { x, y, z }, { x: sx, y: sy, z: sz });
     else this.physics.addStaticBox(e, { x, y, z }, { x: sx, y: sy, z: sz }, box.yaw ?? 0);
+    if (box.hp !== undefined) this.world.add(e, CBreakable, { hp: box.hp, size: [sx, sy, sz] });
+    return e;
   }
 
-  private addBlocker(pos: [number, number, number], size: [number, number, number]): void {
+  /** Invisible solid box. Levels use it for walls of the play area; tests use it for obstacles. */
+  addBlocker(pos: [number, number, number], size: [number, number, number]): void {
     const e = this.world.create();
     this.world.add(e, CTransform, transform(pos[0], pos[1], pos[2]));
     this.world.add(e, CProp, { dynamic: false });

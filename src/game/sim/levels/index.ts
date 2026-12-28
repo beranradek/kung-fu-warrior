@@ -8,6 +8,7 @@ export const arena: LevelDef = {
   playerStart: { pos: [0, 0, 8], yaw: 0 },
   boxes: [{ pos: [0, -0.5, 0], size: [60, 1, 60], color: 0x777777, material: 'ground' }],
   props: [],
+  breakables: [],
   blockers: [],
   decor: [],
   models: [],

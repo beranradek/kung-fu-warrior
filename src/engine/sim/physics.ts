@@ -34,6 +34,7 @@ interface CharacterRecord {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   halfHeight: number;
+  radius: number;
 }
 
 let initPromise: Promise<void> | undefined;
@@ -88,7 +89,7 @@ export class PhysicsWorld {
     shape.setCollisionGroups(groups(Layer.Character, Layer.All));
     const collider = this.world.createCollider(shape, body);
     this.bodies.set(entity, body);
-    this.characters.set(entity, { body, collider, halfHeight });
+    this.characters.set(entity, { body, collider, halfHeight, radius });
     this.colliderEntity.set(collider.handle, entity);
   }
 
@@ -110,6 +111,24 @@ export class PhysicsWorld {
     outFeet.y = this.scratch.y - c.halfHeight;
     outFeet.z = this.scratch.z;
     return this.controller.computedGrounded();
+  }
+
+  /**
+   * Changes the height of a character capsule (crouch, stand up). The feet stay where they are.
+   * Call it before `moveCharacter` in the same tick.
+   */
+  setCharacterHeight(entity: Entity, height: number): void {
+    const c = this.characters.get(entity);
+    if (!c) throw new Error(`Entity ${entity} is not a character`);
+    const halfHeight = height / 2;
+    if (Math.abs(halfHeight - c.halfHeight) < 1e-6) return;
+    const p = c.body.translation();
+    const centre = { x: p.x, y: p.y - c.halfHeight + halfHeight, z: p.z };
+    c.collider.setShape(new RAPIER.Capsule(Math.max(halfHeight - c.radius, 0.01), c.radius));
+    c.body.setTranslation(centre, true);
+    // The character controller reads the collider position, which follows the body only at the next world step.
+    this.world.propagateModifiedBodyPositionsToColliders();
+    c.halfHeight = halfHeight;
   }
 
   teleportCharacter(entity: Entity, feet: Vec3): void {
