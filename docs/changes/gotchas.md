@@ -72,7 +72,8 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 ## Meshy props (2026-12-28)
 
 - Generated models have any scale and origin. `loadModel` measures the bounds; level data gives the height in metres.
-- `meshy-n1` textures have no PBR maps; set roughness per prop in `propModels`.
+- `meshy-n1` textures have no PBR maps: give the asset `surface` (`tools/assets.ts`). Only props without maps get `roughness` in
+  `propModels`; with a map it would be a factor and make the prop shiny.
 
 ## Post-processing and effects (2026-12-28)
 
@@ -132,7 +133,8 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 
 - Vimium listens on `window` before the page exists, so the game cannot stop its keys. With the default keys of Vimium these game
   keys collide: X (closes the tab), R (loads the page again), F, G, H, D, the digits, and W together with Shift (moves the tab).
-  Cure for the player: add the address of the game to the excluded URLs of Vimium. Keys that do not collide: C, Q, E, S, A, comma, arrows, Enter, Tab.
+  Cure for the player: add the address of the game to the excluded URLs of Vimium. No collision: C, Q, E, S, A, comma,
+  arrows, Enter, Tab.
 
 ## Slopes, stairs and the rock levels (2026-12-28)
 

@@ -68,14 +68,19 @@ describe('Key bindings', () => {
   });
 
   it('gives the new camera key to saved settings that still have the old defaults, but keeps a choice of the player', () => {
+    let store = memoryStore();
     const load = (change: Record<string, [string, string]>): Bindings => {
-      const store = memoryStore();
+      store = memoryStore();
       store.setItem('kung-fu-warrior.bindings.v2', JSON.stringify({ ...structuredClone(DEFAULT_BINDINGS), ...change }));
       return new Bindings(store);
     };
     const old = load({ crouch: ['ControlLeft', 'KeyC'], view: ['KeyV', ''], jump: ['KeyJ', ''] });
     expect([old.commandOf('KeyC'), old.commandOf('Comma'), old.commandOf('KeyV'), old.commandOf('KeyJ')])
       .toEqual(['view', 'crouch', undefined, 'jump']);
+    // The change comes one time only: the player can take the old keys again.
+    old.set('view', 0, 'KeyV');
+    old.set('crouch', 1, 'KeyC');
+    expect([new Bindings(store).commandOf('KeyV'), new Bindings(store).commandOf('KeyC')]).toEqual(['view', 'crouch']);
     const chosen = load({ view: ['KeyV', ''] });
     expect([chosen.commandOf('KeyV'), chosen.commandOf('KeyC')]).toEqual(['view', undefined]);
   });

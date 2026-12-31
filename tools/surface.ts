@@ -4,8 +4,8 @@
  * Everything stays inside one UV island (`labelIslands`), or the border between two islands would become an edge on the model.
  */
 
-/** What the character wears. It selects the classes that the colours are sorted into. */
-export type Outfit = 'cloth' | 'armour';
+/** What a character wears or a thing is made of. It selects the classes that the colours are sorted into. */
+export type Outfit = 'cloth' | 'armour' | 'stone' | 'wood' | 'bronze';
 
 export interface SurfaceMaps {
   /** RGB, tangent space, green up (glTF). */
@@ -18,6 +18,8 @@ export interface SurfaceOptions {
   outfit: Outfit;
   /** Height of the relief. 1 = normal. */
   relief?: number;
+  /** Small pits that the colour texture does not show, for example in stone. 0 = none (default), 1 = coarse stone. */
+  grain?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -113,6 +115,8 @@ function hsv(r: number, g: number, b: number): [number, number, number] {
   return [h * 60, d / max, max];
 }
 
+const MOSS: [number, number] = [0.95, 0];
+
 /** Roughness and metalness of a colour. Dark brown is leather, light orange-pink is skin, the rest is cloth or plate. */
 export function classify(r: number, g: number, b: number, outfit: Outfit): [roughness: number, metalness: number] {
   const [h, s, v] = hsv(r, g, b);
@@ -123,6 +127,14 @@ export function classify(r: number, g: number, b: number, outfit: Outfit): [roug
     if (s > 0.55 && (h < 8 || h > 340) && v > 0.2) return [0.8, 0];
     return [0.36, 0.45];
   }
+  if (outfit === 'stone') return h >= 50 && h <= 160 && s > 0.35 ? MOSS : [0.6, 0];
+  if (outfit === 'wood') {
+    // Hoops and straps of iron are painted blue-grey; rope and straw are light.
+    if (h >= 170 && h <= 260 && s > 0.12) return [0.36, 0.8];
+    return warm && v > 0.7 ? [0.9, 0] : [0.56, 0];
+  }
+  // Green patina is dull, the bare metal shines.
+  if (outfit === 'bronze') return h >= 140 && h <= 210 && s > 0.3 ? [0.52, 0.4] : [0.38, 0.6];
   if (warm && s > 0.22 && s < 0.7 && v > 0.5) return [0.56, 0];
   if (warm && s > 0.35 && v <= 0.5) return [0.6, 0];
   return [0.86, 0];
@@ -142,6 +154,14 @@ export function surfaceMaps(rgb: Uint8Array, mask: Uint8Array, size: number, opt
     if (!mask[i]) continue;
     const base = wide[i]! + 0.1;
     height[i] = clamp(((light[i]! - near[i]!) * 0.5 + (near[i]! - mid[i]!) + (mid[i]! - wide[i]!) * 1.6) / base, -0.6, 0.6);
+  }
+
+  if (options.grain) {
+    // Seeded noise in two sizes. It has no mean, so the relief of the texture stays.
+    let seed = 12345;
+    const noise = Float32Array.from({ length: count }, () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32 - 0.5);
+    const [fine, coarse] = [blur(noise, island, size, 1), blur(noise, island, size, 3)];
+    for (let i = 0; i < count; i++) if (mask[i]) height[i]! += (fine[i]! * 0.35 + coarse[i]! * 0.9) * options.grain;
   }
 
   const relief = (options.relief ?? 1) * 3.2;

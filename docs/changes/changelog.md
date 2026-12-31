@@ -11,6 +11,7 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] Surface maps for 14 props and statues: dull moss, stone grain, iron hoops on barrels, bronze cranes
 - [x] [DONE 100%] The camera key is C (before: V, which the browser extension Vimium uses); the second crouch key is the comma key
 - [x] [DONE 100%] Bugfix: trees and bushes grew through houses, roofs, walls and statues (Lantern Market and all other levels); plants
   have new places and sizes, and a test checks the real crown size of each plant against all things in each level

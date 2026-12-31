@@ -46,4 +46,24 @@ describe('surface maps', () => {
     expect(classify(0.7, 0.45, 0.15, 'armour')[1]).toBeGreaterThan(0.8);
     expect(classify(0.7, 0.05, 0.05, 'armour')[1]).toBe(0);
   });
+
+  it('knows moss on stone, iron on wood and patina on bronze', () => {
+    const rgb = (hex: number): [number, number, number] => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+    const [moss, stone] = [classify(...rgb(0x8a9a18), 'stone'), classify(...rgb(0x9c9c94), 'stone')];
+    expect(moss[0]).toBeGreaterThan(stone[0] + 0.2);
+    expect(stone[1]).toBe(0);
+    expect(classify(...rgb(0x86a0b0), 'wood')[1]).toBeGreaterThan(0.5);
+    expect(classify(...rgb(0x6b4326), 'wood')[1]).toBe(0);
+    expect(classify(...rgb(0x9a5a20), 'bronze')[0]).toBeLessThan(classify(...rgb(0x0f5c5c), 'bronze')[0]);
+  });
+
+  it('gives a flat colour small pits with `grain` and none without it, the same in each build', () => {
+    const size = 32;
+    const flat = new Uint8Array(size * size * 3).fill(150);
+    const mask = new Uint8Array(size * size).fill(1);
+    const normals = (grain?: number): Uint8Array => surfaceMaps(flat, mask, size, { outfit: 'stone', grain }).normal;
+    expect(new Set(normals()).size).toBeLessThanOrEqual(2);
+    expect(new Set(normals(1)).size).toBeGreaterThan(8);
+    expect(normals(1)).toEqual(normals(1));
+  });
 });

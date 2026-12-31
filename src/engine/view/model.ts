@@ -18,7 +18,7 @@ export interface ModelTemplate {
  * so the template measures the model and each instance is normalised to a size in metres.
  */
 export interface ModelOptions {
-  /** Overrides the roughness of the file (generated textures have no roughness map). */
+  /** Roughness of a model without a roughness map. With a map it is a factor: leave it out. */
   roughness?: number;
   /** Makes the surface glow with its own texture, for example a paper lantern. 1 is about as bright as a lit surface. */
   emissive?: number;

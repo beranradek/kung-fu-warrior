@@ -130,8 +130,8 @@ flowchart LR
   -> `npm run assets` -> entry in `propModels` -> `models` in the level definition (+ a blocker for collision).
 - Look of a level (sky, light, rain, wetness, bloom, reflections, ambient occlusion) is data: `EnvironmentDef` in
   `src/game/sim/level.ts`. Point lights are `lights` (`LightDef`) in the level definition.
-- Surface maps of a character: `surface` of the asset entry (`outfit`: cloth or armour, `relief`). Level materials: `RELIEFS` in
-  `textures.ts` (made in the browser by `relief.ts`; normal in red and green, roughness in blue, one texture read per pixel).
+- Surface maps of a model: `surface` of the asset entry (`outfit`: cloth, armour, stone, wood or bronze, `relief`, `grain`).
+  Level materials: `RELIEFS` in `textures.ts` (made in the browser by `relief.ts`; normal in red and green, roughness in blue, one texture read per pixel).
 - Clips from motion capture: entry in `MOCAP` (`tools/assets.ts`: file, part, `aim` of a strike, `turn`, `loop`, `shift`) -> `mocap` of
   the character -> `clips` in `characters.ts`. Raw files: `assets-raw/accad/`. License and credit: `CREDITS.md` and the help panel.
 - Picture quality: `QUALITIES` in `quality.ts` (low, medium = default, high). The player selects it in the help panel; address

@@ -71,7 +71,9 @@ export const DEFAULT_BINDINGS: BindingMap = {
 /** Defaults of the past. Saved settings that still have all of them get the new ones: V belongs to a common browser extension. */
 const OLD_DEFAULTS: Partial<BindingMap> = { crouch: ['ControlLeft', 'KeyC'], view: ['KeyV', ''] };
 
-const STORAGE_KEY = 'kung-fu-warrior.bindings.v2';
+const STORAGE_KEY = 'kung-fu-warrior.bindings.v3';
+/** Settings from before the change of the defaults. They are read one time and go to the new place. */
+const OLD_STORAGE_KEY = 'kung-fu-warrior.bindings.v2';
 
 /** Keys that cannot be given to a command: Escape closes the help. */
 export const RESERVED_KEYS = ['Escape'];
@@ -109,9 +111,11 @@ export class Bindings {
   constructor(store?: BindingStore) {
     this.store = store;
     try {
-      const saved = JSON.parse(store?.getItem(STORAGE_KEY) ?? 'null') as Partial<Record<Command, unknown>> | null;
+      const present = store?.getItem(STORAGE_KEY);
+      const past = present ? null : store?.getItem(OLD_STORAGE_KEY);
+      const saved = JSON.parse(present ?? past ?? 'null') as Partial<Record<Command, unknown>> | null;
       const old = Object.entries(OLD_DEFAULTS) as [Command, [string, string]][];
-      if (saved && old.every(([id, keys]) => JSON.stringify(saved[id]) === JSON.stringify(keys))) {
+      if (saved && past && old.every(([id, keys]) => JSON.stringify(saved[id]) === JSON.stringify(keys))) {
         for (const [id] of old) delete saved[id];
       }
       const known = new Set<Command>();
@@ -126,6 +130,10 @@ export class Bindings {
       const used = new Set(COMMANDS.filter((c) => known.has(c.id)).flatMap((c) => this.map[c.id]));
       for (const { id } of COMMANDS) {
         if (saved && !known.has(id)) this.map[id] = this.map[id].map((k) => (used.has(k) ? '' : k)) as [string, string];
+      }
+      if (past) {
+        store?.removeItem(OLD_STORAGE_KEY);
+        this.save();
       }
     } catch {
       // Damaged settings: keep the defaults.
