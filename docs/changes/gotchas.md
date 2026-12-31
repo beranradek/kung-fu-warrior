@@ -129,6 +129,13 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - The bot does not crouch and cannot go around low walls: it clears courtyard, shrine, stairs and ramparts. Each level has a test
   that walks the way to its exit with scripted input.
 
+## Lights and shadows of the lanterns (2026-12-31)
+
+- Do not add a `PointLight` for a lantern: each one puts a copy of the lighting code into each shader. Add it to the level `lights`;
+  `LampField` draws all of them. A different number of lights in the scene makes all GPU programs new (a stop of about 2 s).
+- A skinned mesh needs `boundingSphere` for all poses, else it is culled wrong, or never when `frustumCulled` is false.
+- A dynamic thing casts a shadow in lantern light only after `markLanternCasters`.
+
 ## Browser extensions with keys (2026-12-31)
 
 - Vimium listens on `window` before the page exists, so the game cannot stop its keys. With the default keys of Vimium these game

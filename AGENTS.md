@@ -129,7 +129,8 @@ flowchart LR
 - Static props: `npm run meshy -- prop --name <name> --prompt "..." --no-pbr --yes` -> `prop()` line in `tools/assets.ts`
   -> `npm run assets` -> entry in `propModels` -> `models` in the level definition (+ a blocker for collision).
 - Look of a level (sky, light, rain, wetness, bloom, reflections, ambient occlusion) is data: `EnvironmentDef` in
-  `src/game/sim/level.ts`. Point lights are `lights` (`LightDef`) in the level definition.
+  `src/game/sim/level.ts`. Point lights are `lights` (`LightDef`) in the level definition
+  (`LampField`; shadows of the nearest ones: `lanternShadows.ts`).
 - Surface maps of a model: `surface` of the asset entry (`outfit`: cloth, armour, stone, wood or bronze, `relief`, `grain`).
   Level materials: `RELIEFS` in `textures.ts` (made in the browser by `relief.ts`; normal in red and green, roughness in blue, one texture read per pixel).
 - Clips from motion capture: entry in `MOCAP` (`tools/assets.ts`: file, part, `aim` of a strike, `turn`, `loop`, `shift`) -> `mocap` of

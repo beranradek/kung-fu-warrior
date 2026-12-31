@@ -2,10 +2,10 @@ import * as THREE from 'three/webgpu';
 import { Layer, lerp, lerpAngle, lookDirection } from '../../engine/sim/index.ts';
 import type { Entity } from '../../engine/sim/index.ts';
 import {
-  Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, readRenderStats,
+  Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, LampField, readRenderStats,
 } from '../../engine/view/index.ts';
 import type {
-  CharacterTemplate, ClipName, GroundProbe, GroundSample, ModelTemplate, RendererHandle, RenderStats,
+  CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
 } from '../../engine/view/index.ts';
 import {
   CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight, gradeAlong,
@@ -30,6 +30,7 @@ import { createArrow, createWeapon, hold } from './weapons.ts';
 import { PlayerMotion } from './playerMotion.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 import { Ghost } from './ghost.ts';
+import { LanternShadows, markLanternCasters } from './lanternShadows.ts';
 import { Halos, Petals, Shafts } from './world/air.ts';
 import { FILLS_BOX } from './world/furniture.ts';
 import { viewClock } from './world/noise.ts';
@@ -128,12 +129,18 @@ export class SceneView {
   private readonly chaseBack = { x: 0, y: 0, z: 0 };
   private pipeline: FramePipeline;
   private quality: Quality;
-  private readonly lights: { light: THREE.PointLight; base: number; flicker: number; phase: number }[] = [];
+  /** The lanterns of the level (`level.lights`, same order) and the light behind the exit door at the end. */
+  private readonly lamps: Lamp[] = [];
+  private readonly exitLight: Lamp = {
+    position: new THREE.Vector3(), color: new THREE.Color(0xffc27a), intensity: 0, range: 14, decay: 1.6,
+  };
+  private lampField!: LampField;
+  private lanternShadows!: LanternShadows;
+  private readonly focus = new THREE.Vector3();
   private viewTime = 0;
   /** The two leaves of the exit door, the progress of their opening (-1 = shut) and the light behind them. */
   private readonly doorLeaves: THREE.Mesh[] = [];
   private doorOpening = -1;
-  private readonly exitLight = new THREE.PointLight(0xffc27a, 0, 14, 1.6);
   private readonly rain: Rain;
   private readonly sky: Sky;
   private readonly petals: Petals | undefined;
@@ -177,10 +184,13 @@ export class SceneView {
     this.camera.add(this.viewModel.root);
     this.body = new PlayerBody(this.shurikenGeometry, this.shurikenMaterial);
     this.scene.add(this.body.root);
+    // People and loose things only: they move. The level and the plants have most of the triangles.
+    markLanternCasters(this.body.root);
     const heroTemplate = characters.get('hero');
     if (heroTemplate) {
       this.hero = new HeroView(heroTemplate, this.shurikenGeometry, this.shurikenMaterial);
       this.scene.add(this.hero.root);
+      markLanternCasters(this.hero.root);
     }
     this.sky = new Sky(game.level.environment);
     this.key = this.buildEnvironment();
@@ -222,6 +232,13 @@ export class SceneView {
   }
 
   private applyQuality(): void {
+    if (this.lampField) {
+      this.scene.remove(this.lampField);
+      this.lampField.dispose();
+    }
+    this.lanternShadows = new LanternShadows(this.lamps.slice(0, this.game.level.lights.length), this.quality.lanternShadows);
+    this.lampField = new LampField(this.lamps, this.lanternShadows.shadows);
+    this.scene.add(this.lampField);
     this.key.shadow.mapSize.set(this.quality.shadowMap, this.quality.shadowMap);
     this.rain.setAmount(this.quality.particles);
     if (this.petals) this.petals.object.count = Math.round(this.game.level.environment.petals!.count * this.quality.particles);
@@ -324,11 +341,13 @@ export class SceneView {
     this.viewTime += dt;
     viewClock.value = this.viewTime;
     this.shake = Math.max(0, this.shake - dt * 1.9);
-    for (const l of this.lights) {
-      if (l.flicker <= 0) continue;
-      const wave = Math.sin(this.viewTime * 11 + l.phase) * 0.6 + Math.sin(this.viewTime * 23.7 + l.phase * 2.3) * 0.4;
-      l.light.intensity = l.base * (1 + wave * 0.18 * l.flicker);
-    }
+    this.game.level.lights.forEach((def, i) => {
+      const phase = i * 1.7;
+      const wave = Math.sin(this.viewTime * 11 + phase) * 0.6 + Math.sin(this.viewTime * 23.7 + phase * 2.3) * 0.4;
+      this.lamps[i]!.intensity = def.intensity * (1 + wave * 0.18 * (def.flicker ?? 0));
+    });
+    const player = this.game.world.need(this.game.player, CTransform);
+    this.lanternShadows.update(this.focus.set(player.x, player.y, player.z), dt);
     if (this.doorOpening >= 0 && this.doorOpening < 1) {
       this.doorOpening = Math.min(1, this.doorOpening + dt / DOOR_SECONDS);
       const k = this.doorOpening * this.doorOpening * (3 - 2 * this.doorOpening);
@@ -373,8 +392,8 @@ export class SceneView {
   }
 
   private readonly lightLevel = (i: number): number => {
-    const l = this.lights[i]!;
-    return l.base > 0 ? l.light.intensity / l.base : 1;
+    const base = this.game.level.lights[i]!.intensity;
+    return base > 0 ? this.lamps[i]!.intensity / base : 1;
   };
 
   /** The shadow map goes along with the camera, in steps of whole pixels of the map: the edges of the shadows stay still. */
@@ -585,7 +604,6 @@ export class SceneView {
       this.scene.add(leaf);
     }
     this.exitLight.position.set(exit.zone.pos[0], y + 0.4, exit.zone.pos[2]);
-    this.scene.add(this.exitLight);
     if (this.game.exitOpen) {
       this.doorOpening = 0.999;
       this.exitLight.intensity = 26;
@@ -676,6 +694,7 @@ export class SceneView {
         object.receiveShadow = true;
       }
     }
+    markLanternCasters(object);
     this.dynamicRoot.add(object);
     if (this.debugFlags.skeleton && animator) this.setDebug({});
     return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, weapon, spin: 0, lying: 0 };
@@ -909,12 +928,10 @@ export class SceneView {
     this.scene.add(...built.meshes);
     this.scene.add(buildScenery(this.game.level.models, this.models));
     this.sharedMaterials.push(...built.materials);
-    this.game.level.lights.forEach((def, i) => {
-      const light = new THREE.PointLight(def.color, def.intensity, def.range, 2);
-      light.position.set(...def.pos);
-      this.scene.add(light);
-      this.lights.push({ light, base: def.intensity, flicker: def.flicker ?? 0, phase: i * 1.7 });
-    });
+    for (const { pos, color, intensity, range } of this.game.level.lights) {
+      this.lamps.push({ position: new THREE.Vector3(...pos), color: new THREE.Color(color), intensity, range, decay: 2 });
+    }
+    this.lamps.push(this.exitLight);
   }
 }
 

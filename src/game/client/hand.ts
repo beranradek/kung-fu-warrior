@@ -268,7 +268,10 @@ export class Hand {
       ? sharedMaterial
       : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64, color: tint });
     this.mesh = new THREE.SkinnedMesh(geometry, material);
-    this.mesh.frustumCulled = false;
+    // Bounds for all poses of the fingers: a little more than the open hand.
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    this.mesh.boundingSphere = geometry.boundingSphere!.clone();
+    this.mesh.boundingSphere.radius *= 1.3;
     const wrist = new THREE.Bone();
     const bones = [wrist];
     this.thumbRest = this.mirrored(thumbFrame());

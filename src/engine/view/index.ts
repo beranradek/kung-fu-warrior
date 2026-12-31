@@ -6,3 +6,4 @@ export * from './pipeline.ts';
 export * from './model.ts';
 export * from './rig.ts';
 export * from './footing.ts';
+export * from './lampField.ts';

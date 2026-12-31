@@ -70,6 +70,9 @@ export interface CharacterTemplate {
   instantiate(): THREE.Object3D;
 }
 
+/** Radius of the space of a person in any pose, as a part of its height: a body that falls goes away from its place. */
+const REACH = 1.4;
+
 let proceduralClips: Record<string, THREE.AnimationClip> | undefined;
 
 /** Loads a character once. Instances are cheap copies. */
@@ -90,16 +93,31 @@ export async function loadCharacter(def: CharacterDef): Promise<CharacterTemplat
   gltf.scene.traverse((o) => {
     o.castShadow = true;
     o.receiveShadow = true;
-    o.frustumCulled = false;
   });
   if (def.scale) gltf.scene.scale.setScalar(def.scale);
+  const reach = new THREE.Box3().setFromObject(gltf.scene, true).max.y * REACH;
   const propMaterials = new Map<number, THREE.MeshStandardMaterial>();
   const instantiate = (): THREE.Object3D => {
     const root = cloneSkinned(gltf.scene);
+    setReach(root, reach);
     for (const prop of def.props ?? []) attachProp(root, prop, propMaterials, def.id);
     return root;
   };
   return { def, clips, instantiate };
+}
+
+/**
+ * Sets the space that the body can fill in any pose: a sphere around the middle of the standing person. The bounds of the geometry
+ * are those of the rest pose, and without bounds each person would be drawn for each view, also behind the camera.
+ */
+function setReach(root: THREE.Object3D, reach: number): void {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, reach / REACH / 2, 0), reach)
+      .applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+  });
 }
 
 function attachProp(root: THREE.Object3D, prop: BoneProp, materials: Map<number, THREE.MeshStandardMaterial>, id: string): void {
