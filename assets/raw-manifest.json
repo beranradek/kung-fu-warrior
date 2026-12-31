@@ -2,6 +2,101 @@
  "version": 1,
  "files": [
   {
+   "path": "accad/Male2_bvh.zip",
+   "bytes": 7242625,
+   "sha256": "f30dc56f8557d4b9f1bd6b8b0c4218c076471de0a9c1a20f3bc4a8b776cc14b1"
+  },
+  {
+   "path": "accad/male2/Male2_A1_Stand.bvh",
+   "bytes": 71415,
+   "sha256": "c73f9f931ee72a5241fe8537ba48a6e70a8fa7f7f011431e3012d5247fb1d077"
+  },
+  {
+   "path": "accad/male2/Male2_D1_StandToReady.bvh",
+   "bytes": 56058,
+   "sha256": "1aeebbc888da69fb55128aabff7138e351d0677b3d1ebefb20aa5383aab61e93"
+  },
+  {
+   "path": "accad/male2/Male2_E10_SideStepRight.bvh",
+   "bytes": 38090,
+   "sha256": "3c3c48c4d1e46abc710e1def8b79de305679f5355624adfa37fb1aab8eea2560"
+  },
+  {
+   "path": "accad/male2/Male2_E11_BackfistLeft.bvh",
+   "bytes": 45390,
+   "sha256": "9a89f5caae02180d8ae072c86ada632643703f661a2fc4e86359d5b27f8da6d8"
+  },
+  {
+   "path": "accad/male2/Male2_E11_BlockLeftHigh.bvh",
+   "bytes": 51693,
+   "sha256": "5d236f72108468793d87242c7c99e30e496e0ea7a3434922a77276265913e629"
+  },
+  {
+   "path": "accad/male2/Male2_E12_BackfistRight.bvh",
+   "bytes": 45720,
+   "sha256": "7d7fa25ab473df8157c3aaced8b9921331fcf5f4370b801970ee07ca4a02b8ee"
+  },
+  {
+   "path": "accad/male2/Male2_E13_BlockRightHigh.bvh",
+   "bytes": 58843,
+   "sha256": "96f498f3a35ac48f5ff39a5a0e8d710a53f30d33b08c96408768f3fa2cea6c4f"
+  },
+  {
+   "path": "accad/male2/Male2_E15_BlockLeftMiddle.bvh",
+   "bytes": 44651,
+   "sha256": "9eee39120ea28845c7a144cb25d50761d1e8da34ab6111ef5a633978398ac5c8"
+  },
+  {
+   "path": "accad/male2/Male2_E17_BlockMiddleHigh.bvh",
+   "bytes": 48312,
+   "sha256": "c76ee127d998606d1491bfdd83aca5223291c56e78003b80ece30d741f88f2a3"
+  },
+  {
+   "path": "accad/male2/Male2_E19_DodgeLeft.bvh",
+   "bytes": 49339,
+   "sha256": "6939bd3ce70ee223ccc416cf34e0036e54337d64b9485e6b53bb91b07b30a7c2"
+  },
+  {
+   "path": "accad/male2/Male2_E20_DodgeRight.bvh",
+   "bytes": 53296,
+   "sha256": "bf2a21299cce1d4594f74eef6c4b80400bc42cc266a632e554e698b400cb57c9"
+  },
+  {
+   "path": "accad/male2/Male2_E3_Advance.bvh",
+   "bytes": 112236,
+   "sha256": "a75c868714caf4dabe72004340e9b70c83f9d303a2eab15956b47a1493faaee5"
+  },
+  {
+   "path": "accad/male2/Male2_E8_Bounce.bvh",
+   "bytes": 136365,
+   "sha256": "aed685fc753f8d260002fe4b75f615e4f4638029fc48ccf5ae1c2bfcdeaa6438"
+  },
+  {
+   "path": "accad/male2/Male2_E9_SideStepLeft.bvh",
+   "bytes": 43880,
+   "sha256": "8af9c36343fdbe30aae7bf4de5052503009b8fc1f700fcbbf4124c12d525e3a4"
+  },
+  {
+   "path": "accad/male2/Male2_G17_PushKickLeft.bvh",
+   "bytes": 84112,
+   "sha256": "400caebbd55732462ad93bab20cc34024fe9e6bde399b3e9395beade3c79986c"
+  },
+  {
+   "path": "accad/male2/Male2_G18_PushKickRight.bvh",
+   "bytes": 54876,
+   "sha256": "dd9681292f5a0af6427f3361f607b562f57bf75dcf96ccffcc3d911f3ac5865e"
+  },
+  {
+   "path": "accad/male2/Male2_G1_SidekickLeadingLeft.bvh",
+   "bytes": 53419,
+   "sha256": "4b3f04e20fcbb67ab734c9714284d1e8899c503cc82770d0619acec70857ab63"
+  },
+  {
+   "path": "accad/male2/Male2_G3_SidekickLeadingRight.bvh",
+   "bytes": 38631,
+   "sha256": "0d21dd0f27a88b95b4b475eb33915113ad47f598945db7b0f5daa2c845269f33"
+  },
+  {
    "path": "meshy/archer-stairs/anim.glb",
    "bytes": 5779976,
    "sha256": "d059bca86155db4f1773a071fb74d118fff13a9b5889d835c160b475ee79156a"

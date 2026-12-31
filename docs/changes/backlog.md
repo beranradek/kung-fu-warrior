@@ -17,7 +17,8 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-Nothing in progress.
+- [ ] [WIP 50%] Surface maps for characters and levels, motion capture clips, anti-aliasing, quality presets
+  ([spec](2026-12-31-surface-detail/spec.md), [plan](2026-12-31-surface-detail/plan.md))
 
 ## Next: Characters and assets
 
