@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { reliefMap } from './relief.ts';
+import type { Relief } from './relief.ts';
 
 type Painter = (g: CanvasRenderingContext2D, size: number, rand: () => number) => void;
 
@@ -416,11 +418,56 @@ const PAINTERS: Record<string, Painter> = {
 /** Size of one texture repeat in metres, for world-space UVs of static geometry. */
 export const TILE_METRES: Record<string, number> = {
   ground: 4, plaster: 4, wood: 1.6, door: 2, roof: 2.4, stone: 2, paper: 1.8, granite: 3, rubble: 2.6, ashlar: 3.6, cobble: 2,
-    slate: 2.4, timber: 2.8, grass: 3,
-  sand: 12, glass: 1.2,
+  slate: 2.4, timber: 2.8, grass: 3, sand: 12, glass: 1.2,
+};
+
+/** Relief of the level materials. `joint` lies between the brightness of the joints and of the stones of the painter above. */
+const RELIEFS: Record<string, Relief> = {
+  ground: { joint: 162, depth: 2.6, edge: 5, tilt: 0.05, grain: 2.6, waves: 2, vary: 0.22, jointRough: 1.4 },
+  stone: { joint: 152, depth: 3.4, edge: 6, tilt: 0.06, grain: 3, waves: 2, vary: 0.15, jointRough: 1.2 },
+  granite: { joint: 142, depth: 3.6, edge: 7, tilt: 0.12, grain: 3.4, waves: 2, vary: 0.15, jointRough: 1.2 },
+  rubble: { joint: 126, depth: 7, edge: 20, tilt: 0.14, grain: 3.4, waves: 2, vary: 0.15, jointRough: 1.2 },
+  ashlar: { joint: 136, depth: 2.6, edge: 5, tilt: 0.06, grain: 4.5, waves: 1.2, vary: 0.15, jointRough: 1.2 },
+  cobble: { joint: 98, depth: 7, edge: 18, tilt: 0.12, grain: 2.5, waves: 1, vary: 0.25, jointRough: 1.4 },
+  // Beams stand out of the plaster.
+  timber: { joint: 130, depth: -3, edge: 5, grain: 2, waves: 2.5 },
+  plaster: { depth: 3, waves: 2 },
+  wood: { joint: 135, depth: 2.4, edge: 4, tilt: 0.05, grain: 3.5, vary: 0.2, jointRough: 1.3 },
+  door: { depth: 4 },
+  roof: { depth: 22 },
+  slate: { depth: 14 },
+  sand: { depth: 10 },
 };
 
 const cache = new Map<string, THREE.CanvasTexture>();
+
+/** Normal (red, green) and roughness (blue, 128 = 1) of a material, or undefined for a material without relief. */
+export function getRelief(name: string): THREE.CanvasTexture | undefined {
+  const key = `${name}:relief`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const relief = RELIEFS[name];
+  const source = getTexture(name)?.image as HTMLCanvasElement | undefined;
+  if (!relief || !source) return undefined;
+  const size = source.width;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const image = source.getContext('2d')!.getImageData(0, 0, size, size);
+  image.data.set(reliefMap(image.data, size, relief));
+  canvas.getContext('2d')!.putImageData(image, 0, 0);
+  const texture = repeating(canvas, THREE.NoColorSpace);
+  cache.set(key, texture);
+  return texture;
+}
+
+function repeating(canvas: HTMLCanvasElement, colorSpace: string): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = colorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 
 /** Procedural texture by material name, or undefined for materials without a texture. Textures are cached. */
 export function getTexture(name: string): THREE.CanvasTexture | undefined {
@@ -432,10 +479,7 @@ export function getTexture(name: string): THREE.CanvasTexture | undefined {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   painter(canvas.getContext('2d')!, size, lcg(name.length * 7919 + name.charCodeAt(0)));
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = name === 'puddles' ? THREE.NoColorSpace : THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
+  const texture = repeating(canvas, name === 'puddles' ? THREE.NoColorSpace : THREE.SRGBColorSpace);
   cache.set(name, texture);
   return texture;
 }

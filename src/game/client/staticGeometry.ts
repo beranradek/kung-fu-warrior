@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { color, float, materialColor, mix, normalWorld, positionWorld, smoothstep, texture, vec2 } from 'three/tsl';
+import {
+  color, float, materialColor, materialRoughness, mix, normalMap, normalWorld, positionWorld, smoothstep, texture, uv, vec2, vec3,
+} from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { stairsBoxes, stairsShape } from '../sim/index.ts';
 import type { BoxDef, DecorDef, LevelDef } from '../sim/index.ts';
-import { getTexture, TILE_METRES } from './textures.ts';
+import { getRelief, getTexture, TILE_METRES } from './textures.ts';
 import { noiseTexture } from './world/noise.ts';
 import { waterMaterial } from './world/water.ts';
 
@@ -139,7 +141,29 @@ function weathered(material: THREE.MeshStandardNodeMaterial, name: string, wetne
 }
 
 const STONE_LIKE = new Set(['ground', 'stone', 'granite', 'rubble', 'ashlar', 'cobble', 'sand']);
-const BUMPY = new Set(['stone', 'wood', 'door', 'roof', 'granite', 'rubble', 'ashlar', 'cobble', 'slate', 'sand']);
+/** Size of the puddles against the paving. */
+const PUDDLE_SCALE = 0.23;
+
+/**
+ * Normal and roughness of a material from its relief texture (one read per pixel). On wet ground the puddles are smooth, and
+ * the water in them fills the joints: the normal is flat there.
+ */
+function embossed(material: THREE.MeshStandardNodeMaterial, name: string, wetness: number): void {
+  const map = getRelief(name);
+  if (!map) return;
+  const relief = texture(map);
+  const slope = relief.rg.mul(2).sub(1);
+  let rough = relief.b.mul(255 / 128);
+  let shown = slope;
+  if (name === 'ground' && wetness > 0) {
+    const puddle = texture(getTexture('puddles')!, uv().mul(PUDDLE_SCALE)).g;
+    shown = slope.mul(smoothstep(0.08, 0.45, puddle));
+    rough = mix(1, rough, smoothstep(0.08, 0.45, puddle)).mul(puddle);
+  }
+  const up = float(1).sub(shown.dot(shown)).max(0.04).sqrt();
+  material.normalNode = normalMap(vec3(shown, up).mul(0.5).add(0.5));
+  material.roughnessNode = materialRoughness.mul(rough).clamp(0.04, 1);
+}
 
 /** `wetness` 0..1 makes surfaces smoother; the ground also gets puddles. Glow materials are brighter than white so they bloom. */
 function materialFor(name: string, wetness: number, sky: number): THREE.Material {
@@ -160,25 +184,14 @@ function materialFor(name: string, wetness: number, sky: number): THREE.Material
     vertexColors: true, map: getTexture(name) ?? null, roughness, flatShading: name === 'foliage' || name === 'boulder',
   });
   weathered(material, name, wetness);
-  // The light-and-dark pattern of the texture also works as a height map: joints and gaps catch the light.
-  if (BUMPY.has(name)) {
-    material.bumpMap = getTexture(name) ?? null;
-    material.bumpScale = name === 'roof' || name === 'slate' || name === 'cobble' ? 3 : 1.5;
-  }
+  embossed(material, name, wetness);
   if (name === 'paper' || name === 'glass') {
     // Paper screens are lit from behind.
     material.emissive.setHex(0xffb870);
     material.emissiveMap = getTexture(name) ?? null;
     material.emissiveIntensity = name === 'glass' ? 0.9 : 1.6;
   }
-  if (name === 'ground' && wetness > 0) {
-    const puddles = getTexture('puddles')!;
-    puddles.repeat.set(0.23, 0.23);
-    material.roughnessMap = puddles;
-    material.roughness = 1 - wetness * 0.55;
-    material.bumpMap = getTexture('ground') ?? null;
-    material.bumpScale = 1.5;
-  }
+  if (name === 'ground' && wetness > 0) material.roughness = 1 - wetness * 0.55;
   return material;
 }
 
