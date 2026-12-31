@@ -11,6 +11,12 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] Surface detail and quality: normal and roughness maps for all characters and level materials, six motion capture clips
+  (side kick, backfist, push kick, block, dodge, light stance) with a guard rule for brawlers and ninjas, SMAA in place of
+  multisampling, presets low/medium/high; the default is 7 to 21 % faster on the GPU than before
+  ([spec](completed/2026-12-31-surface-detail/spec.md), [plan](completed/2026-12-31-surface-detail/plan.md))
+- [x] [DONE 100%] Bugfix: light sparks at bright edges (lantern caps, blades) came from multisampled normals in the reflections; gone
+- [x] [DONE 100%] The `smoke` check no longer fails by chance on a busy machine (the player hides first; keys wait for game ticks)
 - [x] [DONE 100%] Living world: black shogun in a sakura garden (last level `sakura`), score, villagers, stealth (key X), open houses,
   sky with sun, clouds and birds, rich plants, statues, fountain, koi ponds, older hero, Tide Rock look (cloister garden, sea, walls,
   light effects) ([spec](completed/2026-12-31-living-world/spec.md), [plan](completed/2026-12-31-living-world/plan.md))

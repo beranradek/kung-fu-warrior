@@ -17,8 +17,7 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-- [ ] [WIP 50%] Surface maps for characters and levels, motion capture clips, anti-aliasing, quality presets
-  ([spec](2026-12-31-surface-detail/spec.md), [plan](2026-12-31-surface-detail/plan.md))
+Nothing in progress.
 
 ## Next: Characters and assets
 
@@ -26,17 +25,18 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
 - [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
 - [ ] [BACKLOG 0%] Skinned first-person forearms (now rigid cylinders); first-person view of the low sweep (the leg is below the view)
-- [ ] [BACKLOG 0%] Enemy detail: knock-down clips for a hard hit, block and dodge moves (`Quick_Step_and_Spin_Dodge` is in the raw file)
+- [ ] [BACKLOG 0%] More motion capture clips: knock-down for a hard hit, more blocks, dodge to the other side (149 ACCAD files are in `assets-raw/accad`)
+- [ ] [BACKLOG 0%] Trial: a base mesh from MPFB2 (Blender) with a better face and hands; ragdolls for dead enemies
+- [ ] [BACKLOG 0%] `tools/meshy.ts`: check the API version before March 2027 (the v1 API ends then)
 - [ ] [BACKLOG 0%] Thrust attack (the Meshy thrust clip holds the blade up); mirrored backward run for the back-left direction
 
 ## Next: Visual quality (target: dense, detailed night scene with reflections)
 
 - [ ] [BACKLOG 0%] Buildings and walls as detailed models (Meshy or modular kit) in place of textured boxes
-- [ ] [BACKLOG 0%] Anti-aliasing with post-processing (TRAA/SMAA); shadows from point lights (lanterns cast no shadows now)
-- [ ] [BACKLOG 0%] PBR texture sets (normal, roughness) for ground, plaster, wood, roof; decals (moss, cracks, leaves)
+- [ ] [BACKLOG 0%] Shadows from point lights (lanterns cast no shadows now)
+- [ ] [BACKLOG 0%] Decals (moss, cracks, leaves); surface maps for props and statues
 - [ ] [BACKLOG 0%] More light sources with light budget: hanging lanterns, window light, light cookies; rain splashes and ripples
 - [ ] [BACKLOG 0%] Hills and ground foliage as detailed models; volumetric fog around lights; lit windows of the stone lanterns
-- [ ] [BACKLOG 0%] Quality presets (low/medium/high) with measured frame budgets
 
 ## Next: Gameplay
 

@@ -177,6 +177,20 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - The ground of a level must have a hole or be lower than the pond bed (`groundWithPond`), or it covers the fish.
 - `house()` can have a depth on the side of the square: check the position of plants, statues and villagers with `world.test.ts`.
 - Frame time: `renderMs` of `perf` is CPU time only, and the frame rate of the live loop is noise when other programs use the GPU.
-  Compare two builds in one browser in harness mode and wait for `device.queue.onSubmittedWorkDone()` after each frame.
+  Compare two builds in turns in one browser (harness mode, two frames in flight). Read the GPU time of the Chrome GPU process from
+  `/proc/<pid>/fdinfo` (`drm-engine-render`): other programs do not count. Use only rounds with the GPU at full clock
+  (`gt_act_freq_mhz`).
 - Meshy makes people too young and with large heads: give an age, "realistic adult proportions with a small head", and look at the
   preview before you pay for the texture and the rig.
+
+## Surface maps, motion capture, anti-aliasing (2026-12-31)
+
+- No multisampling together with the extra render targets: averaged normals at edges give light sparks in the reflections, and it
+  costs about a fifth of the frame. The canvas needs none either (`antialias: false`), it gets one full-screen image.
+- `fxaa` and `smaa` need the tone-mapped picture: `outputColorTransform = false` and `renderOutput()` before them. Give them a
+  `convertToTexture()` of your own and dispose it: nothing else frees it.
+- No TRAA: with a still camera it fades rain, sparks and other fast thin things away. Test such effects with a still and a moving camera.
+- The zero pose of the ACCAD files is not a T pose. Compare skeletons in the standing pose (`A1_Stand`), never in the zero pose.
+- A strike clip that is longer than the fighting distance goes through the target: use `shift` in `MOCAP`.
+- An enemy is most of the time in wind-up or stagger. A guard that is possible only in `chase` almost never occurs: count such events
+  in a simulated fight before you look at pictures.

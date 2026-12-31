@@ -60,6 +60,8 @@ These documents serve as a living up-to-date implementation log for the project.
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
+| `tools/surface.ts` | Normal, roughness and metalness maps of a character from its colour texture |
+| `tools/mocap.ts` | Motion capture (BVH) -> clips for the rigs of the game |
 | `tools/backup.ts` | Backup of raw assets: manifest with checksums, push, verify, pull |
 | `public/` | Runtime assets served as they are (`/characters/<name>.glb`) |
 | `docs/research` | Research reports that the architecture is based on |
@@ -127,6 +129,12 @@ flowchart LR
   -> `npm run assets` -> entry in `propModels` -> `models` in the level definition (+ a blocker for collision).
 - Look of a level (sky, light, rain, wetness, bloom, reflections, ambient occlusion) is data: `EnvironmentDef` in
   `src/game/sim/level.ts`. Point lights are `lights` (`LightDef`) in the level definition.
+- Surface maps of a character: `surface` of the asset entry (`outfit`: cloth or armour, `relief`). Level materials: `RELIEFS` in
+  `textures.ts` (made in the browser by `relief.ts`; normal in red and green, roughness in blue, one texture read per pixel).
+- Clips from motion capture: entry in `MOCAP` (`tools/assets.ts`: file, part, `aim` of a strike, `turn`, `loop`, `shift`) -> `mocap` of
+  the character -> `clips` in `characters.ts`. Raw files: `assets-raw/accad/`. License and credit: `CREDITS.md` and the help panel.
+- Picture quality: `QUALITIES` in `quality.ts` (low, medium = default, high). The player selects it in the help panel; address
+  `quality=low`, CLI `--quality low`. New effects need a value for each preset. Medium must not get slower.
 - Clips from other rigged models: `borrowedClips`. Clips that move the body: `inPlace` or `fromRoot` (gotchas). Prompts of generated
   models: `assets/recipes/`.
 - Raw files backup: `npm run backup -- manifest | status | push <dir> | verify <dir> | pull <dir>`.
@@ -148,6 +156,8 @@ flowchart LR
   the state `search`. Villagers: `systems/villager.ts`, places in `villagers` of the level. Moves and rage of the boss are data
   (`moves`, `rage` in `EnemyKinds`). Numbers of all rules: `tuning.ts`.
 - Score and stealth pause go to the next level in the page address (`score`, `hide`), like health and stars.
+- Guard of an enemy (block, dodge): `defence` in `EnemyKinds`, rule in `systems/defence.ts`, clips `block` and `dodge`. The clip
+  `ready` is the stance in a fight. `attack`, `attack2`, `attack3` of a kind come in turn.
 - Enemy kinds: numbers in `EnemyKinds` (`src/game/sim/tuning.ts`), model and clips in `characters.ts`, weapon and hands in
   `enemyGear` (same file). Strikes of the player: `StrikeKind` (sim), `STRIKES` in `heroView.ts`, poses in `viewModel.ts`.
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
