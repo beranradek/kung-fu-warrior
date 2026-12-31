@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { color, float, max, mix, normalize, positionLocal, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { keepOutOfSurfaceBuffers } from '../../../engine/view/index.ts';
 import type { EnvironmentDef, SkyDef } from '../../sim/index.ts';
 import { lcg, noiseTexture, viewClock } from './noise.ts';
 
@@ -88,9 +89,10 @@ function createStars(brightness: number): THREE.Points {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const material = new THREE.PointsMaterial({
+  const material = new THREE.PointsNodeMaterial({
     vertexColors: true, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
   });
+  keepOutOfSurfaceBuffers(material);
   const points = new THREE.Points(geometry, material);
   points.renderOrder = -1;
   points.frustumCulled = false;

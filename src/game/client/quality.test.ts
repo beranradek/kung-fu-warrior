@@ -21,4 +21,8 @@ describe('Quality presets', () => {
     }
     expect(pixelRatio(QUALITIES.medium, 1)).toBe(1);
   });
+
+  it('goes on when the storage is full', () => {
+    expect(() => saveQuality('low', { setItem: () => { throw new Error('full'); } })).not.toThrow();
+  });
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { keepOutOfSurfaceBuffers } from '../../engine/view/index.ts';
 
 const BOX = 26;
 const HEIGHT = 16;
@@ -30,7 +31,10 @@ export class Rain {
     this.attribute = new THREE.BufferAttribute(this.positions, 3);
     this.attribute.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('position', this.attribute);
-    const material = new THREE.LineBasicMaterial({ color: 0xaebfe0, transparent: true, opacity: 0.32, depthWrite: false, fog: false });
+    const material = new THREE.LineBasicNodeMaterial({
+      color: 0xaebfe0, transparent: true, opacity: 0.32, depthWrite: false, fog: false,
+    });
+    keepOutOfSurfaceBuffers(material);
     this.object = new THREE.LineSegments(geometry, material);
     this.object.frustumCulled = false;
     this.object.visible = count > 0;
