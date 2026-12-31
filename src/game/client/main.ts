@@ -1,5 +1,5 @@
 import { FixedStepper, TICK_DT } from '../../engine/sim/index.ts';
-import { createRenderer, loadCharacter, loadModel } from '../../engine/view/index.ts';
+import { createRenderer, loadCharacter, loadModel, simplifierReady } from '../../engine/view/index.ts';
 import type { CharacterTemplate, ModelTemplate } from '../../engine/view/index.ts';
 import { CPlayer, CTransform, Game, getLevel, WEAPONS } from '../sim/index.ts';
 import type { LevelDef, ScoreReason } from '../sim/index.ts';
@@ -84,6 +84,8 @@ async function boot(): Promise<void> {
     forceWebGL: params.get('gl') === '1', pixelRatio: harness ? 1 : undefined, antialias: params.has('scene'),
   });
 
+  // The hands are made in code and simplified.
+  await simplifierReady;
   if (params.get('scene') === 'hands') {
     window.__hands = startHandViewer(handle, canvas);
     return;

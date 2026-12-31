@@ -57,3 +57,16 @@ new build take turns in one browser.
   First 9 ticks = parry: no damage, a light enemy staggers longer than its pause after an attack.
   A new block within 24 ticks gives no parry.
 - The hero holds the weapon in a block at the place of the first-person view (`KATANA_BLOCK`, `STAFF_BLOCK`), with IK for the arms.
+
+## 6. GPU work
+
+- Survey (Intel Arc, 1280x720, medium): the sun shadow map takes about 2.5 ms and 110-140 draw calls, the reflections 2.2-2.6 ms.
+  85 % of the triangles of the street were people, and most of them were hands: 31 000 triangles for each enemy hand, 98 000 for each
+  hand of the player. Weapons were 3-5 draw calls each. CPU time follows the number of draw calls, without one hot spot.
+- Hands: `simplifyGeometry` (`src/engine/view/simplify.ts`, meshoptimizer) keeps triangles only where the form needs them: 2 400 and
+  16 000. No visible difference.
+- `bake()` joins all plain materials into one mesh (colour, roughness and metalness in the vertices). Weapons of a kind share geometry.
+- Result, old and new in turns (9 rounds): street 16.3 -> 15.5 ms, sakura 14.9 -> 13.9 ms, courtyard 13.5 -> 12.2 ms. Triangles street
+  1.49 -> 0.58 million, sakura 1.43 -> 0.92, courtyard 1.00 -> 0.61. Draw calls 262 -> 212, 285 -> 242, 171 -> 151.
+- Not done: shadow map at half rate (saves 1-1.5 ms, but the shadow of a runner lags by 10 cm); smaller bodies for the shadow map
+  (about 0.2 ms); render bundles of three.js (all objects of a bundle are drawn, also behind the camera).

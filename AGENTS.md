@@ -53,7 +53,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | Path | Contents |
 |---|---|
 | `src/engine/sim` | Reusable, pure simulation core: seeded RNG, ECS `World`, fixed stepper, state hash, physics wrapper (Rapier) |
-| `src/engine/view` | Reusable presentation: renderer set-up, characters (rig + clips), `Animator`, rig tools (layers, IK), debug draw |
+| `src/engine/view` | Reusable presentation: renderer set-up, mesh simplifier, characters (rig + clips), `Animator`, rig tools (layers, IK), debug draw |
 | `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
 | `src/game/client/world` | World view: sky, air (petals, halos, light shafts), water and koi, plants, furniture, instanced scenery |
 | `src/game/client` | Browser client: input, key bindings, help, `SceneView`, hands (`Hand`), weapons, hero model, effects, HUD, bridge |

@@ -222,3 +222,5 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - `Math.hypot` and array destructuring are very slow in loops with millions of steps: use `Math.sqrt` and flat typed arrays.
 - A program that must live longer than an Orca worker: `systemd-run --user --unit=<name> ...`. `setsid` and `nohup` do not help, because
   Orca ends the whole systemd scope of the worker. This is true also for a browser window opened with `xdg-open`.
+- Surfaces made in code (`createSkin`) have cells of one size: always pass them through `simplifyGeometry`, or a hand has more triangles
+  than a body. Look at the triangles per object group before you optimise shaders.

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { KATANA_IN_HAND } from './hand.ts';
 import type { Hand } from './hand.ts';
+import { bake } from './shapes.ts';
 
 /**
  * Weapons of the enemies. All use the frame of the katana: the hand holds the part along +Z near the origin,
@@ -128,10 +129,18 @@ const MAKERS: Record<WeaponKind, () => THREE.Group> = {
   staff: createStaff, sword: createSword, hammer: createHammer, bow: createBow, greatsword: createGreatsword,
 };
 
+const templates = new Map<WeaponKind, THREE.Group>();
+
+/** A weapon model. All weapons of a kind share their geometry. */
 export function createWeapon(kind: WeaponKind): THREE.Group {
-  const group = MAKERS[kind]();
-  group.traverse((o) => (o.castShadow = true));
-  return group;
+  let template = templates.get(kind);
+  if (!template) {
+    template = MAKERS[kind]();
+    template.traverse((o) => (o.castShadow = true));
+    bake(template);
+    templates.set(kind, template);
+  }
+  return template.clone();
 }
 
 /** Middle of the closed fist in the frame of the right hand: the weapon turns around this point. */

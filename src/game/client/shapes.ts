@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attribute } from 'three/tsl';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Helpers that build body parts and weapons from simple shapes. View-only. */
 
@@ -37,14 +38,40 @@ export function ball(material: THREE.Material, pos: Triple, radius: number, scal
   return m;
 }
 
+/** Surface values that `solidMaterial` reads from the vertices, so that parts with different plain materials are one draw call. */
+const SURFACE = 'surface';
+const solids = new Map<THREE.Side, THREE.MeshStandardNodeMaterial>();
+
+function solidMaterial(side: THREE.Side): THREE.MeshStandardNodeMaterial {
+  let material = solids.get(side);
+  if (!material) {
+    material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, side });
+    const surface = attribute<'vec2'>(SURFACE, 'vec2');
+    material.roughnessNode = surface.x;
+    material.metalnessNode = surface.y;
+    solids.set(side, material);
+  }
+  return material;
+}
+
+/** A material with one colour, one roughness and one metalness, and nothing else that the vertices cannot hold. */
+function isPlain(m: THREE.Material): m is THREE.MeshStandardMaterial {
+  const s = m as THREE.MeshStandardMaterial;
+  const maps = [
+    s.map, s.bumpMap, s.normalMap, s.roughnessMap, s.metalnessMap, s.alphaMap, s.aoMap, s.lightMap, s.displacementMap, s.envMap,
+  ];
+  return s.type === 'MeshStandardMaterial' && maps.every((m) => !m) && !s.vertexColors && !s.transparent && s.depthWrite
+    && !s.polygonOffset && s.emissive.getHex() === 0;
+}
+
 /**
- * Merges all meshes of a rigid group into one mesh per material. The group keeps its transform.
- * It cuts the draw calls of the detailed hand and weapon models.
+ * Merges all meshes of a rigid group: the ones with plain materials into one mesh, the others into one mesh per material.
+ * The group keeps its transform. It cuts the draw calls of the body and weapon models. The materials must not change later.
  */
 export function bake(group: THREE.Group): void {
   group.updateMatrixWorld(true);
   const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const byMaterial = new Map<THREE.Material, { parts: THREE.BufferGeometry[]; cast: boolean }>();
   const meshes: THREE.Mesh[] = [];
   group.traverse((o) => {
     if (o instanceof THREE.Mesh) meshes.push(o);
@@ -54,11 +81,29 @@ export function bake(group: THREE.Group): void {
     const g = source.index ? source.toNonIndexed() : source.clone();
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
-    const material = m.material as THREE.Material;
-    const list = byMaterial.get(material) ?? [];
-    list.push(g);
-    byMaterial.set(material, list);
+    const own = m.material as THREE.Material;
+    if (own === solids.get(own.side)) throw new Error('A baked part cannot be baked again');
+    const material = isPlain(own) ? solidMaterial(own.side) : own;
+    if (isPlain(own)) {
+      if (own.flatShading) g.computeVertexNormals();
+      g.deleteAttribute('uv');
+      const { count } = g.getAttribute('position');
+      const { r, g: green, b } = own.color;
+      const fill = (values: number[]): THREE.BufferAttribute =>
+        new THREE.BufferAttribute(new Float32Array(count * values.length).map((_, i) => values[i % values.length]!), values.length);
+      g.setAttribute('color', fill([r, green, b]));
+      g.setAttribute(SURFACE, fill([own.roughness, own.metalness]));
+    }
+    const entry = byMaterial.get(material) ?? { parts: [], cast: false };
+    entry.parts.push(g);
+    entry.cast ||= m.castShadow;
+    byMaterial.set(material, entry);
     m.removeFromParent();
   }
-  for (const [material, list] of byMaterial) group.add(new THREE.Mesh(mergeGeometries(list, false), material));
+  for (const [material, { parts, cast }] of byMaterial) {
+    const merged = new THREE.Mesh(mergeVertices(mergeGeometries(parts, false)), material);
+    merged.castShadow = cast;
+    group.add(merged);
+    for (const part of parts) part.dispose();
+  }
 }

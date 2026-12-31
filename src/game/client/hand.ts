@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { simplifyGeometry } from '../../engine/view/index.ts';
 import { createSkin, fingerBones } from './organic.ts';
 import type { SkinPart } from './organic.ts';
 import type { Triple } from './shapes.ts';
@@ -107,9 +108,11 @@ function restChains(): Chain[] {
   return chains;
 }
 
-/** Skin and cloth of the right hand in the rest pose, with bone weights. Built one time. */
-/** `cell` is the size of a surface cell in metres: a smaller cell gives a smoother hand with more triangles. */
-function buildGeometry(chains: Chain[], cell: number): THREE.BufferGeometry {
+/**
+ * Skin and cloth of the right hand in the rest pose, with bone weights. Built one time for each `HandDetail`.
+ * The surface has small cells of one size; the simplifier then keeps triangles only where the hand has a shape.
+ */
+function buildGeometry(chains: Chain[], { cell, triangles, error }: Detail): THREE.BufferGeometry {
   const base: SkinPart = { bones: [], blobs: [] };
   const fingers: SkinPart[] = [];
   const flush: { at: Triple; radius: number }[] = [];
@@ -152,7 +155,6 @@ function buildGeometry(chains: Chain[], cell: number): THREE.BufferGeometry {
   const cloth = createSkin({ fingers: [base], blend: 0.008, cell: cell + 0.0001, color: CLOTH, cloth: wrap, shade: 0.5 });
   const geometry = mergeGeometries([skin, cloth], false);
   const skinCount = skin.getAttribute('position').count;
-  geometry.userData.skinCount = skinCount;
 
   // Bone 0 is the wrist; then three bones for each finger and the thumb.
   const position = geometry.getAttribute('position');
@@ -187,7 +189,13 @@ function buildGeometry(chains: Chain[], cell: number): THREE.BufferGeometry {
   }
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
-  return geometry;
+  // 1 = cloth. It is only for the change of the colour, not for the GPU.
+  geometry.setAttribute('cloth', new THREE.BufferAttribute(new Uint8Array(position.count).fill(1, skinCount), 1));
+  const simple = simplifyGeometry(geometry, { triangles, error, keep: { normal: 0.01, color: 0.02, skinWeight: 0.01 } });
+  simple.userData.cloth = simple.getAttribute('cloth').array;
+  simple.deleteAttribute('cloth');
+  geometry.dispose();
+  return simple;
 }
 
 function mirror(source: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -206,9 +214,18 @@ function mirror(source: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 let chainsCache: Chain[] | undefined;
-/** `high` is for the hands of the player, close to the camera. `low` has about a third of the triangles, for other characters. */
+/** `high` is for the hands of the player, close to the camera. `low` is for other characters: less than the body of its owner has. */
 export type HandDetail = 'high' | 'low';
-const CELL: Record<HandDetail, number> = { high: 0.0014, low: 0.0025 };
+interface Detail {
+  /** Size of a surface cell before the simplifier (metres), wanted number of triangles and largest error (metres). */
+  cell: number;
+  triangles: number;
+  error: number;
+}
+const DETAILS: Record<HandDetail, Detail> = {
+  high: { cell: 0.0014, triangles: 16000, error: 0.0004 },
+  low: { cell: 0.0025, triangles: 2400, error: 0.0008 },
+};
 const geometryCache = new Map<string, THREE.BufferGeometry>();
 
 const clothCache = new Map<string, THREE.BufferGeometry>();
@@ -218,7 +235,7 @@ function handGeometry(side: 1 | -1, cloth?: number, detail: HandDetail = 'high')
   chainsCache ??= restChains();
   const right = `1:${detail}`;
   const own = `${side}:${detail}`;
-  if (!geometryCache.has(right)) geometryCache.set(right, buildGeometry(chainsCache, CELL[detail]));
+  if (!geometryCache.has(right)) geometryCache.set(right, buildGeometry(chainsCache, DETAILS[detail]));
   if (!geometryCache.has(own)) geometryCache.set(own, mirror(geometryCache.get(right)!));
   const base = geometryCache.get(own)!;
   if (cloth === undefined || cloth === CLOTH) return base;
@@ -232,7 +249,9 @@ function handGeometry(side: 1 | -1, cloth?: number, detail: HandDetail = 'high')
     const from = new THREE.Color(CLOTH);
     const to = new THREE.Color(cloth);
     const color = base.getAttribute('color').clone();
-    for (let v = base.userData.skinCount as number; v < color.count; v++) {
+    const isCloth = base.userData.cloth as Uint8Array;
+    for (let v = 0; v < color.count; v++) {
+      if (isCloth[v] === 0) continue;
       color.setXYZ(v, (color.getX(v) / from.r) * to.r, (color.getY(v) / from.g) * to.g, (color.getZ(v) / from.b) * to.b);
     }
     geometry.setAttribute('color', color);

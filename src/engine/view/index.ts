@@ -9,3 +9,4 @@ export * from './footing.ts';
 export * from './lampField.ts';
 export * from './limpBody.ts';
 export * from './ragdoll.ts';
+export * from './simplify.ts';

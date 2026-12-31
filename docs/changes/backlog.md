@@ -17,8 +17,8 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-- [ ] [WIP 62%] Better look, more moves, less GPU work: surface maps for props (done), lantern shadows (done), more motion capture
-  (done), ragdolls, marks and dust (done), weapon moves (done), GPU optimisation, MPFB2 trial, Meshy API version
+- [ ] [WIP 75%] Better look, more moves, less GPU work: surface maps for props (done), lantern shadows (done), more motion capture
+  (done), ragdolls, marks and dust (done), weapon moves (done), GPU optimisation (done), MPFB2 trial, Meshy API version
   ([spec](2026-12-31-look-and-moves/spec.md), [plan](2026-12-31-look-and-moves/plan.md))
 
 ## Next: Characters and assets

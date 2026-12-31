@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] Less GPU work: 6-8 % shorter frames, up to 60 % fewer triangles (hands without needless triangles), fewer draw
+  calls (each weapon is one) ([plan](2026-12-31-look-and-moves/plan.md))
 - [x] [DONE 100%] More moves with the weapons: heavy fourth cut of the katana, full turn of the staff, far strike out of a run, strike
   down from a jump; block with each weapon (key `.` or Insert) with a parry at the right moment
   ([plan](2026-12-31-look-and-moves/plan.md))

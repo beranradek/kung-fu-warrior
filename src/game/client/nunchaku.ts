@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { bake } from './shapes.ts';
 
 /** Length of one stick and of the chain between the sticks, in metres. */
 export const STICK_LENGTH = 0.3;
@@ -23,23 +24,19 @@ export const OTHER_STICK = {
   quaternion: new THREE.Quaternion(0, 1, 0, 0),
 };
 
-let stickGeometry: THREE.BufferGeometry | undefined;
 let linkGeometry: THREE.BufferGeometry | undefined;
-let wood: THREE.Material | undefined;
-let brass: THREE.Material | undefined;
 let steel: THREE.Material | undefined;
+let stickModel: THREE.Group | undefined;
 
 /** One stick: eight sides, thicker at the free end, a brass cap at the chain end (origin). The stick goes along +Z. */
 function createStick(): THREE.Group {
-  wood ??= new THREE.MeshStandardMaterial({ color: 0x6a3418, roughness: 0.38, flatShading: true });
-  brass ??= new THREE.MeshStandardMaterial({ color: 0xc19a45, metalness: 0.85, roughness: 0.32 });
-  if (!stickGeometry) {
-    stickGeometry = new THREE.CylinderGeometry(0.0145, 0.019, STICK_LENGTH, 8);
-    stickGeometry.rotateX(-Math.PI / 2);
-    stickGeometry.translate(0, 0, STICK_LENGTH / 2);
-  }
+  if (stickModel) return stickModel.clone();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6a3418, roughness: 0.38, flatShading: true });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc19a45, metalness: 0.85, roughness: 0.32 });
+  const rod = new THREE.CylinderGeometry(0.0145, 0.019, STICK_LENGTH, 8);
+  rod.rotateX(-Math.PI / 2).translate(0, 0, STICK_LENGTH / 2);
   const group = new THREE.Group();
-  group.add(new THREE.Mesh(stickGeometry, wood));
+  group.add(new THREE.Mesh(rod, wood));
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0158, 0.022, 12), brass);
   cap.rotation.x = Math.PI / 2;
   cap.position.z = 0.011;
@@ -53,7 +50,9 @@ function createStick(): THREE.Group {
     group.add(ring);
   }
   group.add(cap, eye);
-  return group;
+  bake(group);
+  stickModel = group;
+  return group.clone();
 }
 
 /**

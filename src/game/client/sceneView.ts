@@ -21,6 +21,7 @@ import { getTexture } from './textures.ts';
 import { HitEffects } from './effects.ts';
 import { Fall } from './fall.ts';
 import type { LastHit } from './fall.ts';
+import { bake } from './shapes.ts';
 import { surfaceOf } from './surfaces.ts';
 import { HeroView } from './heroView.ts';
 import { PlayerBody } from './playerBody.ts';
@@ -655,20 +656,23 @@ export class SceneView {
       leaf.userData = { shut: leaf.position.x, width: sx / 2 };
       leaf.castShadow = true;
       leaf.receiveShadow = true;
-      // Iron bands and a ring, on the two faces.
+      // Iron bands and a ring, on the two faces. One mesh for all of it.
+      const fittings = new THREE.Group();
       for (const h of [-0.32, 0.32]) {
         const band = new THREE.Mesh(this.unitBox, iron);
         band.scale.set(0.96, 0.05, 1.25);
         band.position.y = h;
-        leaf.add(band);
+        fittings.add(band);
       }
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 6, 16), iron);
       ring.scale.set(1 / leaf.scale.x, 1 / leaf.scale.y, 1 / leaf.scale.z);
       for (const face of [-1, 1]) {
         const r = ring.clone();
         r.position.set(-side * 0.36, -0.06, face * 0.62);
-        leaf.add(r);
+        fittings.add(r);
       }
+      bake(fittings);
+      leaf.add(fittings);
       this.doorLeaves.push(leaf);
       this.scene.add(leaf);
     }
