@@ -123,7 +123,11 @@ export interface AttackMove {
 /** Guard of an enemy against strikes of the player. */
 export interface EnemyDefence {
   act: 'block' | 'dodge';
-  /** It stops each N-th strike that it could stop. */
+  /**
+   * The guard goes up for the strike with number `first`, then for each `every`-th one. Only strikes that it could stop count.
+   * The guard stays up for `ticks`: a quick second strike can meet the same guard.
+   */
+  first: number;
   every: number;
   /** Time that the guard is up. */
   ticks: number;
@@ -178,8 +182,8 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
   ninja: {
     radius: 0.32, height: 1.72, hp: 60, speed: 5.2, patrolSpeed: 0.75, attackRange: 1.6, hitRange: 2.0, damage: 9,
     windup: 13, recover: 26, stagger: 22, staggerFrom: 1, knock: 1.3, points: 120,
-    // Quick on its feet: only wide or far strikes catch it.
-    defence: { act: 'dodge', every: 2, ticks: 28, through: 0,
+    // Quick on its feet: only wide or far strikes catch it. It dodges the first cut, because two cuts in a row kill it.
+    defence: { act: 'dodge', first: 1, every: 2, ticks: 28, through: 0,
       stops: ['katana', 'nunchaku', 'staff', 'jab', 'cross', 'backfist', 'palms', 'elbow', 'front', 'side'] },
   },
   brute: {
@@ -190,7 +194,7 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
     radius: 0.35, height: 1.85, hp: 90, speed: 3.9, patrolSpeed: 1.0, attackRange: 1.25, hitRange: 1.65, damage: 8,
     windup: 14, recover: 16, stagger: 16, staggerFrom: 1, knock: 1, points: 90,
     // Bare forearms stop bare hands, not a weapon or a kick.
-    defence: { act: 'block', every: 2, ticks: 26, through: 0.25, stops: ['jab', 'cross', 'backfist', 'palms'] },
+    defence: { act: 'block', first: 2, every: 2, ticks: 26, through: 0.25, stops: ['jab', 'cross', 'backfist', 'palms'] },
   },
   archer: {
     radius: 0.35, height: 1.8, hp: 70, speed: 3.0, patrolSpeed: 0.9, attackRange: 15, hitRange: 30, damage: 10,

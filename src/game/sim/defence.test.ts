@@ -29,7 +29,7 @@ const ninja = EnemyKinds.ninja!;
 
 describe('Enemy defence', () => {
   it('blocks a hand strike: little damage, no stop, no hit for the score', async () => {
-    const f = await fight('brawler', brawler.defence!.every - 1);
+    const f = await fight('brawler', brawler.defence!.first - 1);
     f.run(1, { attack: true });
     expect(f.enemy.state).toBe('guard');
     f.run(Tuning.fists.windup);
@@ -48,7 +48,7 @@ describe('Enemy defence', () => {
   });
 
   it('does not stop a kick with the guard of a brawler', async () => {
-    const f = await fight('brawler', brawler.defence!.every - 1);
+    const f = await fight('brawler', brawler.defence!.first - 1);
     f.run(1, { kick: true });
     f.enemy.state = 'guard';
     f.run(Tuning.kick.windup);
@@ -57,7 +57,7 @@ describe('Enemy defence', () => {
   });
 
   it('lets a ninja step aside from a cut, but not from the spin of the nunchaku', async () => {
-    const f = await fight('ninja', ninja.defence!.every - 1);
+    const f = await fight('ninja', ninja.defence!.first - 1);
     const from = f.x();
     f.run(Tuning.katana.windup + 1, { weapon: 'katana', attack: true });
     expect(f.hp()).toBe(ninja.hp);
@@ -79,5 +79,28 @@ describe('Enemy defence', () => {
     hidden.game.world.need(hidden.game.player, CPlayer).stealth = 100;
     hidden.run(1, { attack: true });
     expect(hidden.enemy.threats).toBe(1);
+  });
+
+  it('lets a fresh ninja dodge the first cut of the katana, and not all of them', async () => {
+    const f = await fight('ninja', 0);
+    let dodges = 0;
+    let before = '';
+    for (let i = 0; i < 300 && f.enemy.state !== 'dead'; i++) {
+      f.run(1, { weapon: 'katana', attack: true });
+      if (f.enemy.state === 'guard' && before !== 'guard') dodges++;
+      before = f.enemy.state;
+    }
+    expect(dodges).toBeGreaterThan(0);
+    expect(f.enemy.hits).toBeGreaterThan(0);
+  });
+
+  it('does not raise a guard behind a wall', async () => {
+    const f = await fight('brawler', brawler.defence!.first - 1);
+    const p = f.game.world.need(f.game.player, CTransform);
+    f.game.physics.addStaticBox(f.game.world.create(), { x: p.x, y: p.y + 1, z: p.z - 0.7 }, { x: 2, y: 2, z: 0.1 });
+    f.run(2);
+    f.enemy.state = 'recover';
+    f.run(1, { attack: true });
+    expect(f.enemy.threats).toBe(brawler.defence!.first - 1);
   });
 });

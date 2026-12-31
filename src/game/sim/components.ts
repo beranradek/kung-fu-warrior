@@ -80,7 +80,7 @@ export interface Enemy {
   attacks: number;
   /** Number of hits that the enemy took. Fewer hits give more points. */
   hits: number;
-  /** Number of strikes that the enemy could stop with its guard. It stops each `EnemyDefence.every`-th one. */
+  /** Number of strikes that the enemy could stop with its guard. `EnemyDefence` says which of them it stops. */
   threats: number;
   /** Index in `EnemyKindDef.moves` of the attack that runs now. */
   move: number;

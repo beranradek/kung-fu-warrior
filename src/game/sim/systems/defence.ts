@@ -1,8 +1,9 @@
+import { Layer } from '../../../engine/sim/index.ts';
 import type { Entity } from '../../../engine/sim/index.ts';
 import { CEnemy, CPlayer, CTransform } from '../components.ts';
 import type { StrikeKind } from '../components.ts';
 import type { GameContext } from '../context.ts';
-import { enemyKind, Tuning } from '../tuning.ts';
+import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
 import { setEnemyState } from './damage.ts';
 
 /**
@@ -10,7 +11,8 @@ import { setEnemyState } from './damage.ts';
  * strike lands. It stops only the strikes in `EnemyDefence.stops`: a kick or a heavy weapon gets through a block.
  */
 export function raiseGuards(ctx: GameContext, strike: StrikeKind, range: number): void {
-  if (ctx.world.need(ctx.player, CPlayer).stealth > 0) return;
+  const player = ctx.world.need(ctx.player, CPlayer);
+  if (player.stealth > 0) return;
   const cfg = Tuning.enemy;
   const pt = ctx.world.need(ctx.player, CTransform);
   for (const [entity, enemy] of ctx.world.each(CEnemy)) {
@@ -26,8 +28,14 @@ export function raiseGuards(ctx: GameContext, strike: StrikeKind, range: number)
     const dist = Math.hypot(dx, dz);
     if (dist > range + kind.radius + cfg.guardMargin || Math.abs(t.y - pt.y) > 1.5) continue;
     if (dist > 0.01 && (-Math.sin(pt.yaw) * dx - Math.cos(pt.yaw) * dz) / dist < cfg.guardArc) continue;
+    // A strike at a wall is no danger for an enemy behind it.
+    const eye = { x: pt.x, y: pt.y + eyeHeight(player.crouch), z: pt.z };
+    const dy = t.y + kind.height * 0.6 - eye.y;
+    const way = Math.hypot(dx, dy, dz) || 1;
+    const to = { x: dx / way, y: dy / way, z: dz / way };
+    if (ctx.physics.raycast(eye, to, way, ctx.player, Layer.World | Layer.Prop)) continue;
     enemy.threats++;
-    if (enemy.threats % defence.every !== 0) continue;
+    if (enemy.threats < defence.first || (enemy.threats - defence.first) % defence.every !== 0) continue;
     if (defence.act === 'dodge') {
       // A quick step to the left side of the enemy.
       enemy.knockX = -Math.cos(t.yaw) * cfg.dodgeSpeed;
