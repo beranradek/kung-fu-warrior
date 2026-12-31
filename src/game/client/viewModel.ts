@@ -139,6 +139,12 @@ const GUARD_REAR: Pose = [-0.21, -0.25, -0.4, 1.0, -0.2, 1.5];
 const PUNCH_OUT: Pose = [-0.035, -0.1, -0.84, 0.1, 0.1, 1.5];
 const BACKFIST_WIND: Pose = [0.02, -0.14, -0.36, 0.5, -1.0, 1.4];
 const BACKFIST_OUT: Pose = [-0.1, -0.06, -0.72, 0.75, 0.5, 1.75];
+/** Hook: the fist goes out to the side, then across the front with the elbow high and the palm down. */
+const HOOK_WIND: Pose = [-0.36, -0.16, -0.44, 0.4, -0.35, 1.2];
+const HOOK_OUT: Pose = [0.05, -0.08, -0.6, 0.1, -1.15, 0.35];
+/** Uppercut: the fist goes down, then up in front of the face with the palm to the player. */
+const UPPERCUT_WIND: Pose = [-0.2, -0.42, -0.34, 0.5, -0.1, 2.4];
+const UPPERCUT_OUT: Pose = [-0.03, 0.03, -0.6, 1.45, 0, 3.0];
 const PALM_WIND: Pose = [-0.16, -0.22, -0.36, 1.15, 0, 0.5];
 const PALM_OUT: Pose = [-0.115, -0.1, -0.74, 1.32, 0, 0.22];
 const ELBOW_WIND: Pose = [-0.34, -0.2, -0.3, 0.55, -0.4, 1.1];
@@ -882,6 +888,17 @@ export class ViewModel {
         mix(GUARD_REAR, ELBOW_WIND, wind, right);
         if (k > 0) mix(right, ELBOW_END, k, right);
         this.elbowLead = k;
+        mix(GUARD_LEAD, GUARD_REAR, k * 0.8, left);
+      } else if (strike === 'hook') {
+        const wind = smooth(clamp01(u / 0.14)) * (1 - smooth(clamp01((u - 0.14) / 0.12)));
+        mix(GUARD_LEAD, HOOK_WIND, wind, left);
+        const k = out(0.1, 0.3, 0.5);
+        if (k > 0) mix(left, HOOK_OUT, k, left);
+      } else if (strike === 'uppercut') {
+        const wind = smooth(clamp01(u / 0.16)) * (1 - smooth(clamp01((u - 0.16) / 0.2)));
+        mix(GUARD_REAR, UPPERCUT_WIND, wind, right);
+        const k = out(0.16, 0.36, 0.58);
+        if (k > 0) mix(right, UPPERCUT_OUT, k, right);
         mix(GUARD_LEAD, GUARD_REAR, k * 0.8, left);
       } else if (isKick(strike)) {
         const k = out(0, 0.3, 0.6);

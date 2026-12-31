@@ -1,14 +1,15 @@
 import { Layer } from '../../../engine/sim/index.ts';
 import type { Entity } from '../../../engine/sim/index.ts';
 import { CEnemy, CPlayer, CTransform } from '../components.ts';
-import type { StrikeKind } from '../components.ts';
+import type { Enemy, StrikeKind } from '../components.ts';
 import type { GameContext } from '../context.ts';
 import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
+import type { Guard } from '../tuning.ts';
 import { setEnemyState } from './damage.ts';
 
 /**
  * Enemies that defend themselves. The guard goes up when a strike of the player starts, so the player sees it before the
- * strike lands. It stops only the strikes in `EnemyDefence.stops`: a kick or a heavy weapon gets through a block.
+ * strike lands. It stops only the strikes in `Guard.stops`: a heavy weapon gets through a block.
  */
 export function raiseGuards(ctx: GameContext, strike: StrikeKind, range: number): void {
   const player = ctx.world.need(ctx.player, CPlayer);
@@ -18,7 +19,8 @@ export function raiseGuards(ctx: GameContext, strike: StrikeKind, range: number)
   for (const [entity, enemy] of ctx.world.each(CEnemy)) {
     const kind = enemyKind(enemy.kind);
     const defence = kind.defence;
-    if (!defence || !defence.stops.includes(strike)) continue;
+    const index = defence?.guards.findIndex((g) => g.stops.includes(strike)) ?? -1;
+    if (!defence || index < 0) continue;
     // An enemy that a hit stops has no time for a guard. An attack that only starts gives way to it.
     const free = enemy.state === 'chase' || enemy.state === 'recover' || (enemy.state === 'windup' && enemy.stateTicks < kind.windup / 2);
     if (!free) continue;
@@ -36,10 +38,13 @@ export function raiseGuards(ctx: GameContext, strike: StrikeKind, range: number)
     if (ctx.physics.raycast(eye, to, way, ctx.player, Layer.World | Layer.Prop)) continue;
     enemy.threats++;
     if (enemy.threats < defence.first || (enemy.threats - defence.first) % defence.every !== 0) continue;
-    if (defence.act === 'dodge') {
-      // A quick step to the left side of the enemy.
-      enemy.knockX = -Math.cos(t.yaw) * cfg.dodgeSpeed;
-      enemy.knockZ = Math.sin(t.yaw) * cfg.dodgeSpeed;
+    enemy.guard = index;
+    enemy.guards++;
+    if (defence.guards[index]!.act === 'dodge') {
+      // A quick step to the left side of the enemy, the next one to the right side.
+      const side = enemy.guards % 2 === 1 ? 1 : -1;
+      enemy.knockX = -Math.cos(t.yaw) * cfg.dodgeSpeed * side;
+      enemy.knockZ = Math.sin(t.yaw) * cfg.dodgeSpeed * side;
     }
     setEnemyState(ctx, entity, 'guard');
   }
@@ -48,6 +53,11 @@ export function raiseGuards(ctx: GameContext, strike: StrikeKind, range: number)
 /** Part of the damage of a strike that gets through: 1 = the enemy has no guard against it, 0 = it misses. */
 export function throughGuard(ctx: GameContext, target: Entity, strike: StrikeKind): number {
   const enemy = ctx.world.get(target, CEnemy);
-  const defence = enemy?.state === 'guard' ? enemyKind(enemy.kind).defence : undefined;
-  return defence?.stops.includes(strike) ? defence.through : 1;
+  const guard = activeGuard(enemy);
+  return guard?.stops.includes(strike) ? guard.through : 1;
+}
+
+/** The guard that the enemy holds up now. */
+export function activeGuard(enemy: Enemy | undefined): Guard | undefined {
+  return enemy?.state === 'guard' ? enemyKind(enemy.kind).defence?.guards[enemy.guard] : undefined;
 }

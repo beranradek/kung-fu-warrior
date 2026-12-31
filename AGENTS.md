@@ -159,7 +159,8 @@ flowchart LR
   the state `search`. Villagers: `systems/villager.ts`, places in `villagers` of the level. Moves and rage of the boss are data
   (`moves`, `rage` in `EnemyKinds`). Numbers of all rules: `tuning.ts`.
 - Score and stealth pause go to the next level in the page address (`score`, `hide`), like health and stars.
-- Guard of an enemy (block, dodge): `defence` in `EnemyKinds`, rule in `systems/defence.ts`, clips `block` and `dodge`. The clip
+- Guards of an enemy (block, low block, dodge, duck): `defence.guards` in `EnemyKinds`, rule in `systems/defence.ts`, clips in
+  `GUARD_CLIPS` (`sceneView.ts`). Rows of hand strikes and kicks: `HAND_ROWS`, `KICK_ROW` in `systems/player.ts`. The clip
   `ready` is the stance in a fight. `attack`, `attack2`, `attack3` of a kind come in turn.
 - Enemy kinds: numbers in `EnemyKinds` (`src/game/sim/tuning.ts`), model and clips in `characters.ts`, weapon and hands in
   `enemyGear` (same file). Strikes of the player: `StrikeKind` (sim), `STRIKES` in `heroView.ts`, poses in `viewModel.ts`.

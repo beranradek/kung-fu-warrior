@@ -33,7 +33,7 @@ describe('Enemy defence', () => {
     f.run(1, { attack: true });
     expect(f.enemy.state).toBe('guard');
     f.run(Tuning.fists.windup);
-    expect(f.hp()).toBe(brawler.hp - Math.round(Tuning.fists.damage * brawler.defence!.through));
+    expect(f.hp()).toBe(brawler.hp - Math.round(Tuning.fists.damage * brawler.defence!.guards[0]!.through));
     expect(f.enemy.state).toBe('guard');
     expect(f.enemy.hits).toBe(0);
     f.run(brawler.defence!.ticks);
@@ -47,8 +47,18 @@ describe('Enemy defence', () => {
     expect(f.hp()).toBe(brawler.hp - Tuning.fists.damage);
   });
 
-  it('does not stop a kick with the guard of a brawler', async () => {
+  it('blocks a front kick low, with more damage than a hand strike', async () => {
     const f = await fight('brawler', brawler.defence!.first - 1);
+    f.run(Tuning.kick.windup + 1, { kick: true });
+    const low = brawler.defence!.guards.find((g) => g.act === 'blockLow')!;
+    expect(brawler.defence!.guards[f.enemy.guard]).toBe(low);
+    expect(f.hp()).toBe(brawler.hp - Math.round(Tuning.kick.damage * low.through));
+    expect(f.enemy.state).toBe('guard');
+  });
+
+  it('does not stop a roundhouse kick with the guard of a brawler', async () => {
+    const f = await fight('brawler', brawler.defence!.first - 1);
+    f.game.world.need(f.game.player, CPlayer).kicks = 1;
     f.run(1, { kick: true });
     f.enemy.state = 'guard';
     f.run(Tuning.kick.windup);
@@ -63,7 +73,40 @@ describe('Enemy defence', () => {
     expect(f.hp()).toBe(ninja.hp);
     expect(Math.abs(f.x() - from)).toBeGreaterThan(0.2);
     expect(f.enemy.hits).toBe(0);
-    expect(ninja.defence!.stops).not.toContain('spin');
+    expect(ninja.defence!.guards.flatMap((g) => g.stops)).not.toContain('spin');
+  });
+
+  it('lets a ninja step to the other side the next time', async () => {
+    const f = await fight('ninja', 0);
+    const step = (): number => {
+      const from = f.x();
+      f.enemy.state = 'recover';
+      f.run(6, { attack: true });
+      return Math.sign(f.x() - from);
+    };
+    const first = step();
+    f.run(60);
+    f.enemy.threats = 0;
+    f.game.world.need(f.game.player, CPlayer).combo = 0;
+    expect(first).not.toBe(0);
+    expect(step()).toBe(-first);
+  });
+
+  it('lets a ninja duck below a roundhouse kick, at its place', async () => {
+    const f = await fight('ninja', 0);
+    const from = f.x();
+    f.game.world.need(f.game.player, CPlayer).kicks = 1;
+    f.run(Tuning.kick.windup + 1, { kick: true });
+    expect(ninja.defence!.guards[f.enemy.guard]!.act).toBe('duck');
+    expect(f.hp()).toBe(ninja.hp);
+    expect(f.x()).toBeCloseTo(from);
+  });
+
+  it('has each strike in one guard of a kind only', () => {
+    for (const kind of Object.values(EnemyKinds)) {
+      const stops = kind.defence?.guards.flatMap((g) => g.stops) ?? [];
+      expect(new Set(stops).size).toBe(stops.length);
+    }
   });
 
   it('does not raise a guard behind the player, in an attack, or against a hidden player', async () => {

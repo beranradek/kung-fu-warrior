@@ -73,7 +73,8 @@ export const enemySystem: System = (ctx) => {
       }
       case 'chase':
         if (!playerAlive) {
-          setEnemyState(ctx, entity, enemy.patrol.length > 0 ? 'patrol' : 'idle');
+          // The fight is over: the enemy stays where it is.
+          setEnemyState(ctx, entity, 'idle');
         } else {
           t.yaw = yawTowards(t, pt);
           const move = nextMove(kind, enemy, dist);

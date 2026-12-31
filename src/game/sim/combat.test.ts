@@ -20,10 +20,10 @@ function strikes(game: Game, ticks: number, action: (tick: number) => ActionFram
 }
 
 describe('Unarmed combat', () => {
-  it('makes a row of hand strikes that ends with the elbow', async () => {
+  it('makes two rows of hand strikes in turn, with the elbow and the uppercut at their ends', async () => {
     const game = await Game.create({ level: arena });
-    const row = strikes(game, 13 * 3 + 32 + 5, () => fists({ attack: true }));
-    expect(row.slice(0, 5)).toEqual(['jab', 'cross', 'palms', 'elbow', 'backfist']);
+    const row = strikes(game, (13 * 3 + 32) * 2 + 1, () => fists({ attack: true }));
+    expect(row).toEqual(['jab', 'cross', 'palms', 'elbow', 'backfist', 'cross', 'hook', 'uppercut', 'jab']);
   });
 
   it('starts the row again after a pause', async () => {
@@ -92,10 +92,10 @@ describe('Unarmed combat', () => {
     expect(game.world.need(enemy, CTransform).z).toBeLessThan(before - 0.5);
   });
 
-  it('makes a front, a roundhouse and a side kick in turn, with the katana in the hand also', async () => {
+  it('makes six different kicks in turn, with the katana in the hand also', async () => {
     const game = await Game.create({ level: arena });
-    const row = strikes(game, Tuning.kick.cooldown * 3 + 4, () => ({ ...idleAction(), kick: true }));
-    expect(row).toEqual(['front', 'roundhouse', 'side', 'front']);
+    const row = strikes(game, Tuning.kick.cooldown * 6 + 1, () => ({ ...idleAction(), kick: true }));
+    expect(row).toEqual(['front', 'roundhouse', 'side', 'crescent', 'axe', 'back', 'front']);
   });
 
   it('makes a sweep from a crouch and a flying kick in the air', async () => {

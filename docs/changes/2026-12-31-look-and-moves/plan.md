@@ -19,3 +19,15 @@ new build take turns in one browser.
 - People have bounds for all poses (`setReach` in `character.ts`), so people out of view are not drawn. Before, each person was drawn
   in full for the picture and for each shadow map.
 - Result, medium, with the shadows: courtyard 15.7 -> 15.5 ms (-1 %), sakura 15.8 -> 14.6 ms (-8 %).
+
+## 3. Motion capture clips and rules
+
+- 16 clips of the ACCAD pack (`MOCAP` in `tools/assets.ts`). Files of the characters: 9.6 -> 10.3 MB.
+- Hero: two rows of hand strikes in turn (jab, cross, palms, elbow; backfist, cross, hook, uppercut) and six kicks in turn (front,
+  roundhouse, side, crescent, axe, back). Same damage and times as before.
+- A `defence` has a list of guards; each strike is in one guard only. Brawler: `block` (three clips in turn) stops 75 % of a hand
+  strike, `blockLow` stops 60 % of a front or side kick. Ninja: `dodge` goes to the left and to the right in turn, `duck` lets a hook,
+  a roundhouse and a crescent kick go over the head. The uppercut, the back kick, the sweep, the spin and the thrust catch a ninja.
+- View only: `look` at the last known place of the player, `taunt` one time after the death of the player, `bow` of a villager one
+  time after the fight. Enemies that fought stay at their place after the death of the player.
+- Not used: side steps of the pack. The hips of the hero turn into a side step already, and this works with each weapon.

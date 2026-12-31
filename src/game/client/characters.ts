@@ -17,7 +17,7 @@ function villager(id: string, walk: string, talk: string, walkRate: number, runR
   return {
     id, source: 'glb', url: `/characters/${id}.glb`,
     clips: { idle: 'Idle', walk, talk, run: 'Run_02', hit: 'Hit_Reaction', death: 'dying_backwards',
-      cower: 'Cautious_Crouch_Walk_Forward' },
+      cower: 'Cautious_Crouch_Walk_Forward', bow: 'Mocap_Bow' },
     tuning: {
       walk: { speed: walkRate }, run: { speed: runRate }, hit: { speed: 1.8 }, death: { speed: 1.2 }, cower: { speed: 0.12 },
     },
@@ -45,6 +45,8 @@ export const characters: Record<string, CharacterDef> = {
       kickFront: 'Boxing_Guard_Right_Straight_Kick', kickRound: 'Roundhouse_Kick', kickSweep: 'Leg_Sweep', kickFly: 'Lunge_Spin_Kick',
       // Motion capture (`MOCAP` in tools/assets.ts).
       kickSide: 'Mocap_Side_Kick', backfist: 'Mocap_Backfist', ready: 'Mocap_Footwork',
+      hook: 'Mocap_Hook', uppercut: 'Mocap_Uppercut', kickCrescent: 'Mocap_Crescent', kickAxe: 'Mocap_Axe_Kick',
+      kickBack: 'Mocap_Back_Kick',
       // Nunchaku: parts of two weapon combos and a spin in a jump.
       swing1: 'Double_Combo_Attack', swing2: 'Triple_Combo_Attack', swingSpin: 'Double_Blade_Spin',
       // Staff: clips for a weapon in two hands.
@@ -57,7 +59,7 @@ export const characters: Record<string, CharacterDef> = {
     url: '/characters/guard.glb',
     clips: {
       idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Attack', hit: 'Hit_Reaction', death: 'dying_backwards',
-      attack2: 'Reaping_Swing',
+      attack2: 'Reaping_Swing', look: 'Mocap_Look_Around', taunt: 'Mocap_Victory',
     },
     // Attack clips: `start` and `speed` put the strike of the clip (`reach` of `npm run game -- asset`) on the hit tick.
     // Walk and run speeds stop foot sliding: simulation speed / ground speed of the clip (field `groundSpeed`).
@@ -73,10 +75,13 @@ export const characters: Record<string, CharacterDef> = {
     clips: {
       idle: 'Combat_Stance', walk: 'Sneaky_Walk', run: 'RunFast', attack: 'Right_Hand_Sword_Slash', attack2: 'Roundhouse_Kick',
       hit: 'Hit_Reaction_1', death: 'Shot_and_Fall_Forward', dodge: 'Mocap_Dodge',
+      dodge2: 'Mocap_Dodge_Right', duck: 'Mocap_Duck', duck2: 'Mocap_Duck_Right', attack3: 'Mocap_Back_Kick',
+      look: 'Mocap_Look_Around', taunt: 'Mocap_Taunt_2',
     },
     tuning: {
       walk: { speed: 1.83 }, run: { speed: 0.88 }, attack: { start: 0.55, speed: 1.6 }, attack2: { start: 1.04, speed: 1.8 },
-      dodge: { start: 0.2, speed: 2.4 },
+      dodge: { start: 0.2, speed: 2.4 }, dodge2: { start: 0.1, speed: 2.4 }, duck: { start: 0.48, speed: 2.4 },
+      duck2: { start: 0.05, speed: 2.4 }, attack3: { start: 0.51, speed: 1.8 },
       hit: { speed: 1.6 }, death: { speed: 1.3 },
     },
     lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
@@ -86,7 +91,7 @@ export const characters: Record<string, CharacterDef> = {
     id: 'brute', source: 'glb', url: '/characters/brute.glb',
     clips: {
       idle: 'Idle', walk: 'Slow_Orc_Walk', run: 'Run_02', attack: 'Heavy_Hammer_Swing', attack2: 'Charged_Axe_Chop',
-      hit: 'Hit_Reaction_to_Waist', death: 'Knock_Down',
+      hit: 'Hit_Reaction_to_Waist', death: 'Knock_Down', look: 'Mocap_Look_Around', taunt: 'Mocap_Victory',
     },
     tuning: {
       walk: { speed: 1.45 }, run: { speed: 0.65 }, attack: { start: 0.55, speed: 1.3 }, attack2: { start: 3.7, speed: 1.6 },
@@ -101,10 +106,14 @@ export const characters: Record<string, CharacterDef> = {
       idle: 'Combat_Stance', walk: 'Walk_Fight_Forward', run: 'Run_02', attack: 'Left_Hook_from_Guard',
       attack2: 'Right_Uppercut_from_Guard', hit: 'Face_Punch_Reaction_1', death: 'Knock_Down_1',
       attack3: 'Mocap_Push_Kick', block: 'Mocap_Block', ready: 'Mocap_Footwork',
+      block2: 'Mocap_Block_Left', block3: 'Mocap_Block_Right', blockLow: 'Mocap_Block_Low', attack4: 'Mocap_Axe_Kick',
+      look: 'Mocap_Look_Around', taunt: 'Mocap_Taunt',
     },
     tuning: {
       walk: { speed: 1.27 }, run: { speed: 1 }, attack: { start: 0, speed: 1.4 }, attack2: { start: 0.33, speed: 1.6 },
       attack3: { start: 0.5, speed: 1.7 }, block: { start: 0.12, speed: 1.5 },
+      block2: { start: 0.45, speed: 1.5 }, block3: { start: 0.55, speed: 1.5 }, blockLow: { start: 0.5, speed: 1.6 },
+      attack4: { start: 0.63, speed: 1.7 },
       // The reaction clip is long: the game plays the part where the head goes back.
       hit: { start: 2.4, speed: 2.2 }, death: { speed: 1.3 },
     },

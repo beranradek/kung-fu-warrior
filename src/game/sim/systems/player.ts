@@ -7,7 +7,7 @@ import type { GameContext, System } from '../context.ts';
 import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts';
 import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
 import { applyDamage } from './damage.ts';
-import { raiseGuards, throughGuard } from './defence.ts';
+import { activeGuard, raiseGuards, throughGuard } from './defence.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.05;
 
@@ -110,6 +110,7 @@ function strikeDef(kind: StrikeKind): StrikeDef {
         range: staff.finisherRange, halfAngleCos: staff.finisherHalfAngleCos,
       };
     case 'elbow':
+    case 'uppercut':
       return {
         ...fists, damage: fists.finisherDamage, knock: fists.finisherKnock, windup: fists.finisherWindup, cooldown: fists.finisherCooldown,
       };
@@ -118,6 +119,7 @@ function strikeDef(kind: StrikeKind): StrikeDef {
     case 'jab':
     case 'cross':
     case 'backfist':
+    case 'hook':
       return { ...fists, knock: 0 };
     case 'flying':
       return { ...kick, damage: kick.damage * kick.flyingFactor };
@@ -126,8 +128,9 @@ function strikeDef(kind: StrikeKind): StrikeDef {
   }
 }
 
-const HAND_ROW: StrikeKind[] = ['jab', 'cross', 'palms'];
-const KICK_ROW: StrikeKind[] = ['front', 'roundhouse', 'side'];
+/** Rows of hand strikes, used in turn in a fight without a pause. The last strike of a row is its finisher. */
+const HAND_ROWS: StrikeKind[][] = [['jab', 'cross', 'palms', 'elbow'], ['backfist', 'cross', 'hook', 'uppercut']];
+const KICK_ROW: StrikeKind[] = ['front', 'roundhouse', 'side', 'crescent', 'axe', 'back'];
 
 /** Place of the next strike in a row of `length` strikes. A pause longer than `pause` ticks starts the row again. */
 function nextInRow(p: Player, length: number, pause: number): number {
@@ -162,10 +165,8 @@ export const meleeSystem: System = (ctx, action) => {
       kind = !p.grounded ? 'flying' : p.crouch > 0.5 ? 'sweep' : KICK_ROW[p.kicks % KICK_ROW.length]!;
       p.kicks++;
     } else if (p.weapon === 'fists') {
-      const place = nextInRow(p, Tuning.fists.finisher, Tuning.fists.comboTicks);
-      kind = place === Tuning.fists.finisher - 1 ? 'elbow' : HAND_ROW[place % HAND_ROW.length]!;
-      // Each second row of a fight without a pause starts with a backfist.
-      if (place === 0 && p.combo % (Tuning.fists.finisher * 2) > 1) kind = 'backfist';
+      const strikes = HAND_ROWS.flat();
+      kind = strikes[nextInRow(p, strikes.length, Tuning.fists.comboTicks)]!;
     } else if (p.weapon === 'nunchaku') {
       const place = nextInRow(p, Tuning.nunchaku.finisher, Tuning.nunchaku.comboTicks);
       kind = place === Tuning.nunchaku.finisher - 1 ? 'spin' : 'nunchaku';
@@ -244,7 +245,8 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     if (block) continue;
     const point = { x: et.x, y: et.y + (kind === 'sweep' ? 0.4 : 1.2), z: et.z };
     const through = throughGuard(ctx, entity, kind);
-    if (through < 1) ctx.events.push({ type: 'blocked', entity, point });
+    const guard = activeGuard(ctx.world.get(entity, CEnemy));
+    if (guard && through < 1) ctx.events.push({ type: 'blocked', entity, point, act: guard.act });
     if (through === 0) continue;
     if (cfg.knock > 0 && through === 1) {
       const flat = Math.hypot(to.x, to.z) || 1;

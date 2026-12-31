@@ -30,6 +30,22 @@ const MOCAP = {
   Mocap_Backfist: { file: 'E11_BackfistLeft', from: 0.3, to: 1.3, aim: { joint: 'LeftHand', time: 0.3 } },
   Mocap_Block: { file: 'E17_BlockMiddleHigh', from: 0.3, to: 1.7, turn: 50 },
   Mocap_Dodge: { file: 'E19_DodgeLeft', from: 0.4, to: 1.9, turn: 50 },
+  Mocap_Block_Left: { file: 'E11_BlockLeftHigh', from: 0.3, to: 1.6, turn: 50 },
+  Mocap_Block_Right: { file: 'E13_BlockRightHigh', from: 0.1, to: 1.4, turn: 50 },
+  Mocap_Block_Low: { file: 'E18_BlockMiddleLow', from: 0.3, to: 1.6, turn: 50 },
+  Mocap_Dodge_Right: { file: 'E20_DodgeRight', from: 0.4, to: 1.9, turn: 50 },
+  Mocap_Duck: { file: 'E21_DuckLeft', from: 0.4, to: 1.9, turn: 50 },
+  Mocap_Duck_Right: { file: 'E22_DuckRight', from: 0.4, to: 1.9, turn: 50 },
+  Mocap_Hook: { file: 'E5_HookLeft', from: 0.3, to: 1.5, aim: { joint: 'LeftHand', time: 0.63 } },
+  Mocap_Uppercut: { file: 'E8_UppercutRight', from: 0.1, to: 1.3, aim: { joint: 'RightHand', time: 0.5 } },
+  Mocap_Crescent: { file: 'G13_CrescentRight', from: 0.1, to: 1.8, aim: { joint: 'RightFoot', time: 0.97 } },
+  Mocap_Axe_Kick: { file: 'G6_AxeKick', from: 0.9, to: 2.7, aim: { joint: 'RightFoot', time: 1.03 }, shift: -0.3 },
+  Mocap_Back_Kick: { file: 'G4_SpinningBackKick', from: 0.3, to: 2.1, aim: { joint: 'LeftFoot', time: 0.9 } },
+  Mocap_Look_Around: { file: 'A4_LookAround', from: 1, to: 7, loop: 0.6 },
+  Mocap_Taunt: { file: 'D11_ReadyToTaunt1ToReady', from: 0.8, to: 4, turn: 50 },
+  Mocap_Taunt_2: { file: 'D12_ReadyToTaunt1ToReady', from: 0.8, to: 4, turn: 50 },
+  Mocap_Victory: { file: 'D9_Victory1', from: 0.3, to: 4.3 },
+  Mocap_Bow: { file: 'D7_WalkToBow', from: 2.9, to: 5.9 },
   Mocap_Footwork: { file: 'E8_Bounce', from: 3.7, to: 5.75, loop: 0.35, turn: 50 },
 } satisfies Record<string, MotionOptions & { file: string }>;
 
@@ -75,7 +91,7 @@ function villager(name: string, own: string[]): AssetEntry {
     source: `meshy/${name}/anim.glb`, target: `characters/${name}.glb`, textureSize: 1024, textureQuality: 82,
     surface: { outfit: 'cloth' }, borrowedClips: ['meshy/guard/anim.glb', 'meshy/hero/anim.glb'],
     clips: [...own, 'Idle', 'Run_02', 'Hit_Reaction', 'dying_backwards', 'Cautious_Crouch_Walk_Forward'],
-    inPlace: ['Hit_Reaction', 'Cautious_Crouch_Walk_Forward'],
+    inPlace: ['Hit_Reaction', 'Cautious_Crouch_Walk_Forward'], mocap: ['Mocap_Bow'],
   };
 }
 
@@ -83,26 +99,29 @@ function villager(name: string, own: string[]): AssetEntry {
 export const ASSETS: Record<string, AssetEntry> = {
   guard: {
     source: 'meshy/guard/anim.glb', target: 'characters/guard.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
-    extraClips: ['meshy/guard-moves/anim.glb'], inPlace: ['Hit_Reaction'],
+    extraClips: ['meshy/guard-moves/anim.glb'], inPlace: ['Hit_Reaction'], mocap: ['Mocap_Look_Around', 'Mocap_Victory'],
   },
   ninja: {
     source: 'meshy/ninja/anim.glb', target: 'characters/ninja.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
-    inPlace: ['Sneaky_Walk', 'Roundhouse_Kick'], mocap: ['Mocap_Dodge'],
+    inPlace: ['Sneaky_Walk', 'Roundhouse_Kick'],
+    mocap: ['Mocap_Dodge', 'Mocap_Dodge_Right', 'Mocap_Duck', 'Mocap_Duck_Right', 'Mocap_Back_Kick', 'Mocap_Look_Around', 'Mocap_Taunt_2'],
   },
   brute: {
     source: 'meshy/brute/anim.glb', target: 'characters/brute.glb', textureSize: 1024, textureQuality: 82,
-    surface: { outfit: 'cloth' }, fromRoot: ['Knock_Down'],
+    surface: { outfit: 'cloth' }, fromRoot: ['Knock_Down'], mocap: ['Mocap_Look_Around', 'Mocap_Victory'],
   },
   brawler: {
     source: 'meshy/brawler/anim.glb', target: 'characters/brawler.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
-    mocap: ['Mocap_Push_Kick', 'Mocap_Block', 'Mocap_Footwork'],
+    mocap: ['Mocap_Push_Kick', 'Mocap_Block', 'Mocap_Footwork', 'Mocap_Block_Left', 'Mocap_Block_Right', 'Mocap_Block_Low',
+      'Mocap_Axe_Kick', 'Mocap_Look_Around', 'Mocap_Taunt'],
   },
   archer: {
     source: 'meshy/archer/anim.glb', target: 'characters/archer.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
   },
   hero: {
     source: 'meshy/hero-elder/rig.glb', target: 'characters/hero.glb', textureSize: 1024, textureQuality: 86, surface: { outfit: 'cloth' },
-    mocap: ['Mocap_Side_Kick', 'Mocap_Backfist', 'Mocap_Footwork'],
+    mocap: ['Mocap_Side_Kick', 'Mocap_Backfist', 'Mocap_Footwork', 'Mocap_Hook', 'Mocap_Uppercut', 'Mocap_Crescent', 'Mocap_Axe_Kick',
+      'Mocap_Back_Kick'],
     borrowedClips: ['meshy/hero/anim.glb', 'meshy/hero-moves/anim.glb', 'meshy/hero-kungfu/anim.glb', 'meshy/hero-nunchaku/anim.glb',
       'meshy/hero-staff/anim.glb'],
     clips: [

@@ -35,7 +35,7 @@ export interface Player {
   combo: number;
   /** Ticks since the last hand strike started; a long pause ends the row. */
   comboTicks: number;
-  /** Number of kicks made; front kick, roundhouse kick and side kick come in turn. */
+  /** Number of kicks made; the kicks of `KICK_ROW` come in turn. */
   kicks: number;
   throwCooldown: number;
   shurikens: number;
@@ -52,14 +52,14 @@ export interface Player {
 }
 
 /**
- * Strikes of the player. Hand strikes of a row: `jab` (left), `cross` (right), `palms` (push with two hands),
- * then the finisher `elbow` (thrust elbow with a step in). Each second row starts with a `backfist` in place of the jab.
- * Kicks: `front`, `roundhouse` and `side` in turn; `sweep` from a crouch; `flying` in the air.
+ * Strikes of the player. Hand strikes come in two rows in turn: `jab` (left), `cross` (right), `palms` (push with two hands),
+ * then the finisher `elbow`; `backfist`, `cross`, `hook`, then the finisher `uppercut`.
+ * Kicks: `front`, `roundhouse`, `side`, `crescent`, `axe` and `back` (with a turn) in turn; `sweep` from a crouch; `flying` in the air.
  * Staff: `staff` (wide strikes from the two sides), then the finisher `thrust`.
  */
 export type StrikeKind =
   | 'katana' | 'nunchaku' | 'spin' | 'staff' | 'thrust' | 'jab' | 'cross' | 'elbow' | 'palms' | 'backfist'
-  | 'front' | 'roundhouse' | 'side' | 'sweep' | 'flying';
+  | 'hook' | 'uppercut' | 'front' | 'roundhouse' | 'side' | 'crescent' | 'axe' | 'back' | 'sweep' | 'flying';
 
 export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'guard' | 'search' | 'dead';
 
@@ -82,6 +82,9 @@ export interface Enemy {
   hits: number;
   /** Number of strikes that the enemy could stop with its guard. `EnemyDefence` says which of them it stops. */
   threats: number;
+  /** Index in `EnemyDefence.guards` of the guard that is up or was last, and the number of guards that went up. */
+  guard: number;
+  guards: number;
   /** Index in `EnemyKindDef.moves` of the attack that runs now. */
   move: number;
   /** True after a kind with `rage` fell below its health limit. */

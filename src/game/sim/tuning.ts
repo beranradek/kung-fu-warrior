@@ -45,7 +45,7 @@ export const Tuning = {
   /** Hand strikes. Each `finisher`-th strike of a row hits harder and pushes the enemy away. */
   fists: {
     damage: 18, range: 1.75, halfAngleCos: Math.cos((50 * Math.PI) / 180), windup: 5, cooldown: 13, pushImpulse: 70,
-    finisher: 4, finisherDamage: 40, finisherKnock: 7, finisherWindup: 12, finisherCooldown: 32,
+    finisherDamage: 40, finisherKnock: 7, finisherWindup: 12, finisherCooldown: 32,
     /** Push of the third strike (two palms). */
     pushKnock: 3,
     /** A pause longer than this (ticks) ends the row. */
@@ -120,9 +120,17 @@ export interface AttackMove {
   ground?: boolean;
 }
 
-/** Guard of an enemy against strikes of the player. */
+/** One way to stop a strike. `dodge` is a step to the side, to the left and to the right in turn. */
+export interface Guard {
+  act: 'block' | 'blockLow' | 'dodge' | 'duck';
+  /** Part of the damage that gets through. */
+  through: number;
+  /** Strikes that it stops. All others land as usual. A strike is in one guard of a kind only. */
+  stops: StrikeKind[];
+}
+
+/** Guards of an enemy against strikes of the player. */
 export interface EnemyDefence {
-  act: 'block' | 'dodge';
   /**
    * The guard goes up for the strike with number `first`, then for each `every`-th one. Only strikes that it could stop count.
    * The guard stays up for `ticks`: a quick second strike can meet the same guard.
@@ -131,10 +139,7 @@ export interface EnemyDefence {
   every: number;
   /** Time that the guard is up. */
   ticks: number;
-  /** Part of the damage that gets through. */
-  through: number;
-  /** Strikes that it stops. All others land as usual. */
-  stops: StrikeKind[];
+  guards: Guard[];
 }
 
 export interface EnemyKindDef {
@@ -183,8 +188,12 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
     radius: 0.32, height: 1.72, hp: 60, speed: 5.2, patrolSpeed: 0.75, attackRange: 1.6, hitRange: 2.0, damage: 9,
     windup: 13, recover: 26, stagger: 22, staggerFrom: 1, knock: 1.3, points: 120,
     // Quick on its feet: only wide or far strikes catch it. It dodges the first cut, because two cuts in a row kill it.
-    defence: { act: 'dodge', first: 1, every: 2, ticks: 28, through: 0,
-      stops: ['katana', 'nunchaku', 'staff', 'jab', 'cross', 'backfist', 'palms', 'elbow', 'front', 'side'] },
+    // It goes down below round strikes to the head.
+    defence: { first: 1, every: 2, ticks: 28, guards: [
+      { act: 'dodge', through: 0,
+        stops: ['katana', 'nunchaku', 'staff', 'jab', 'cross', 'backfist', 'palms', 'elbow', 'front', 'side', 'axe'] },
+      { act: 'duck', through: 0, stops: ['hook', 'roundhouse', 'crescent'] },
+    ] },
   },
   brute: {
     radius: 0.48, height: 2.05, hp: 240, speed: 2.8, patrolSpeed: 0.5, attackRange: 2.0, hitRange: 2.6, damage: 28,
@@ -193,8 +202,11 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
   brawler: {
     radius: 0.35, height: 1.85, hp: 90, speed: 3.9, patrolSpeed: 1.0, attackRange: 1.25, hitRange: 1.65, damage: 8,
     windup: 14, recover: 16, stagger: 16, staggerFrom: 1, knock: 1, points: 90,
-    // Bare forearms stop bare hands, not a weapon or a kick.
-    defence: { act: 'block', first: 2, every: 2, ticks: 26, through: 0.25, stops: ['jab', 'cross', 'backfist', 'palms'] },
+    // Bare forearms stop bare hands and, less well, a straight kick to the belly; not a weapon or a round kick.
+    defence: { first: 2, every: 2, ticks: 26, guards: [
+      { act: 'block', through: 0.25, stops: ['jab', 'cross', 'backfist', 'palms', 'hook'] },
+      { act: 'blockLow', through: 0.4, stops: ['front', 'side'] },
+    ] },
   },
   archer: {
     radius: 0.35, height: 1.8, hp: 70, speed: 3.0, patrolSpeed: 0.9, attackRange: 15, hitRange: 30, damage: 10,

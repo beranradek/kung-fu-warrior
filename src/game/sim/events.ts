@@ -1,5 +1,6 @@
 import type { Entity, Vec3 } from '../../engine/sim/index.ts';
 import type { PickupKind, StrikeKind } from './components.ts';
+import type { Guard } from './tuning.ts';
 import type { ScoreReason } from './score.ts';
 
 /** Facts that happened in one tick. The view turns them into animation, effects and sound. */
@@ -12,7 +13,7 @@ export type GameEvent =
   | { type: 'exit-open'; centre: Vec3; size: [number, number, number] }
   | { type: 'damage'; target: Entity; source: Entity; amount: number; point: Vec3; blocked: boolean }
   /** The guard of an enemy stopped a strike of the player. */
-  | { type: 'blocked'; entity: Entity; point: Vec3 }
+  | { type: 'blocked'; entity: Entity; point: Vec3; act: Guard['act'] }
   | { type: 'died'; entity: Entity }
   | { type: 'impact'; point: Vec3; normal: Vec3 }
   /** The katana hit a breakable prop. `broken` = the prop is gone; `centre` and `size` describe it for the debris. */

@@ -11,3 +11,4 @@ export * from './tuning.ts';
 export * from './bot.ts';
 export * from './ground.ts';
 export * from './stairs.ts';
+export { activeGuard } from './systems/defence.ts';

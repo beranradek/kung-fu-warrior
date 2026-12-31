@@ -70,10 +70,11 @@ export class HelpPanel {
       + 'is a spin that hits all around. Shurikens: Attack throws. Staff (take it from a guard): long reach, the third strike '
       + 'is a thrust. Dead enemies leave '
       + 'health and stars - walk over them. Bare hands: hold Attack for a row - left fist, right fist, '
-      + 'two palms, elbow. Kick (with each weapon): front, roundhouse and side kick in turn; from a crouch a sweep; in the air a '
-      + 'flying kick. '
+      + 'two palms, elbow; then backfist, right fist, hook, uppercut. Kick (with each weapon): front, roundhouse, side, crescent, axe '
+      + 'and back kick in turn; from a crouch a sweep; in the air a flying kick. '
       + 'Crouch to crawl below low beams. Hide: no enemy sees you for 15 seconds; you can do it again after 5 minutes. '
-      + 'Brawlers block bare hands - kick them or use a weapon. Ninjas step aside: a spin, a thrust or a sweep catches them. '
+      + 'Brawlers block bare hands and some straight kicks - use round kicks or a weapon. Ninjas step aside and duck: a spin, a '
+      + 'thrust, a sweep, an uppercut or a back kick catches them. '
       + 'Score: a kill gives more points when it takes fewer hits. Villagers are peaceful: each hit on them costs points, a dead '
       + 'villager costs many. When all enemies are down, a door opens - go through it to the next place.';
     const credits = document.createElement('p');

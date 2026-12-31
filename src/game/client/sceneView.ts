@@ -8,11 +8,11 @@ import type {
   CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
 } from '../../engine/view/index.ts';
 import {
-  CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight, gradeAlong,
-  groundBelow, slopeSpeed, Tuning,
+  activeGuard, CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight,
+  gradeAlong, groundBelow, slopeSpeed, Tuning,
 } from '../sim/index.ts';
 import type {
-  Enemy, EnemyState, Game, GameEvent, GroundHit, PickupKind, Renderable, ScoreReason, Transform, Villager, VillagerState,
+  Enemy, EnemyState, Game, GameEvent, GroundHit, Guard, PickupKind, Renderable, ScoreReason, Transform, Villager, VillagerState,
 } from '../sim/index.ts';
 import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
@@ -74,7 +74,13 @@ const VILLAGER_CLIP: Record<VillagerState, ClipName> = {
 /** A villager talks to the player who is nearer than this. */
 const TALK_DISTANCE = 4;
 /** Attack clips: of the moves of a boss, in the order of `EnemyKindDef.moves`, or of the one attack of another enemy, in turn. */
-const MOVE_CLIPS: ClipName[] = ['attack', 'attack2', 'attack3'];
+const MOVE_CLIPS: ClipName[] = ['attack', 'attack2', 'attack3', 'attack4'];
+/** Clips of each guard. More than one: they come in turn. The two steps of a dodge go to the side of `raiseGuards`. */
+const GUARD_CLIPS: Record<Guard['act'], ClipName[]> = {
+  block: ['block', 'block2', 'block3'], blockLow: ['blockLow'], dodge: ['dodge', 'dodge2'], duck: ['duck', 'duck2'],
+};
+/** An enemy this near to the dead player shows that it won (metres). */
+const TAUNT_DISTANCE = 9;
 /** The shadow map covers this half size around a point in front of the camera, in metres. */
 const SHADOW_HALF = 30;
 const SHADOW_AHEAD = 14;
@@ -269,7 +275,7 @@ export class SceneView {
         }
       }
       const enemy = world.get(entity, CEnemy);
-      if (enemy && view.animator) this.animateEnemy(enemy, view.animator);
+      if (enemy && view.animator) this.animateEnemy(enemy, t, view.animator);
       const villager = world.get(entity, CVillager);
       if (villager && view.animator) this.animateVillager(villager, t, view.animator);
     }
@@ -282,12 +288,31 @@ export class SceneView {
     for (const event of this.game.events.all) this.onEvent(event);
   }
 
-  private animateEnemy(enemy: Enemy, animator: Animator): void {
+  /** Characters that made their gesture (`taunt`, `bow`). */
+  private readonly gestured = new WeakSet<Animator>();
+
+  /** True while a gesture must play: from the first call to the end of its clip, one time for each character. */
+  private once(gesture: ClipName, animator: Animator): boolean {
+    if (animator.clip === gesture && animator.finished) this.gestured.add(animator);
+    return animator.has(gesture) && !this.gestured.has(animator);
+  }
+
+  private animateEnemy(enemy: Enemy, t: Transform, animator: Animator): void {
     const kind = enemyKind(enemy.kind);
     // In a fight some kinds have a stance of their own.
     const rest: ClipName = animator.has('ready') ? 'ready' : 'idle';
     let clip = STATE_CLIP[enemy.state];
-    if (enemy.state === 'guard') clip = kind.defence?.act ?? rest;
+    const guard = activeGuard(enemy);
+    if (guard) {
+      const clips = GUARD_CLIPS[guard.act];
+      clip = clips[(enemy.guards - 1) % clips.length]!;
+    }
+    // At the last known place of the player the enemy stands and looks around.
+    if (enemy.state === 'search' && Math.hypot(enemy.lastX - t.x, enemy.lastZ - t.z) <= 0.8 && animator.has('look')) clip = 'look';
+    if (enemy.state === 'idle' && enemy.attacks > 0 && this.game.status === 'dead' && animator.has('taunt')) {
+      const pt = this.game.world.need(this.game.player, CTransform);
+      if (Math.hypot(pt.x - t.x, pt.z - t.z) < TAUNT_DISTANCE && this.once('taunt', animator)) clip = 'taunt';
+    }
     animator.rate = 1;
     // The attack clips of a kind come in turn. The follow-through plays on in `recover`.
     if (enemy.state === 'windup' || enemy.state === 'recover') {
@@ -312,7 +337,9 @@ export class SceneView {
     const player = this.game.world.need(this.game.player, CPlayer);
     const near = player.stealth <= 0 && Math.hypot(pt.x - t.x, pt.z - t.z) < TALK_DISTANCE && Math.abs(pt.y - t.y) < 2;
     const talks = near && villager.state === 'idle';
-    animator.play(talks ? 'talk' : VILLAGER_CLIP[villager.state], villager.state === 'dead' ? 0.08 : 0.25);
+    // After the fight a villager bows once to the player, then talks.
+    const thanks = talks && (this.game.exitOpen || this.game.status === 'won') && this.once('bow', animator);
+    animator.play(thanks ? 'bow' : talks ? 'talk' : VILLAGER_CLIP[villager.state], villager.state === 'dead' ? 0.08 : 0.25);
     animator.lookAt(talks ? this.playerHead() : null);
   }
 
@@ -522,8 +549,7 @@ export class SceneView {
       }
       case 'blocked': {
         // A dodge leaves nothing in the way of the strike.
-        const enemy = this.game.world.get(event.entity, CEnemy);
-        if (!enemy || enemyKind(enemy.kind).defence?.act !== 'block') break;
+        if (event.act !== 'block' && event.act !== 'blockLow') break;
         const t = this.game.world.need(this.game.player, CTransform);
         const flat = Math.hypot(t.x - event.point.x, t.z - event.point.z) || 1;
         this.effects.guardHit(event.point.x, event.point.y, event.point.z, (t.x - event.point.x) / flat, (t.z - event.point.z) / flat);

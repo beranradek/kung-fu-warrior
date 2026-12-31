@@ -12,9 +12,64 @@
    "sha256": "c73f9f931ee72a5241fe8537ba48a6e70a8fa7f7f011431e3012d5247fb1d077"
   },
   {
+   "path": "accad/male2/Male2_A4_LookAround.bvh",
+   "bytes": 1143364,
+   "sha256": "021e24b0006ea1ecaf94f1c9450d31c68cb2779339a14b94e321707293b17efd"
+  },
+  {
+   "path": "accad/male2/Male2_B22_SideStepLeft.bvh",
+   "bytes": 47766,
+   "sha256": "6ce9c1f53114d247bee6823b2d0980869cfb843948b4c69f5e50ffd2e6dcd961"
+  },
+  {
+   "path": "accad/male2/Male2_B23_SideStepRight.bvh",
+   "bytes": 57311,
+   "sha256": "bd3f28bd438e3d69dfec7d86ed5a6d6348bcaeda51d7001cdb2275fd5443e2ce"
+  },
+  {
+   "path": "accad/male2/Male2_C24_QuickSidestepLeft.bvh",
+   "bytes": 39504,
+   "sha256": "e40839b876aec615f351e2658c45e2fbaad6707a772c29dc0737127318e31278"
+  },
+  {
+   "path": "accad/male2/Male2_C25_QuickSidestepRight.bvh",
+   "bytes": 39532,
+   "sha256": "d39dc049c8310e2f8f188c067abc191109666a91041a4a0f31252a80db7fb8b5"
+  },
+  {
+   "path": "accad/male2/Male2_D10_Victory2.bvh",
+   "bytes": 190755,
+   "sha256": "2ee7a13ebee290eade9f3b66a04f00bb8615bdba429d00285b32db79472ad536"
+  },
+  {
+   "path": "accad/male2/Male2_D11_ReadyToTaunt1ToReady.bvh",
+   "bytes": 98768,
+   "sha256": "5a6afbe63d0abb12e186f09f687c2212609c6f95878470c2191a57959ea790dc"
+  },
+  {
+   "path": "accad/male2/Male2_D12_ReadyToTaunt1ToReady.bvh",
+   "bytes": 98939,
+   "sha256": "ccc6f401b0ba33fd01c0fd42fe56b9efc136facb87ccf7f7761ebc9690c590b2"
+  },
+  {
    "path": "accad/male2/Male2_D1_StandToReady.bvh",
    "bytes": 56058,
    "sha256": "1aeebbc888da69fb55128aabff7138e351d0677b3d1ebefb20aa5383aab61e93"
+  },
+  {
+   "path": "accad/male2/Male2_D7_WalkToBow.bvh",
+   "bytes": 111306,
+   "sha256": "4799a559b2360b0fd010918faa9ad9abc20042d5f4516ea6ef9e038c5bdf36a8"
+  },
+  {
+   "path": "accad/male2/Male2_D8_BowToReady.bvh",
+   "bytes": 79371,
+   "sha256": "5da9be08c24df8523e026821c1a339de7ddfb8272f112c417d5673c52bbce7da"
+  },
+  {
+   "path": "accad/male2/Male2_D9_Victory1.bvh",
+   "bytes": 236009,
+   "sha256": "2e5af601c9aab4c514638410d388b5756e90d192dadf805212797e0c0b90e216"
   },
   {
    "path": "accad/male2/Male2_E10_SideStepRight.bvh",
@@ -37,6 +92,11 @@
    "sha256": "7d7fa25ab473df8157c3aaced8b9921331fcf5f4370b801970ee07ca4a02b8ee"
   },
   {
+   "path": "accad/male2/Male2_E12_BlockLeftLow.bvh",
+   "bytes": 47665,
+   "sha256": "c373d563f19be20d0fc17f96d56fcc0494aa5357c609ffde0caae8e992003dee"
+  },
+  {
    "path": "accad/male2/Male2_E13_BlockRightHigh.bvh",
    "bytes": 58843,
    "sha256": "96f498f3a35ac48f5ff39a5a0e8d710a53f30d33b08c96408768f3fa2cea6c4f"
@@ -52,6 +112,11 @@
    "sha256": "c76ee127d998606d1491bfdd83aca5223291c56e78003b80ece30d741f88f2a3"
   },
   {
+   "path": "accad/male2/Male2_E18_BlockMiddleLow.bvh",
+   "bytes": 56159,
+   "sha256": "3c6e5509c5c90a125ac6bae67553ea4c44d785f61dc9e39065474fa83f4aa82e"
+  },
+  {
    "path": "accad/male2/Male2_E19_DodgeLeft.bvh",
    "bytes": 49339,
    "sha256": "6939bd3ce70ee223ccc416cf34e0036e54337d64b9485e6b53bb91b07b30a7c2"
@@ -62,9 +127,34 @@
    "sha256": "bf2a21299cce1d4594f74eef6c4b80400bc42cc266a632e554e698b400cb57c9"
   },
   {
+   "path": "accad/male2/Male2_E21_DuckLeft.bvh",
+   "bytes": 52137,
+   "sha256": "6ed6da46bbedea16d69cb84fc3f1c9b08bc397a7dc7260eae3b2425a1bafa9d0"
+  },
+  {
+   "path": "accad/male2/Male2_E22_DuckRight.bvh",
+   "bytes": 48712,
+   "sha256": "210ad1724a06c21161e659d75a0521fea9a52b7aca4291a528746ae896a420e7"
+  },
+  {
    "path": "accad/male2/Male2_E3_Advance.bvh",
    "bytes": 112236,
    "sha256": "a75c868714caf4dabe72004340e9b70c83f9d303a2eab15956b47a1493faaee5"
+  },
+  {
+   "path": "accad/male2/Male2_E5_HookLeft.bvh",
+   "bytes": 52006,
+   "sha256": "95e1e603bee388a0697db428947fdd03dd29885c77fabaf7411a810934b4af27"
+  },
+  {
+   "path": "accad/male2/Male2_E6_HookRight.bvh",
+   "bytes": 49072,
+   "sha256": "f76659d78ceca948ca294b3772f40bdbdbe35006cb81b64b44197177a5d38681"
+  },
+  {
+   "path": "accad/male2/Male2_E7_UppercutLeft.bvh",
+   "bytes": 49947,
+   "sha256": "5188f5943c750c08eab5ec6e18aa17e1082758ba409958513185358fb4657946"
   },
   {
    "path": "accad/male2/Male2_E8_Bounce.bvh",
@@ -72,9 +162,29 @@
    "sha256": "aed685fc753f8d260002fe4b75f615e4f4638029fc48ccf5ae1c2bfcdeaa6438"
   },
   {
+   "path": "accad/male2/Male2_E8_UppercutRight.bvh",
+   "bytes": 47517,
+   "sha256": "c705cb97efc2c41e0a8cc88a0cc73253b030e3ed082081e34f0f3425eee25240"
+  },
+  {
    "path": "accad/male2/Male2_E9_SideStepLeft.bvh",
    "bytes": 43880,
    "sha256": "8af9c36343fdbe30aae7bf4de5052503009b8fc1f700fcbbf4124c12d525e3a4"
+  },
+  {
+   "path": "accad/male2/Male2_G12_CrescentLeft.bvh",
+   "bytes": 52730,
+   "sha256": "c1d1b3fca87ea1e77a9b4ecfcb9093d53fa6ad605b174b42e22d34a8df45e0eb"
+  },
+  {
+   "path": "accad/male2/Male2_G13_CrescentRight.bvh",
+   "bytes": 50007,
+   "sha256": "8a56be8b7281d935d69b86e789446b0219205b9ab9b6d7840f509ac0f94ba08d"
+  },
+  {
+   "path": "accad/male2/Male2_G16_DoubleKick.bvh",
+   "bytes": 73624,
+   "sha256": "07a420107b8e3d461161dfbc59964a069e7acc7e7d1590d355ef5a26b506e6bd"
   },
   {
    "path": "accad/male2/Male2_G17_PushKickLeft.bvh",
@@ -95,6 +205,16 @@
    "path": "accad/male2/Male2_G3_SidekickLeadingRight.bvh",
    "bytes": 38631,
    "sha256": "0d21dd0f27a88b95b4b475eb33915113ad47f598945db7b0f5daa2c845269f33"
+  },
+  {
+   "path": "accad/male2/Male2_G4_SpinningBackKick.bvh",
+   "bytes": 52289,
+   "sha256": "0a13974756cdbde65652011357d8097a052b9512c5430caf49066ec59d02f5cb"
+  },
+  {
+   "path": "accad/male2/Male2_G6_AxeKick.bvh",
+   "bytes": 54703,
+   "sha256": "ccd85384cc0de73caa18911f7d35051c1694d2ad4ee65bb4b94d788fb5423062"
   },
   {
    "path": "meshy/archer-stairs/anim.glb",

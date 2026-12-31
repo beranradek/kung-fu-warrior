@@ -297,6 +297,9 @@ export class PlayerBody {
       front: { chamber: [1.6, 0.05, -1.9], end: [2.15, 0.04, -0.06], twist: 0.1 },
       roundhouse: { chamber: [1.4, 1.1, -1.9], end: [2.0, 0.3, -0.08], twist: 0.6 },
       side: { chamber: [1.9, 0.5, -2.0], end: [2.1, 0.12, -0.05], twist: 0.9 },
+      crescent: { chamber: [1.9, 1.0, -0.7], end: [2.2, -0.35, -0.08], twist: 0.4 },
+      axe: { chamber: [2.6, 0.1, -0.35], end: [1.9, 0.05, -0.05], twist: 0.05 },
+      back: { chamber: [1.8, 0.25, -2.1], end: [2.1, 0.02, -0.04], twist: 1.1 },
       sweep: { chamber: [0.9, 1.0, -0.5], end: [1.25, -0.45, -0.05], twist: 0.5 },
       flying: { chamber: [1.7, 0.05, -1.9], end: [2.15, 0.04, -0.05], twist: 0.15 },
     }[kind];

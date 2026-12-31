@@ -4,13 +4,15 @@ import type { HandSide } from './nunchakuHands.ts';
 /** Time that the view shows a strike, in seconds. The simulation decides the hit; this is only the motion. */
 export const STRIKE_SECONDS: Record<StrikeKind, number> = {
   katana: 0.5, nunchaku: 0.4, spin: 0.62, staff: 0.46, thrust: 0.55, jab: 0.26, cross: 0.26, palms: 0.36, elbow: 0.58,
-  backfist: 0.32, front: 0.55, roundhouse: 0.58, side: 0.6, sweep: 0.6, flying: 0.58,
+  backfist: 0.32, hook: 0.32, uppercut: 0.58, front: 0.55, roundhouse: 0.58, side: 0.6, crescent: 0.6, axe: 0.62, back: 0.6,
+  sweep: 0.6, flying: 0.58,
 };
 
-export type KickKind = 'front' | 'roundhouse' | 'side' | 'sweep' | 'flying';
+const KICKS = ['front', 'roundhouse', 'side', 'crescent', 'axe', 'back', 'sweep', 'flying'] as const;
+export type KickKind = (typeof KICKS)[number];
 
 export function isKick(strike: StrikeKind): strike is KickKind {
-  return strike === 'front' || strike === 'roundhouse' || strike === 'side' || strike === 'sweep' || strike === 'flying';
+  return (KICKS as readonly StrikeKind[]).includes(strike);
 }
 
 /** State of the attacks, taken from the view model so that all views of the player play the same motion. */
