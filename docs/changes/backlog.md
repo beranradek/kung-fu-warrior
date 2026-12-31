@@ -15,15 +15,9 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ---
 
-## Next: Tide Rock look and the last level (asked by the user, top priority)
+## In progress
 
-- [ ] [BACKLOG 0%] Cloister garden: more varied textures (grass, paths, beds), more flowers and bushes
-- [ ] [BACKLOG 0%] Nicer view of the sea: more detail in the background (islands, coast, boats, waves, sky)
-- [ ] [BACKLOG 0%] Walls of the abbey and the ramparts: more varied textures, not one uniform stone (moss, stains, courses, wear)
-- [ ] [BACKLOG 0%] Light effects in all levels, not only in the first one (lanterns, torches, window light, glow, light shafts)
-- [ ] [BACKLOG 0%] Festive last level after the stairs down from `ramparts` (now the game ends in a plain niche of the wall):
-  a colourful open garden in the style of the first outdoor level, with objects, trees, statues and pavilions, and a special,
-  tougher fighter (boss) that the player must kill to end the game
+Nothing in progress.
 
 ## Next: Characters and assets
 
@@ -48,6 +42,7 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Enemy balance: the bot clears the courtyard with almost no damage (stagger lock); play-test of all levels
 - [ ] [BACKLOG 0%] Bot: crouch (lantern market), stairs to a platform with an archer (tide gate, street), ways around low walls
   (cloister) - it clears courtyard, shrine, stairs and ramparts now
+- [ ] [BACKLOG 0%] Bot in the last level: it does not avoid the moves of the shogun; the last fight needs a play-test by a person
 - [ ] [BACKLOG 0%] Tide Rock detail: lower rooms of the abbey (crypt of the big pillars, great wheel, knights' hall) as a level
   between `cloister` and `ramparts`; arches and vaults as models; walk and stair clips made for stairs (the Meshy clips
   `Climb_Stairs` and `Fast_Stair_Climb` are in `assets-raw/meshy/*-stairs`, not used: arms and knee lift do not fit)

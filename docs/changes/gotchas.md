@@ -168,3 +168,15 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - A spring with one explicit step per frame gets unstable when `damping * dt` comes near 2 (frames of 0.1 s, `dt` goes up to 0.25).
   Integrate view springs in steps of 1/120 s or less (`PlayerMotion.advance`), and test them with long frames.
 
+
+## World view: plants, water, stealth (2026-12-31)
+
+- A clip with root motion moves the model away from its collider and snaps back at the end. Set `inPlace` (loops, hits) or `fromRoot`
+  (falls) for the clip in `tools/assets.ts`, build again, and compare `groundSpeed` with the speed in `tuning.ts`.
+- Additive or see-through sprites without `keepOutOfSurfaceBuffers` show square ghosts in reflections and ambient occlusion.
+- The ground of a level must have a hole or be lower than the pond bed (`groundWithPond`), or it covers the fish.
+- `house()` can have a depth on the side of the square: check the position of plants, statues and villagers with `world.test.ts`.
+- Frame time: `renderMs` of `perf` is CPU time only, and the frame rate of the live loop is noise when other programs use the GPU.
+  Compare two builds in one browser in harness mode and wait for `device.queue.onSubmittedWorkDone()` after each frame.
+- Meshy makes people too young and with large heads: give an age, "realistic adult proportions with a small head", and look at the
+  preview before you pay for the texture and the rig.

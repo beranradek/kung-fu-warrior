@@ -26,4 +26,5 @@ High-level distilled knowledge useful for future sessions. Principles and patter
   fit together; one test walks each level from start to exit. Hand-placed boxes for a hill town do not scale.
 - **Judge a clip before the wiring:** the stair clips from Meshy looked wrong on a contact sheet (arms, knee lift). Foot placement
   on top of the walk and run clips gave a better result and works for all characters and all step sizes.
-
+- **Measure before you optimise:** a first frame-rate test said "half the speed"; a fair A/B test of two builds in turns said 10 %.
+  Repeat a performance number in turns with its reference before you remove a feature.

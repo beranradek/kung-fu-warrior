@@ -9,6 +9,13 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ---
 
+## 2026-12-31
+
+- [x] [DONE 100%] Living world: black shogun in a sakura garden (last level `sakura`), score, villagers, stealth (key X), open houses,
+  sky with sun, clouds and birds, rich plants, statues, fountain, koi ponds, older hero, Tide Rock look (cloister garden, sea, walls,
+  light effects) ([spec](completed/2026-12-31-living-world/spec.md), [plan](completed/2026-12-31-living-world/plan.md))
+- [x] [DONE 100%] Bugfix: clips that moved the body away from its collider (ninja walk, brute fall, guard hit) now stay in place
+
 ## 2026-12-28
 
 - [x] [DONE 100%] Bugfix: the camera swung up and down for a long time after a landing when frames were long (low frame rate in a fight); the landing spring now runs in small steps
