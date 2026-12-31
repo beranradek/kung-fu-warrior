@@ -8,9 +8,12 @@ import type {
   CharacterTemplate, ClipName, GroundProbe, GroundSample, ModelTemplate, RendererHandle, RenderStats,
 } from '../../engine/view/index.ts';
 import {
-  CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, eyeHeight, gradeAlong, groundBelow, slopeSpeed,
+  CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight, gradeAlong,
+  groundBelow, slopeSpeed, Tuning,
 } from '../sim/index.ts';
-import type { EnemyState, Game, GameEvent, GroundHit, PickupKind, Renderable, Transform } from '../sim/index.ts';
+import type {
+  Enemy, EnemyState, Game, GameEvent, GroundHit, PickupKind, Renderable, ScoreReason, Transform, Villager, VillagerState,
+} from '../sim/index.ts';
 import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
 import { getTexture } from './textures.ts';
@@ -25,6 +28,13 @@ import { animatePickup, createPickup } from './pickups.ts';
 import { createArrow, createWeapon, hold } from './weapons.ts';
 import { PlayerMotion } from './playerMotion.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
+import { Ghost } from './ghost.ts';
+import { Halos, Petals, Shafts } from './world/air.ts';
+import { FILLS_BOX } from './world/furniture.ts';
+import { viewClock } from './world/noise.ts';
+import { buildScenery } from './world/scenery.ts';
+import { Sky } from './world/sky.ts';
+import { Waters } from './world/water.ts';
 
 export interface CameraOverride {
   pos: [number, number, number];
@@ -53,8 +63,20 @@ interface EntityView {
 }
 
 const STATE_CLIP: Record<EnemyState, ClipName> = {
-  idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', dead: 'death',
+  idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', search: 'walk',
+  dead: 'death',
 };
+const VILLAGER_CLIP: Record<VillagerState, ClipName> = {
+  idle: 'idle', walk: 'walk', flee: 'run', cower: 'cower', hurt: 'hit', dead: 'death',
+};
+/** A villager talks to the player who is nearer than this. */
+const TALK_DISTANCE = 4;
+/** Clips of the moves of a boss, in the order of `EnemyKindDef.moves`. */
+const MOVE_CLIPS: ClipName[] = ['attack', 'attack2', 'attack3'];
+/** The shadow map covers this half size around a point in front of the camera, in metres. */
+const SHADOW_HALF = 30;
+const SHADOW_AHEAD = 14;
+const SHADOW_MAP = 2048;
 /** Time of the exit door to slide open, in seconds. */
 const DOOR_SECONDS = 1.6;
 const FORWARD = new THREE.Vector3(0, 0, -1);
@@ -78,6 +100,10 @@ export class SceneView {
   onPlayerDamage: (() => void) | undefined;
   /** Set by the HUD owner: the player took a thing from the ground. */
   onPickup: ((kind: PickupKind, amount: number) => void) | undefined;
+
+  onScore: ((amount: number, reason: ScoreReason, hits: number) => void) | undefined;
+  onStealthReady: (() => void) | undefined;
+  onRage: (() => void) | undefined;
 
   private readonly views = new Map<Entity, EntityView>();
   private readonly dynamicRoot = new THREE.Group();
@@ -105,6 +131,19 @@ export class SceneView {
   private doorOpening = -1;
   private readonly exitLight = new THREE.PointLight(0xffc27a, 0, 14, 1.6);
   private readonly rain: Rain;
+  private readonly sky: Sky;
+  private readonly petals: Petals | undefined;
+  private readonly halos: Halos;
+  private readonly shafts: Shafts;
+  private readonly waters: Waters;
+  private readonly key: THREE.DirectionalLight;
+  /** Axes of the key light, to move the shadow map in steps of whole pixels. */
+  private readonly keyAxes = { dir: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
+  private readonly shadowCentre = new THREE.Vector3();
+  /** See-through copy of the materials of the player, while the player is hidden. */
+  private readonly ghost = new Ghost();
+  /** Shake of the camera after a strike on the ground, 0..1. */
+  private shake = 0;
   private readonly effects = new HitEffects();
   private readonly shurikenGeometry = createShurikenGeometry();
   private readonly shurikenMaterial = new THREE.MeshStandardMaterial({ color: 0xc8ced8, metalness: 0.7, roughness: 0.3 });
@@ -136,13 +175,22 @@ export class SceneView {
       this.hero = new HeroView(heroTemplate, this.shurikenGeometry, this.shurikenMaterial);
       this.scene.add(this.hero.root);
     }
-    this.buildEnvironment();
+    this.sky = new Sky(game.level.environment);
+    this.key = this.buildEnvironment();
     this.buildStaticLevel();
     this.buildExit();
     this.scene.add(this.effects.object);
     const env = game.level.environment;
     this.rain = new Rain(env.rain);
     this.scene.add(this.rain.object);
+    this.halos = new Halos(game.level.lights);
+    this.shafts = new Shafts(game.level.shafts ?? []);
+    this.waters = new Waters(game.level);
+    this.scene.add(this.sky.object, this.halos.object, this.shafts.object, this.waters.object);
+    if (env.petals) {
+      this.petals = new Petals(env.petals);
+      this.scene.add(this.petals.object);
+    }
     this.pipeline = new FramePipeline(handle.renderer, this.scene, this.camera, {
       bloomStrength: env.bloom.strength, bloomRadius: env.bloom.radius, bloomThreshold: env.bloom.threshold,
       reflections: env.screenReflections,
@@ -177,25 +225,9 @@ export class SceneView {
         }
       }
       const enemy = world.get(entity, CEnemy);
-      if (enemy && view.animator) {
-        let clip = STATE_CLIP[enemy.state];
-        // Two attack clips in turn, for the kinds that have a second one. The follow-through plays on in `recover`.
-        if (enemy.state === 'windup' || enemy.state === 'recover') {
-          const second = enemy.attacks % 2 === 0 && view.animator.has('attack2');
-          const attack: ClipName = second ? 'attack2' : 'attack';
-          clip = enemy.state === 'windup' || (view.animator.clip === attack && !view.animator.finished) ? attack : 'idle';
-        }
-        view.animator.play(clip, enemy.state === 'dead' ? 0.08 : 0.15);
-        // An enemy that knows about the player keeps its eyes on the player.
-        const aware = enemy.state === 'chase' || enemy.state === 'windup' || enemy.state === 'recover';
-        if (aware) {
-          const pt = world.need(this.game.player, CTransform);
-          this.lookPoint.x = pt.x;
-          this.lookPoint.y = pt.y + eyeHeight(world.need(this.game.player, CPlayer).crouch);
-          this.lookPoint.z = pt.z;
-        }
-        view.animator.lookAt(aware ? this.lookPoint : null);
-      }
+      if (enemy && view.animator) this.animateEnemy(enemy, view.animator);
+      const villager = world.get(entity, CVillager);
+      if (villager && view.animator) this.animateVillager(villager, t, view.animator);
     }
     for (const [entity, view] of this.views) {
       if (world.isAlive(entity)) continue;
@@ -206,8 +238,48 @@ export class SceneView {
     for (const event of this.game.events.all) this.onEvent(event);
   }
 
+  private animateEnemy(enemy: Enemy, animator: Animator): void {
+    const kind = enemyKind(enemy.kind);
+    let clip = STATE_CLIP[enemy.state];
+    animator.rate = 1;
+    // Two attack clips in turn, for the kinds that have a second one. The follow-through plays on in `recover`.
+    if (enemy.state === 'windup' || enemy.state === 'recover') {
+      const move = kind.moves?.[enemy.move];
+      const second = enemy.attacks % 2 === 0 && animator.has('attack2');
+      const attack: ClipName = move ? MOVE_CLIPS[enemy.move]! : second ? 'attack2' : 'attack';
+      clip = enemy.state === 'windup' || (animator.clip === attack && !animator.finished) ? attack : 'idle';
+      const time = enemy.raged ? (kind.rage?.time ?? 1) : 1;
+      animator.rate = 1 / time;
+      // Before a charge the knight crouches and holds the pose: the player gets a sign.
+      if (move?.lunge && enemy.state === 'windup'
+        && enemy.stateTicks < Math.round(move.windup * time) - move.lunge.ticks) animator.rate = 0.12;
+    } else if (enemy.raged && enemy.state === 'chase') animator.rate = kind.rage?.speed ?? 1;
+    animator.play(clip, enemy.state === 'dead' ? 0.08 : 0.15);
+    // An enemy that knows about the player keeps its eyes on the player.
+    const aware = enemy.state === 'chase' || enemy.state === 'windup' || enemy.state === 'recover';
+    animator.lookAt(aware ? this.playerHead() : null);
+  }
+
+  private animateVillager(villager: Villager, t: Transform, animator: Animator): void {
+    const pt = this.game.world.need(this.game.player, CTransform);
+    const player = this.game.world.need(this.game.player, CPlayer);
+    const near = player.stealth <= 0 && Math.hypot(pt.x - t.x, pt.z - t.z) < TALK_DISTANCE && Math.abs(pt.y - t.y) < 2;
+    const talks = near && villager.state === 'idle';
+    animator.play(talks ? 'talk' : VILLAGER_CLIP[villager.state], villager.state === 'dead' ? 0.08 : 0.25);
+    animator.lookAt(talks ? this.playerHead() : null);
+  }
+
+  private playerHead(): { x: number; y: number; z: number } {
+    const pt = this.game.world.need(this.game.player, CTransform);
+    this.lookPoint.x = pt.x;
+    this.lookPoint.y = pt.y + eyeHeight(this.game.world.need(this.game.player, CPlayer).crouch);
+    this.lookPoint.z = pt.z;
+    return this.lookPoint;
+  }
+
   /** Advances view-only time: character animation, weapon swing, effects. */
   advance(dt: number): void {
+    this.ghost.update();
     this.frameDt = dt;
     for (const view of this.views.values()) {
       view.animator?.update(dt);
@@ -220,6 +292,8 @@ export class SceneView {
     this.rain.advance(dt);
     // Flame flicker: two sine waves of different speed per light, so that the lights do not pulse together.
     this.viewTime += dt;
+    viewClock.value = this.viewTime;
+    this.shake = Math.max(0, this.shake - dt * 1.9);
     for (const l of this.lights) {
       if (l.flicker <= 0) continue;
       const wave = Math.sin(this.viewTime * 11 + l.phase) * 0.6 + Math.sin(this.viewTime * 23.7 + l.phase * 2.3) * 0.4;
@@ -256,9 +330,37 @@ export class SceneView {
     this.pose(alpha);
     this.viewModel.update();
     if (this.debugFlags.colliders) this.colliderDebug.update(this.game.physics.debugLines());
+    this.camera.updateMatrixWorld();
     this.rain.update(this.camera.position);
+    this.sky.update(this.camera.position, this.viewTime);
+    this.petals?.update(this.camera.position, this.viewTime);
+    this.halos.update(this.camera, this.lightLevel);
+    this.shafts.update(this.camera.position, this.viewTime);
+    this.waters.update(this.viewTime);
+    this.updateShadows();
     this.pipeline.render();
     return readRenderStats(this.handle.renderer);
+  }
+
+  private readonly lightLevel = (i: number): number => {
+    const l = this.lights[i]!;
+    return l.base > 0 ? l.light.intensity / l.base : 1;
+  };
+
+  /** The shadow map goes along with the camera, in steps of whole pixels of the map: the edges of the shadows stay still. */
+  private updateShadows(): void {
+    const { dir, right, up } = this.keyAxes;
+    const c = this.shadowCentre;
+    this.camera.getWorldDirection(c);
+    c.y = 0;
+    c.multiplyScalar(SHADOW_AHEAD / Math.max(0.2, c.length())).add(this.camera.position);
+    const step = (SHADOW_HALF * 2) / SHADOW_MAP;
+    const across = Math.round(c.dot(right) / step) * step;
+    const along = Math.round(c.dot(up) / step) * step;
+    const depth = c.dot(dir);
+    c.copy(right).multiplyScalar(across).addScaledVector(up, along).addScaledVector(dir, depth);
+    this.key.target.position.copy(c);
+    this.key.position.copy(c).addScaledVector(dir, 60);
   }
 
   resize(width: number, height: number): void {
@@ -287,6 +389,14 @@ export class SceneView {
   /** Compiles all shaders before the first frame, so that the first frames do not stutter. */
   async precompile(): Promise<void> {
     await this.handle.renderer.compileAsync(this.scene, this.camera);
+    // Also the see-through player, or the game stops for a moment at the first use of stealth.
+    this.ghost.show(this.playerRoots());
+    await this.handle.renderer.compileAsync(this.scene, this.camera);
+    this.ghost.hide();
+  }
+
+  private playerRoots(): THREE.Object3D[] {
+    return [this.viewModel.root, this.body.root, ...(this.hero ? [this.hero.root] : [])];
   }
 
   private onEvent(event: GameEvent): void {
@@ -311,7 +421,9 @@ export class SceneView {
           this.onPlayerDamage?.();
         } else this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
-        if (view?.animator && this.game.world.get(event.target, CEnemy)?.state === 'stagger') view.animator.play('hit', 0.05, true);
+        const staggers = this.game.world.get(event.target, CEnemy)?.state === 'stagger'
+          || this.game.world.get(event.target, CVillager)?.state === 'hurt';
+        if (view?.animator && staggers) view.animator.play('hit', 0.05, true);
         break;
       }
       case 'prop-hit': {
@@ -323,10 +435,29 @@ export class SceneView {
         dz /= length;
         // A prop on top of a different prop: the pieces fall to the ground where the player stands.
         const floorY = Math.min(event.centre.y - event.size[1] / 2, from.y);
-        if (event.broken) this.effects.woodBreak(event.centre.x, event.centre.y, event.centre.z, event.size, dx, dz, floorY);
+        if (event.broken && event.material === 'vase') this.effects.potBreak(event.centre, event.size, dx, dz, floorY);
+        else if (event.broken) this.effects.woodBreak(event.centre.x, event.centre.y, event.centre.z, event.size, dx, dz, floorY);
         else this.effects.woodChips(event.point.x, event.point.y, event.point.z, dx, dz, floorY);
         break;
       }
+      case 'slam': {
+        this.effects.shockWave(event.point.x, event.point.y, event.point.z, event.radius);
+        const t = this.game.world.need(this.game.player, CTransform);
+        this.shake = Math.max(this.shake, 1 - Math.hypot(t.x - event.point.x, t.z - event.point.z) / 16);
+        break;
+      }
+      case 'rage':
+        this.enrage(event.entity);
+        this.onRage?.();
+        break;
+      case 'stealth':
+        if (event.state === 'on') this.ghost.show(this.playerRoots());
+        if (event.state === 'off') this.ghost.hide();
+        if (event.state === 'ready') this.onStealthReady?.();
+        break;
+      case 'score':
+        this.onScore?.(event.amount, event.reason, event.hits);
+        break;
       case 'died': {
         const t = this.game.world.get(event.entity, CTransform);
         // The body falls on its back: the pool is below the chest, behind the feet.
@@ -391,6 +522,20 @@ export class SceneView {
     }
   }
 
+  /** A raging boss glows from inside its armour. The material is a copy: other models of the kind keep theirs. */
+  private enrage(entity: Entity): void {
+    const view = this.views.get(entity);
+    view?.object.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const material = (mesh.material as THREE.MeshStandardMaterial).clone();
+      material.emissive.setHex(0xff2a10);
+      material.emissiveMap = material.map;
+      material.emissiveIntensity = 1.5;
+      mesh.material = material;
+    });
+  }
+
   /** Blood from an enemy wound. The spray goes away from the attacker; a katana cut also marks the blade. */
   private bleed(target: Entity, source: Entity, amount: number, point: { x: number; y: number; z: number }): void {
     const world = this.game.world;
@@ -445,9 +590,9 @@ export class SceneView {
       const model = this.models.get(renderable.material);
       if (model) {
         // The physics body is a box around its centre; the model stands on its bottom, so shift it down by half the height.
-        // A crate fills its box; other models (barrel, training post) keep their proportions at the height of the box.
+        // Crates and furniture fill their box; other models (barrel, training post) keep their proportions at its height.
         const fitted = model.instantiate(
-          renderable.material === 'crate' ? new THREE.Vector3(renderable.sx, renderable.sy, renderable.sz) : renderable.sy,
+          FILLS_BOX.has(renderable.material) ? new THREE.Vector3(renderable.sx, renderable.sy, renderable.sz) : renderable.sy,
         );
         fitted.position.y = -renderable.sy / 2;
         object = new THREE.Group().add(fitted);
@@ -499,24 +644,25 @@ export class SceneView {
     return true;
   };
 
-  /** Feet of an enemy on slopes and steps, lean of its back, pace of its walk; a dead body lies along the slope. */
+  /** Feet of a person on slopes and steps, lean of its back, pace of its walk; a dead body lies along the slope. */
   private standOnGround(view: EntityView, animator: Animator): void {
     const world = this.game.world;
-    const enemy = world.get(view.entity, CEnemy);
-    if (!enemy) return;
+    const being = world.get(view.entity, CEnemy) ?? world.get(view.entity, CVillager);
+    if (!being) return;
     const ground = world.get(view.entity, CGround);
-    const dead = enemy.state === 'dead';
-    const moves = enemy.state === 'patrol' || enemy.state === 'chase';
+    const state = being.state;
+    const dead = state === 'dead';
+    const moves = state === 'patrol' || state === 'chase' || state === 'search' || state === 'walk' || state === 'flee';
     const yaw = view.curr.yaw;
     const grade = ground && moves ? gradeAlong(ground, -Math.sin(yaw), -Math.cos(yaw)) : 0;
-    animator.pace = slopeSpeed(grade);
+    animator.pace = slopeSpeed(grade) * (state === 'search' ? Tuning.stealth.searchSpeed : 1);
     const g = Math.max(-0.7, Math.min(0.7, grade));
     this.probeY = view.object.position.y;
     // Level ground needs no change of the clip, and a far enemy is too small to see it: this saves the work for most enemies.
     const uneven = ground !== undefined && (ground.stairs || Math.abs(ground.gx) + Math.abs(ground.gz) > 0.02);
     const near = view.object.position.distanceToSquared(this.camera.position) < FOOTING_DISTANCE * FOOTING_DISTANCE;
     animator.stand({
-      base: this.probeY, probe: this.groundProbe, weight: !dead && enemy.grounded && uneven && near ? 1 : 0,
+      base: this.probeY, probe: this.groundProbe, weight: !dead && being.grounded && uneven && near ? 1 : 0,
       lean: g > 0 ? g * 0.2 : g * 0.14, dt: this.frameDt,
     });
     view.lying += ((dead ? 1 : 0) - view.lying) * Math.min(1, this.frameDt * 5);
@@ -579,6 +725,7 @@ export class SceneView {
     const standing = eyeHeight(world.need(this.game.player, CPlayer).crouch);
     if (this.thirdPerson) {
       this.updateChaseCamera(x, y + standing, z, yaw, pitch);
+      this.shakeCamera();
       return;
     }
     // The head moves with the body: step bob and weight shift, landing dip, breath. At death it falls to the ground.
@@ -593,6 +740,14 @@ export class SceneView {
       // Lean into a side step, sway with the steps, roll over at death.
       (-m.strafe * 0.022 + Math.cos(m.stridePhase) * 0.004 * m.stride) * alive + m.kickRoll + fall * 1.15,
     );
+    this.shakeCamera();
+  }
+
+  private shakeCamera(): void {
+    if (this.shake <= 0) return;
+    const k = this.shake * this.shake * 0.035;
+    this.camera.rotation.x += Math.sin(this.viewTime * 61) * k;
+    this.camera.rotation.z += Math.sin(this.viewTime * 47 + 1) * k;
   }
 
   /**
@@ -640,17 +795,17 @@ export class SceneView {
     this.motion.step(this.playerPrev, this.playerCurr, pv.grounded, pv.velY, pv.crouch, stairs);
   }
 
-  private buildEnvironment(): void {
+  private buildEnvironment(): THREE.DirectionalLight {
     const env = this.game.level.environment;
     const renderer = this.handle.renderer;
     renderer.toneMappingExposure = env.exposure;
     this.scene.background = new THREE.Color(env.sky.horizon);
-    this.scene.add(createSkyDome(env.sky));
     this.scene.fog = new THREE.FogExp2(env.fog.color, env.fog.density);
 
     // Reflections come from a copy of the sky with a warm band near the horizon (the glow of the lanterns).
     const skyScene = new THREE.Scene();
-    skyScene.add(createSkyDome(env.sky));
+    // The gradient only: a sun in this small map would give bright spots on all smooth surfaces.
+    skyScene.add(new Sky({ ...env, heaven: undefined }).object);
     const warm = new THREE.Mesh(
       new THREE.CylinderGeometry(60, 60, 14, 24, 1, true),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(env.glowColor).multiplyScalar(0.5), side: THREE.BackSide, fog: false }),
@@ -662,31 +817,28 @@ export class SceneView {
 
     this.scene.add(new THREE.HemisphereLight(env.ambient.sky, env.ambient.ground, env.ambient.intensity));
     const key = new THREE.DirectionalLight(env.key.color, env.key.intensity);
-    key.position.set(...env.key.pos);
+    const { dir, right, up } = this.keyAxes;
+    dir.set(...env.key.pos).normalize();
+    right.crossVectors(UP_AXIS, dir).normalize();
+    up.crossVectors(dir, right);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     const cam = key.shadow.camera;
-    cam.left = cam.bottom = -30;
-    cam.right = cam.top = 30;
+    cam.left = cam.bottom = -SHADOW_HALF;
+    cam.right = cam.top = SHADOW_HALF;
     cam.near = 1;
-    cam.far = 90;
+    cam.far = 130;
     key.shadow.bias = -0.0006;
     key.shadow.normalBias = 0.03;
     this.scene.add(key, key.target);
+    return key;
   }
 
   /** Static level geometry is batched per material. Glowing boxes also get a point light. */
   private buildStaticLevel(): void {
     const built = buildStaticLevel(this.game.level);
     this.scene.add(...built.meshes);
-    for (const def of this.game.level.models) {
-      const template = this.models.get(def.model);
-      if (!template) throw new Error(`Prop model "${def.model}" is not loaded`);
-      const object = template.instantiate(def.height);
-      object.position.set(...def.pos);
-      object.rotation.y = def.yaw ?? 0;
-      this.scene.add(object);
-    }
+    this.scene.add(buildScenery(this.game.level.models, this.models));
     this.sharedMaterials.push(...built.materials);
     this.game.level.lights.forEach((def, i) => {
       const light = new THREE.PointLight(def.color, def.intensity, def.range, 2);
@@ -695,29 +847,6 @@ export class SceneView {
       this.lights.push({ light, base: def.intensity, flicker: def.flicker ?? 0, phase: i * 1.7 });
     });
   }
-}
-
-/** Sky gradient on a large inside-out sphere. Fog does not change it. */
-function createSkyDome(sky: { horizon: number; mid: number; zenith: number }): THREE.Mesh {
-  const geometry = new THREE.SphereGeometry(200, 24, 12);
-  const position = geometry.getAttribute('position');
-  const colors = new Float32Array(position.count * 3);
-  const low = new THREE.Color(sky.horizon);
-  const mid = new THREE.Color(sky.mid);
-  const high = new THREE.Color(sky.zenith);
-  const c = new THREE.Color();
-  for (let i = 0; i < position.count; i++) {
-    const h = Math.max(0, position.getY(i) / 200);
-    if (h < 0.25) c.lerpColors(low, mid, h / 0.25);
-    else c.lerpColors(mid, high, Math.min(1, (h - 0.25) / 0.55));
-    c.toArray(colors, i * 3);
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.renderOrder = -1;
-  mesh.frustumCulled = false;
-  return mesh;
 }
 
 function copyTransform(to: Transform, from: Transform): void {

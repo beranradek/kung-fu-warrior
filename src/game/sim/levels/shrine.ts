@@ -1,8 +1,10 @@
-import type { BoxDef, DecorDef, LevelDef, LightDef, ModelDef } from '../level.ts';
+import type { BoxDef, DecorDef, LevelDef, LightDef, ModelDef, PondDef } from '../level.ts';
 import {
   banner, barrel, DARK_WOOD, gate, gateDoors, hills, lantern, RED, rock, ROOF, statue, STONE, tree, WALL, wall, WOOD,
 } from './kit.ts';
 import type { Solid } from './kit.ts';
+import { addPond, addStatue, daySky, groundWithPond, plant, plantRow, withGarden } from './garden.ts';
+import { parts } from './rock.ts';
 
 /** Height of the upper terrace above the lower one. */
 const TOP = 2.0;
@@ -75,18 +77,44 @@ const SOLIDS: Solid[] = [
   statue(-5.4, STAIRS_Z + 3.4, Math.PI), statue(5.4, STAIRS_Z + 3.4, Math.PI),
 ];
 
+/** Koi pond below the terrace, statues of the shrine and the garden around them. */
+const garden = parts();
+const ponds: PondDef[] = [];
+const POND = { x: 10.5, z: 9.4, sx: 6.6, sz: 6 };
+groundWithPond(garden, [-17, -1], [17, 33], 0, 1, 0x9a9484, 'ground', POND);
+addPond(garden, ponds, POND, 0, 9);
+addStatue(garden, 'statue-crane', [12.6, 0, 6.0], 1.9, -0.7, 0.35);
+addStatue(garden, 'statue-monk', [-11.2, 0, 8], 1.8, 2.4, 0.45);
+addStatue(garden, 'statue-fox', [-3.2, TOP, -11.2], 1.3, 0, 0.5);
+addStatue(garden, 'statue-fox', [3.2, TOP, -11.2], 1.3, 0, 0.5);
+addStatue(garden, 'statue-dragon', [11.8, TOP, -19], 2.4, -0.7, 0.7);
+addStatue(garden, 'statue-swordsman', [-11.8, TOP, -19], 2.6, 0.6, 0.6);
+garden.models.push(
+  plant('sakura', 13.2, 0, 11.8, 5.6), plant('maple', -13.2, 0, 17.4, 5.4), plant('sakura', -12.6, TOP, 0.6, 5.2),
+  plant('maple', 12.6, TOP, 0.8, 5.4),
+  plant('green-tree', 13, TOP, -14.6, 5.6), plant('cedar', -22, 0, 12, 17), plant('cedar', 21, 0, -4, 19), plant('cedar', -21, 0, -12, 20),
+  plant('cedar', 4, 0, -36, 18), plant('cedar', 20.5, 0, 22, 16), plant('cedar', -5, 0, 38, 15),
+  ...plantRow(['fern', 'azalea', 'bush', 'fern', 'hydrangea'], [-14.3, 28], [-14.3, 6], 0, 13, 0.85),
+  ...plantRow(['bush', 'fern', 'azalea'], [14.3, 28.6], [14.3, 16], 0, 8, 0.85),
+  ...plantRow(['fern', 'bush', 'azalea'], [-13.6, 5.4], [-5.2, 5.4], 0, 6, 0.8),
+  ...plantRow(['azalea', 'bush', 'camellia', 'bush'], [-14.3, 3], [-14.3, -4], TOP, 5, 0.9),
+  ...plantRow(['bush', 'azalea', 'camellia'], [14.3, 3.4], [14.3, -17], TOP, 12, 0.9),
+  ...plantRow(['camellia', 'bush', 'fern'], [-14.3, -9], [-14.3, -25], TOP, 9, 0.9),
+  ...plantRow(['grass-tuft', 'flowers'], [-2.1, 29], [-2.1, 11], 0, 9, 0.35),
+  ...plantRow(['flowers', 'grass-tuft'], [2.1, 29], [2.1, 11], 0, 9, 0.35),
+);
+
 /**
  * Level 3: the mountain shrine at dawn. A lower terrace with rocks, a flight of stairs, and an upper terrace with the shrine.
  * Two archers hold the upper terrace, the warlord (brute) stands in front of the shrine. The level ends at the inner door.
  */
-export const shrineLevel: LevelDef = {
+const base: LevelDef = {
   id: 'shrine',
   name: 'Mountain Shrine',
   playerStart: { pos: [0, 0, 28], yaw: 0 },
   boxes: [
-    { pos: [0, -0.5, 16], size: [34, 1, 34], color: 0x9a9484, material: 'ground' },
     { pos: [0, (TOP - 1) / 2, -14 + EDGE_Z / 2], size: [34, TOP + 1, 28 + EDGE_Z], color: 0xa39c8c, material: 'ground' },
-    { pos: [0, -0.6, 0], size: [400, 1, 400], color: 0x55604a },
+    { pos: [0, -0.95, 0], size: [400, 1, 400], color: 0x55604a },
     // Stone face of the upper terrace, and the foot of the side walls at the lower terrace.
     ...[-1, 1].map((side): BoxDef => (
       { pos: [side * (STAIRS_HALF_WIDTH + 5.75), TOP / 2, EDGE_Z + 0.05], size: [11.5, TOP, 0.3], color: STONE, material: 'stone' }
@@ -187,7 +215,7 @@ export const shrineLevel: LevelDef = {
   environment: {
     sky: { horizon: 0xf0c9a0, mid: 0x9fb4c8, zenith: 0x4a6a9a },
     fog: { color: 0xb9c2c8, density: 0.02 },
-    key: { pos: [24, 14, 10], color: 0xffd9a8, intensity: 2.4 },
+    key: { pos: [22, 15, -15], color: 0xffd9a8, intensity: 2.4 },
     ambient: { sky: 0x9ab0c8, ground: 0x5a5244, intensity: 1.5 },
     reflections: 0.7,
     glowColor: 0xffb060,
@@ -199,3 +227,15 @@ export const shrineLevel: LevelDef = {
     ambientOcclusion: 0.9,
   },
 };
+
+export const shrineLevel: LevelDef = withGarden(base, garden, {
+  ponds,
+  villagers: [
+    { kind: 'villager-elder', pos: [5.4, 0, 8.4], yaw: -Math.PI / 2 },
+    { kind: 'villager-woman', pos: [-8.6, 0, 22.4], yaw: 0, patrol: [[-8.6, 22.4], [-4, 23.6]] },
+    { kind: 'villager-worker', pos: [-9.4, TOP + 0.1, -14.4], yaw: Math.PI },
+  ],
+}, {
+  heaven: daySky({ clouds: 0.5, cloudLight: 0xffe6c8, cloudShade: 0x9a9fb8, birds: { count: 9, height: 30, radius: 55, color: 0x40464e } }),
+  petals: { count: 90, color: 0xf6c3d2 },
+});

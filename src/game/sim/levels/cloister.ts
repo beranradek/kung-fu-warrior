@@ -1,4 +1,6 @@
-import type { LevelDef } from '../level.ts';
+import type { LevelDef, ShaftDef } from '../level.ts';
+import { addStatue, daySky, ivyWall, plant, plantRow } from './garden.ts';
+import type { PlantKind } from './garden.ts';
 import {
   bay, column, fence, floor, gateWall, GRANITE, GRANITE_DARK, GRANITE_WARM, GRASS, OAK, parts, path, rockEnvironment, rockLevel,
   SLATE, torch, wall,
@@ -148,9 +150,36 @@ for (const sx of [-1, 1]) {
       { pos: [x, TOP + 0.3, z + 1.9], size: [6.4, 0.6, 0.5], color: 0x3f6a34, material: 'grass' },
       { pos: [x + sx * 3.0, TOP + 0.3, z], size: [0.5, 0.6, 3.3], color: 0x3f6a34, material: 'grass' },
     );
-    p.decor.push({ shape: 'sphere', pos: [x, TOP + 0.5, z], size: [1.5, 1.2, 1.5], color: 0x4f7f3c, material: 'grass' });
+    // Inside the hedge: a small tree or a statue between flowers; on the hedge a line of leaves.
+    const beds: PlantKind[][] = [['lavender', 'flowers'], ['hydrangea', 'azalea'], ['camellia', 'flowers'], ['azalea', 'lavender']];
+    const bed = beds[(sx + 1) + (sz + 1) / 2]!;
+    p.models.push(
+      ...plantRow(bed, [x - 2.5, z - 1.1], [x + 2.5, z - 1.1], TOP + 0.04, 6, 0.6),
+      ...plantRow([bed[1]!, bed[0]!], [x - 2.5, z + 1.1], [x + 2.5, z + 1.1], TOP + 0.04, 6, 0.6),
+      ...plantRow(['bush'], [x - 3, z - 1.9], [x + 3, z - 1.9], TOP + 0.02, 9, 0.8, 0.05),
+      ...plantRow(['bush'], [x - 3, z + 1.9], [x + 3, z + 1.9], TOP + 0.02, 9, 0.8, 0.05),
+      ...plantRow(['bush'], [x + sx * 3, z - 1.2], [x + sx * 3, z + 1.2], TOP + 0.02, 4, 0.8, 0.05),
+    );
+    if (sx * sz > 0) p.models.push(plant('sakura', x, TOP, z, 3.6));
+    else addStatue(p, sx > 0 ? 'statue-monk' : 'statue-crane', [x, TOP, z], sx > 0 ? 1.4 : 1.6, sx > 0 ? -Math.PI / 2 : 0.8, 0.5);
   }
 }
+
+// Ivy on the walls of the walk, pots at the doors, statues in the church.
+p.models.push(
+  ...ivyWall([EAST - 0.42, 3], [EAST - 0.42, -11], TOP + 2.2, -Math.PI / 2, 5, 2.4),
+  ...ivyWall([-10, NORTH + 0.42], [10, NORTH + 0.42], TOP + 2.3, 0, 7, 2.4),
+  ...plantRow(['fern', 'camellia'], [EAST - 0.8, -1], [EAST - 0.8, -11], TOP, 5, 0.75),
+  ...plantRow(['camellia', 'fern'], [-9, NORTH + 0.8], [9, NORTH + 0.8], TOP, 6, 0.75),
+);
+addStatue(p, 'statue-swordsman', [-5.5, 0, 38.6], 2.4, Math.PI / 2, 0.7);
+addStatue(p, 'statue-monk', [5.4, 0, 27], 1.7, -Math.PI / 2, 0.7);
+addStatue(p, 'statue-dragon', [-5.3, 0, 21], 1.8, Math.PI / 2, 0.7);
+
+/** Sun through the tall west windows of the church, and over the roof into the walk. */
+const shafts: ShaftDef[] = [36, 30, 24, 18].map((z) => (
+  { from: [-5.8, 8.6, z], to: [2.6, 0, z - 3], width: [1.7, 2.6], color: 0xffe3ae, strength: 0.26 }
+));
 
 // Buildings of the abbey around the cloister: the dining hall at the north, the dormitory at the east.
 p.decor.push(
@@ -194,6 +223,12 @@ export const cloister: LevelDef = rockLevel(p, {
     { pos: [WEST + 1, TOP + 0.53, NORTH + 1], size: [0.72, 1.05, 0.72], color: 0x7a4a2a, material: 'barrel', hp: 50 },
   ],
   breakables: [],
+  shafts,
+  villagers: [
+    { kind: 'villager-elder', pos: [3.6, 0.1, 35.4], yaw: Math.PI / 2 },
+    { kind: 'villager-woman', pos: [EAST - 1.5, TOP + 0.1, -8], yaw: Math.PI / 2, patrol: [[EAST - 1.5, -8], [EAST - 1.5, -4]] },
+    { kind: 'villager-worker', pos: [1.2, TOP + 0.1, -8.6], yaw: Math.PI },
+  ],
   bounds: { min: [WEST - 1, -6, NORTH - 1], max: [33, 30, 45.5] },
   enemies: [
     { kind: 'guard', pos: [0, 0.1, 29], yaw: Math.PI, patrol: [[0, 31], [0, 19]] },
@@ -217,6 +252,8 @@ export const cloister: LevelDef = rockLevel(p, {
   // Clear afternoon on the top of the rock: bright garden, deep shade in the walk, the bay far below.
   environment: rockEnvironment({
     sky: { horizon: 0xe9dcc4, mid: 0x9dbbd8, zenith: 0x3a62a0 },
+    heaven: daySky({ clouds: 0.46, birds: { count: 15, height: 24, radius: 46, color: 0xe4e8ec } }),
+    petals: { count: 60, color: 0xffd0de },
     fog: { color: 0xc8d2da, density: 0.002 },
     key: { pos: [-22, 38, 16], color: 0xfff1da, intensity: 3.1 },
     wetness: 0.05,

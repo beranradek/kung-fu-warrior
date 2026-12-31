@@ -2,9 +2,10 @@ import { FixedStepper, TICK_DT } from '../../engine/sim/index.ts';
 import { createRenderer, loadCharacter, loadModel } from '../../engine/view/index.ts';
 import type { CharacterTemplate, ModelTemplate } from '../../engine/view/index.ts';
 import { CPlayer, CTransform, Game, getLevel, WEAPONS } from '../sim/index.ts';
+import type { LevelDef, ScoreReason } from '../sim/index.ts';
 import { createBridge } from './bridge.ts';
 import type { GameBridge } from './bridge.ts';
-import { characters, propModels } from './characters.ts';
+import { getCharacterDef, propModels } from './characters.ts';
 import { Bindings } from './bindings.ts';
 import { HelpPanel } from './help.ts';
 import { Hud } from './hud.ts';
@@ -13,6 +14,11 @@ import { PlayerInput } from './input.ts';
 import { SceneView } from './sceneView.ts';
 import { startViewer } from './viewer.ts';
 import type { ViewerBridge } from './viewer.ts';
+import { createFlora, FLORA } from './world/flora.ts';
+import type { FloraKind } from './world/flora.ts';
+import { createFurniture, FURNITURE } from './world/furniture.ts';
+import type { FurnitureKind } from './world/furniture.ts';
+import { modelNames } from './world/scenery.ts';
 import { startHandViewer } from './handViewer.ts';
 import type { HandViewerBridge } from './handViewer.ts';
 
@@ -29,7 +35,8 @@ declare global {
 /**
  * URL parameters:
  * - `level`, `seed` - which game to start
- * - `hp`, `stars`, `weapon`, `staff` - state that the player brings from the level before
+ * - `hp`, `stars`, `weapon`, `staff`, `score`, `hide` - state that the player brings from the level before (`hide`: ticks until
+ *   the player can hide again)
  * - `harness=1` - no real-time loop; the simulation moves only through `window.__game` (deterministic)
  * - `gl=1` - force the WebGL2 backend
  * - `scene=viewer&character=guard` - asset viewer in place of the game
@@ -41,6 +48,30 @@ const NEXT_LEVEL_DELAY = 2.2;
 function numberParam(params: URLSearchParams, name: string): number | undefined {
   const value = Number(params.get(name) ?? NaN);
   return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/** The score can be below zero. */
+function scoreParam(params: URLSearchParams): number {
+  const value = Math.trunc(Number(params.get('score') ?? 0));
+  return Number.isSafeInteger(value) ? value : 0;
+}
+
+const SCORE_TEXTS: Record<ScoreReason, (hits: number) => string> = {
+  kill: (hits) => (hits === 1 ? 'ONE HIT' : `${hits} HITS`),
+  'villager-hurt': () => 'VILLAGER HURT',
+  'villager-killed': () => 'VILLAGER KILLED',
+};
+
+/** Loads the models that the level uses, from files or made in code. */
+async function loadModels(level: LevelDef): Promise<Map<string, ModelTemplate>> {
+  const models = new Map<string, ModelTemplate>();
+  await Promise.all([...modelNames(level)].map(async (name) => {
+    const file = propModels[name];
+    if (file) models.set(name, await loadModel(file.url, file));
+    else if ((FLORA as string[]).includes(name)) models.set(name, createFlora(name as FloraKind));
+    else if ((FURNITURE as string[]).includes(name)) models.set(name, createFurniture(name as FurnitureKind));
+  }));
+  return models;
 }
 
 async function boot(): Promise<void> {
@@ -61,12 +92,17 @@ async function boot(): Promise<void> {
   const game = await Game.create({
     level: getLevel(params.get('level') ?? 'courtyard'),
     seed: Number(params.get('seed') ?? 1),
-    player: { hp: numberParam(params, 'hp'), shurikens: numberParam(params, 'stars'), staff: params.get('staff') === '1' },
+    player: {
+      hp: numberParam(params, 'hp'), shurikens: numberParam(params, 'stars'), staff: params.get('staff') === '1',
+      score: scoreParam(params), stealthCooldown: numberParam(params, 'hide'),
+    },
   });
   const templates = new Map<string, CharacterTemplate>();
-  for (const def of Object.values(characters)) templates.set(def.id, await loadCharacter(def));
-  const models = new Map<string, ModelTemplate>();
-  await Promise.all(Object.entries(propModels).map(async ([id, def]) => models.set(id, await loadModel(def.url, def))));
+  const loadTemplate = async (id: string): Promise<void> => {
+    if (!templates.has(id)) templates.set(id, await loadCharacter(getCharacterDef(id)));
+  };
+  const people = [...game.level.enemies, ...(game.level.villagers ?? [])].map((c) => c.kind);
+  const [models] = await Promise.all([loadModels(game.level), ...[...new Set(['hero', ...people])].map(loadTemplate)]);
   const view = new SceneView(handle, game, templates, models);
   const hud = new Hud(document.body);
   view.onPlayerDamage = () => hud.damageFlash();
@@ -81,6 +117,9 @@ async function boot(): Promise<void> {
       selectWeapon('staff');
     }
   };
+  view.onScore = (amount, reason, hits) => hud.points(amount, SCORE_TEXTS[reason](hits));
+  view.onStealthReady = () => hud.toast('YOU CAN HIDE AGAIN', 'stealth');
+  view.onRage = () => hud.toast('THE SHOGUN RAGES', 'rage');
   const resize = (): void => view.resize(canvas.clientWidth, canvas.clientHeight);
   window.addEventListener('resize', resize);
   resize();
@@ -94,6 +133,7 @@ async function boot(): Promise<void> {
     hint: `${bindings.hint('help')} = HELP AND KEYS`,
     hasNext: next !== undefined,
     restartKey: bindings.hint('restart'),
+    stealthKey: bindings.hint('stealth'),
     weaponKeys: {
       fists: bindings.hint('fists'), katana: bindings.hint('katana'), nunchaku: bindings.hint('nunchaku'),
       shuriken: bindings.hint('shuriken'), staff: bindings.hint('staff'),
@@ -106,6 +146,7 @@ async function boot(): Promise<void> {
       hud.setVisible(visible);
       help.setVisible(visible);
     },
+    loadCharacter: loadTemplate,
     refresh: () => {
       if (harness) hud.update(game.summary(), 0, texts(), false);
     },
@@ -129,7 +170,7 @@ async function boot(): Promise<void> {
   const load = (level: string, carry: boolean): void => {
     const query = new URLSearchParams(location.search);
     query.set('level', level);
-    for (const key of ['hp', 'stars', 'weapon', 'staff']) query.delete(key);
+    for (const key of ['hp', 'stars', 'weapon', 'staff', 'score', 'hide']) query.delete(key);
     if (carry) {
       const p = game.summary().player;
       query.set('hp', String(p.hp));
@@ -137,6 +178,8 @@ async function boot(): Promise<void> {
       query.set('stars', String(Math.max(p.shurikens, 6)));
       query.set('weapon', input.currentWeapon);
       if (p.staff) query.set('staff', '1');
+      query.set('score', String(p.score));
+      if (p.stealthCooldown > 0) query.set('hide', String(p.stealthCooldown));
     }
     location.search = query.toString();
   };
@@ -164,7 +207,7 @@ async function boot(): Promise<void> {
     });
     if (!help.open) view.advance(dt);
     view.render(alpha);
-    hud.update(game.summary(), dt, texts(), !input.touched);
+    hud.update(game.overview(), dt, texts(), !input.touched);
     if (game.status === 'won' && next !== undefined) {
       wonFor += dt;
       if (wonFor > NEXT_LEVEL_DELAY - 1) hud.fadeOut();

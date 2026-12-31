@@ -21,10 +21,12 @@ export interface ActionFrame {
   attack: boolean;
   /** Kick. It works with each weapon. */
   kick: boolean;
+  /** Hide from the enemies for some seconds (`Tuning.stealth`). */
+  stealth: boolean;
   /** Selected weapon. Absolute like the look angles. */
   weapon: Weapon;
 }
 
 export const idleAction = (yaw = 0, pitch = 0): ActionFrame => ({
-  moveX: 0, moveZ: 0, yaw, pitch, jump: false, crouch: false, attack: false, kick: false, weapon: 'katana',
+  moveX: 0, moveZ: 0, yaw, pitch, jump: false, crouch: false, attack: false, kick: false, stealth: false, weapon: 'katana',
 });

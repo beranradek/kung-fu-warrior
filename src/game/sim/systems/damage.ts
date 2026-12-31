@@ -1,9 +1,11 @@
 import type { Entity, Vec3 } from '../../../engine/sim/index.ts';
-import { CEnemy, CHealth, CPlayer } from '../components.ts';
-import type { EnemyState } from '../components.ts';
+import { CEnemy, CHealth, CPlayer, CTransform, CVillager } from '../components.ts';
+import type { Enemy, EnemyState } from '../components.ts';
 import type { GameContext } from '../context.ts';
 import { enemyKind } from '../tuning.ts';
+import { scoreKill, scoreVillager } from '../score.ts';
 import { dropLoot } from './pickup.ts';
+import { setVillagerState } from './villager.ts';
 
 export function setEnemyState(ctx: GameContext, entity: Entity, state: EnemyState): void {
   const enemy = ctx.world.need(entity, CEnemy);
@@ -13,6 +15,31 @@ export function setEnemyState(ctx: GameContext, entity: Entity, state: EnemyStat
   ctx.events.push({ type: 'enemy-state', entity, state });
 }
 
+/** The enemy does not see the player any more. It keeps the place where the player is at this moment. */
+export function losePlayer(ctx: GameContext, entity: Entity, enemy: Enemy): void {
+  const { x, z } = ctx.world.need(ctx.player, CTransform);
+  enemy.lastX = x;
+  enemy.lastZ = z;
+  setEnemyState(ctx, entity, 'search');
+}
+
+/** An enemy that does not know the player feels a hit that does not stop it. */
+function feelHit(ctx: GameContext, entity: Entity, enemy: Enemy): void {
+  if (enemy.state !== 'idle' && enemy.state !== 'patrol' && enemy.state !== 'search') return;
+  if (ctx.world.need(ctx.player, CPlayer).stealth === 0) {
+    setEnemyState(ctx, entity, 'chase');
+    return;
+  }
+  // The player is hidden. A boss hits the ground around itself: this needs no target. Others look where the hit came from.
+  const slam = enemyKind(enemy.kind).moves?.findIndex((m) => m.ground) ?? -1;
+  if (slam < 0) {
+    losePlayer(ctx, entity, enemy);
+    return;
+  }
+  enemy.move = slam;
+  setEnemyState(ctx, entity, 'windup');
+}
+
 /** Applies damage and handles the result (stagger, death, game over). Does nothing for dead or absent targets. */
 export function applyDamage(ctx: GameContext, target: Entity, source: Entity, amount: number, point: Vec3): void {
   const health = ctx.world.get(target, CHealth);
@@ -20,19 +47,35 @@ export function applyDamage(ctx: GameContext, target: Entity, source: Entity, am
   health.hp = Math.max(0, health.hp - amount);
   ctx.events.push({ type: 'damage', target, source, amount, point: { x: point.x, y: point.y, z: point.z } });
 
-  const isEnemy = ctx.world.has(target, CEnemy);
+  const enemy = ctx.world.get(target, CEnemy);
+  const byPlayer = source === ctx.player;
+  if (enemy && byPlayer) enemy.hits++;
+  if (ctx.world.has(target, CVillager)) {
+    if (byPlayer) scoreVillager(ctx, health.hp <= 0);
+    setVillagerState(ctx, target, health.hp > 0 ? 'hurt' : 'dead');
+  }
   if (health.hp > 0) {
+    if (!enemy) return;
+    const kind = enemyKind(enemy.kind);
+    if (kind.rage && !enemy.raged && health.hp < health.max * kind.rage.below) {
+      enemy.raged = true;
+      ctx.events.push({ type: 'rage', entity: target });
+    }
     // A strong enemy takes a light hit without a stop.
-    if (isEnemy && amount >= enemyKind(ctx.world.need(target, CEnemy).kind).staggerFrom) setEnemyState(ctx, target, 'stagger');
+    if (amount >= kind.staggerFrom) setEnemyState(ctx, target, 'stagger');
+    else if (byPlayer) feelHit(ctx, target, enemy);
     return;
   }
   ctx.events.push({ type: 'died', entity: target });
-  if (isEnemy) {
+  if (enemy) {
+    if (byPlayer) scoreKill(ctx, target);
     setEnemyState(ctx, target, 'dead');
     // The body stays in the scene as a view-only corpse; it must not block movement or projectiles.
     ctx.physics.remove(target);
     // An enemy that fell out of the level (it is its own source) leaves nothing.
     if (source !== target) dropLoot(ctx, target);
+  } else if (ctx.world.has(target, CVillager)) {
+    ctx.physics.remove(target);
   } else if (ctx.world.has(target, CPlayer)) {
     ctx.status = 'dead';
     ctx.events.push({ type: 'game-over', result: 'dead' });

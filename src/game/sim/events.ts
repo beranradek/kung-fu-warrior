@@ -1,5 +1,6 @@
 import type { Entity, Vec3 } from '../../engine/sim/index.ts';
 import type { PickupKind, StrikeKind } from './components.ts';
+import type { ScoreReason } from './score.ts';
 
 /** Facts that happened in one tick. The view turns them into animation, effects and sound. */
 export type GameEvent =
@@ -13,11 +14,20 @@ export type GameEvent =
   | { type: 'died'; entity: Entity }
   | { type: 'impact'; point: Vec3; normal: Vec3 }
   /** The katana hit a breakable prop. `broken` = the prop is gone; `centre` and `size` describe it for the debris. */
-  | { type: 'prop-hit'; entity: Entity; point: Vec3; broken: boolean; centre: Vec3; size: [number, number, number] }
+  | { type: 'prop-hit'; entity: Entity; point: Vec3; broken: boolean; centre: Vec3; size: [number, number, number]; material: string }
   /** A dead enemy (`from`) left a thing on the ground. */
   | { type: 'pickup-dropped'; entity: Entity; from: Entity; kind: PickupKind }
   /** The player took a thing. `amount` is what the player got from it. */
   | { type: 'pickup-taken'; entity: Entity; kind: PickupKind; amount: number; point: Vec3 }
+  /** The points of the player changed. `hits` is the number of hits that a killed enemy took. */
+  | { type: 'score'; amount: number; reason: ScoreReason; hits: number }
+  /** The player hid (`on`), became visible again, or can hide again (`ready`). */
+  | { type: 'stealth'; state: 'on' | 'off' | 'ready' }
+  /** A strike on the ground made a shock wave. */
+  | { type: 'slam'; entity: Entity; point: Vec3; radius: number }
+  /** An enemy with `rage` fell below its limit. */
+  | { type: 'rage'; entity: Entity }
+  | { type: 'villager-state'; entity: Entity; state: string }
   | { type: 'enemy-state'; entity: Entity; state: string }
   | { type: 'jumped'; entity: Entity }
   | { type: 'out-of-bounds'; entity: Entity }

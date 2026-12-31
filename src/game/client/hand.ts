@@ -50,7 +50,7 @@ export const HAND_POSES = {
 
 export type HandPoseName = keyof typeof HAND_POSES;
 
-const SKIN = 0xc8946c;
+const SKIN = 0xb98058;
 const CLOTH = 0x8c1f1a;
 
 /** Knuckle position (x, z), lengths of the three bones and radius, index finger first. */

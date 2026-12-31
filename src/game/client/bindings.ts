@@ -2,7 +2,7 @@
 export type Command =
   | 'forward' | 'back' | 'turnLeft' | 'turnRight' | 'strafeLeft' | 'strafeRight' | 'lookUp' | 'lookDown' | 'lookCentre'
   | 'jump' | 'crouch' | 'attack' | 'kick' | 'weapon' | 'weaponBack' | 'fists' | 'katana' | 'nunchaku' | 'shuriken' | 'staff'
-  | 'view' | 'restart' | 'help';
+  | 'stealth' | 'view' | 'restart' | 'help';
 
 export interface CommandInfo {
   id: Command;
@@ -32,6 +32,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: 'nunchaku', label: 'Nunchaku', group: 'Fight' },
   { id: 'shuriken', label: 'Shurikens', group: 'Fight' },
   { id: 'staff', label: 'Staff (after you take one)', group: 'Fight' },
+  { id: 'stealth', label: 'Hide from the enemies', group: 'Fight' },
   { id: 'view', label: 'Camera view', group: 'Game' },
   { id: 'restart', label: 'Start the level again', group: 'Game' },
   { id: 'help', label: 'Help', group: 'Game' },
@@ -61,6 +62,7 @@ export const DEFAULT_BINDINGS: BindingMap = {
   nunchaku: ['Digit3', 'Numpad3'],
   shuriken: ['Digit4', 'Numpad4'],
   staff: ['Digit5', 'Numpad5'],
+  stealth: ['KeyX', 'Numpad0'],
   view: ['KeyV', ''],
   restart: ['KeyR', ''],
   help: ['KeyH', 'F1'],
@@ -105,11 +107,18 @@ export class Bindings {
     this.store = store;
     try {
       const saved = JSON.parse(store?.getItem(STORAGE_KEY) ?? 'null') as Partial<Record<Command, unknown>> | null;
+      const known = new Set<Command>();
       for (const { id } of COMMANDS) {
         const keys = saved?.[id];
         if (Array.isArray(keys) && keys.length === 2 && keys.every((k) => typeof k === 'string')) {
           this.map[id] = [keys[0] as string, keys[1] as string];
+          known.add(id);
         }
+      }
+      // A command that is newer than the saved settings has its default keys, but it takes no key that the player uses.
+      const used = new Set(COMMANDS.filter((c) => known.has(c.id)).flatMap((c) => this.map[c.id]));
+      for (const { id } of COMMANDS) {
+        if (saved && !known.has(id)) this.map[id] = this.map[id].map((k) => (used.has(k) ? '' : k)) as [string, string];
       }
     } catch {
       // Damaged settings: keep the defaults.

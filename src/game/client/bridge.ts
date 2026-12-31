@@ -18,7 +18,8 @@ export interface GameBridge {
   render(): Promise<RenderStats>;
   camera(override: CameraOverride | null): void;
   teleport(x: number, y: number, z: number): GameSummary;
-  spawn(kind: string, x: number, y: number, z: number, yaw?: number): number;
+  /** Puts an enemy or a villager (`villager-...`) into the level. */
+  spawn(kind: string, x: number, y: number, z: number, yaw?: number): Promise<number>;
   debug(flags: Partial<DebugFlags>): DebugFlags;
   hud(visible: boolean): void;
   /** `third` = camera behind the player, `first` = first person. */
@@ -30,13 +31,15 @@ export interface GameBridge {
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
-/** HUD hooks: the bridge keeps the HUD in step with the simulation when there is no real-time loop. */
-export interface HudHooks {
+/** Hooks of the client: the bridge keeps the HUD in step with the simulation when there is no real-time loop. */
+export interface ClientHooks {
   setVisible(visible: boolean): void;
   refresh(): void;
+  /** Loads the model of a character that is not in the level. */
+  loadCharacter(id: string): Promise<void>;
 }
 
-export function createBridge(game: Game, view: SceneView, backend: Backend, hud: HudHooks): GameBridge {
+export function createBridge(game: Game, view: SceneView, backend: Backend, client: ClientHooks): GameBridge {
   let log: (GameEvent & { tick: number })[] = [];
 
   const stepOnce = (action: ActionFrame): void => {
@@ -50,7 +53,7 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, hud:
   };
 
   const present = async (): Promise<RenderStats> => {
-    hud.refresh();
+    client.refresh();
     const stats = view.render(1);
     // Two frames: one to submit, one to be sure the compositor shows the result before a screenshot.
     await nextFrame();
@@ -88,9 +91,12 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, hud:
       view.trackPlayer();
       return game.summary();
     },
-    spawn: (kind, x, y, z, yaw = 0) => game.spawnEnemy(kind, x, y, z, yaw),
+    async spawn(kind, x, y, z, yaw = 0) {
+      await client.loadCharacter(kind);
+      return kind.startsWith('villager-') ? game.spawnVillager(kind, x, y, z, yaw) : game.spawnEnemy(kind, x, y, z, yaw);
+    },
     debug: (flags) => view.setDebug(flags),
-    hud: (visible) => hud.setVisible(visible),
+    hud: (visible) => client.setVisible(visible),
     view: (mode) => view.setThirdPerson(mode === 'third'),
     async perf(frames) {
       let stepMs = 0;

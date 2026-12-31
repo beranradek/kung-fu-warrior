@@ -1,5 +1,6 @@
 import type { BlockerDef, BoxDef, DecorDef, EnvironmentDef, LevelDef, LightDef, ModelDef, StairsDef } from '../level.ts';
 import { ramp } from './kit.ts';
+import { daySky } from './garden.ts';
 
 /**
  * Parts for the levels of the Tide Rock: a granite island with a village street, an abbey on the top and ramparts around it.
@@ -179,7 +180,22 @@ export interface HouseOptions {
   ground?: number;
   /** Height of the street in front of the house: 0 = at `a`, 1 = at `b`. Without it the street is level at `base`. */
   street?: (t: number) => number;
+  /** A house that the player can go into: one room behind an open door. It gets the room, to put things into it. */
+  room?: (room: Room) => void;
 }
+
+/** The room of an open house. `across` goes from the front (0) to the back wall (`depth`), `along` from -`half` to `half`. */
+export interface Room {
+  at(across: number, along: number, up?: number): P3;
+  depth: number;
+  half: number;
+  /** Yaw of a thing that stands with its back to the back wall and looks to the front. */
+  yaw: number;
+}
+
+const DOOR_WIDTH = 1.35;
+const DOOR_HEIGHT = 2.25;
+const ROOM_WALL = 0.35;
 
 /**
  * Village house with its front on the line from `a` to `b`. The house is on the left side of the line (`side` 1) or on
@@ -199,10 +215,24 @@ export function house(p: Parts, a: P2, b: P2, side: 1 | -1, options: HouseOption
   const at = (across: number, along = 0): P2 => [l.mid[0] + n[0] * across + l.dir[0] * along, l.mid[1] + n[1] * across + l.dir[1] * along];
   const streetAt = (along: number): number => street(along / l.length + 0.5);
   const body = at(depth / 2);
-  p.boxes.push({
-    pos: [body[0], y0 + ground / 2 - 1, body[1]], size: [depth, ground + 2, l.length], color: GRANITE_WARM, material: 'granite',
-    yaw: l.yaw,
-  });
+  const doorAlong = -l.length * 0.22;
+  const doorY = streetAt(doorAlong);
+  if (options.room) {
+    const room: Room = {
+      at: (across, along, up = 0) => {
+        const [x, z] = at(across, along);
+        return [x, doorY + up, z];
+      },
+      depth: depth - ROOM_WALL, half: l.length / 2 - ROOM_WALL, yaw: Math.atan2(-n[0], -n[1]),
+    };
+    hollowGround(p, room, { y0, top: y0 + ground, depth, length: l.length, yaw: l.yaw, doorAlong, doorY });
+    options.room(room);
+  } else {
+    p.boxes.push({
+      pos: [body[0], y0 + ground / 2 - 1, body[1]], size: [depth, ground + 2, l.length], color: GRANITE_WARM, material: 'granite',
+      yaw: l.yaw,
+    });
+  }
   const top = y0 + ground + floors * upper;
   const upperMid = at(depth / 2 - over / 2);
   p.boxes.push({
@@ -253,12 +283,13 @@ export function house(p: Parts, a: P2, b: P2, side: 1 | -1, options: HouseOption
       });
     }
   }
-  const door = at(-0.03, -l.length * 0.22);
-  const doorY = streetAt(-l.length * 0.22);
-  p.decor.push({ shape: 'box', pos: [door[0], doorY + 1.05, door[1]], size: [0.1, 2.1, 1.05], color: OAK, material: 'door', yaw: l.yaw });
-  p.decor.push({
-    shape: 'box', pos: [door[0], doorY + 2.2, door[1]], size: [0.16, 0.2, 1.35], color: GRANITE_DARK, material: 'granite', yaw: l.yaw,
-  });
+  const door = at(-0.03, doorAlong);
+  if (!options.room) {
+    p.decor.push({ shape: 'box', pos: [door[0], doorY + 1.05, door[1]], size: [0.1, 2.1, 1.05], color: OAK, material: 'door', yaw: l.yaw });
+    p.decor.push({
+      shape: 'box', pos: [door[0], doorY + 2.2, door[1]], size: [0.16, 0.2, 1.35], color: GRANITE_DARK, material: 'granite', yaw: l.yaw,
+    });
+  }
   if (l.length > 5) {
     const shop = at(-0.03, l.length * 0.2);
     const shopY = streetAt(l.length * 0.2);
@@ -280,6 +311,55 @@ export function house(p: Parts, a: P2, b: P2, side: 1 | -1, options: HouseOption
   }
 }
 
+/** Ground floor of an open house: four walls with a door opening, plank floor, plaster and beams inside. */
+function hollowGround(
+  p: Parts, room: Room,
+  h: { y0: number; top: number; depth: number; length: number; yaw: number; doorAlong: number; doorY: number },
+): void {
+  const { yaw, doorY } = h;
+  const low = h.y0 - 2;
+  // Box by its middle (across, along), its size and the heights of its lower and upper face.
+  const box = (across: number, along: number, sx: number, sz: number, y0: number, y1: number, color: number, material: string,
+    solid = true): void => {
+    const [x, , z] = room.at(across, along);
+    const part = { pos: [x, (y0 + y1) / 2, z] as P3, size: [sx, y1 - y0, sz] as P3, color, material, yaw };
+    if (solid) p.boxes.push(part);
+    else p.decor.push({ shape: 'box', ...part });
+  };
+  const half = h.length / 2;
+  const t = ROOM_WALL;
+  const inner = h.length - 2 * t;
+  const lintel = doorY + DOOR_HEIGHT;
+  const left = h.doorAlong - DOOR_WIDTH / 2;
+  const right = h.doorAlong + DOOR_WIDTH / 2;
+  // Floor, back, ends, then the front around the door.
+  box(h.depth / 2, 0, h.depth, h.length, low, doorY, 0x8a6a4a, 'wood');
+  box(h.depth - t / 2, 0, t, h.length, doorY, h.top, GRANITE_WARM, 'granite');
+  for (const end of [-1, 1]) box(h.depth / 2, end * (half - t / 2), h.depth - 0.02, t, doorY, h.top, GRANITE_WARM, 'granite');
+  box(t / 2, (left - half) / 2, t, left + half, doorY, h.top, GRANITE_WARM, 'granite');
+  box(t / 2, (right + half) / 2, t, half - right, doorY, h.top, GRANITE_WARM, 'granite');
+  box(t / 2, h.doorAlong, t, DOOR_WIDTH, lintel, h.top, GRANITE_WARM, 'granite');
+  // Door frame and the open leaf, inside against the wall at the side of the door.
+  for (const along of [left + 0.05, right - 0.05]) box(t / 2, along, t + 0.14, 0.1, doorY, lintel, BEAM, 'wood', false);
+  box(t / 2, h.doorAlong, t + 0.14, DOOR_WIDTH + 0.2, lintel - 0.1, lintel + 0.1, BEAM, 'wood', false);
+  box(t + 0.62, left - 0.02, 1.2, 0.07, doorY + 0.03, lintel - 0.12, OAK, 'door', false);
+  // Lime plaster and a dark skirting inside; beams below the ceiling.
+  const lime = 0xe9dfc8;
+  box(h.depth - t - 0.02, 0, 0.04, inner, doorY, h.top, lime, 'plaster', false);
+  box(h.depth - t - 0.05, 0, 0.05, inner, doorY, doorY + 0.16, BEAM, 'wood', false);
+  for (const end of [-1, 1]) {
+    box(h.depth / 2, end * (half - t - 0.02), h.depth - 2 * t, 0.04, doorY, h.top, lime, 'plaster', false);
+    box(h.depth / 2, end * (half - t - 0.05), h.depth - 2 * t, 0.05, doorY, doorY + 0.16, BEAM, 'wood', false);
+  }
+  box(t + 0.02, (right + half - t) / 2, 0.04, half - t - right, doorY, h.top, lime, 'plaster', false);
+  box(t + 0.02, (left - half + t) / 2, 0.04, left + half - t, doorY, h.top, lime, 'plaster', false);
+  // The window of the front lets light in.
+  box(t + 0.05, h.length * 0.2, 0.03, 1.5, doorY + 1.0, doorY + 2.0, 0xffd9a0, 'glass', false);
+  for (let k = 0; k < 4; k++) box(h.depth / 2, ((k + 0.5) / 4 - 0.5) * inner, h.depth - 2 * t, 0.2, h.top - 0.26, h.top, BEAM, 'wood',
+    false);
+  box(h.depth / 2, 0, h.depth - 2 * t, inner, h.top - 0.03, h.top, 0x9a7a58, 'wood', false);
+}
+
 /**
  * The bay around the rock: sand flats near the rock, the sea around them and far hills of the coast.
  * `y` is the height of the sand; `sand` is the size of the flats in metres.
@@ -292,6 +372,23 @@ export function bay(p: Parts, y: number, sand = 300): void {
   for (const [x, z, sx, sz] of [[-95, -30, 90, 26], [80, 50, 100, 22], [20, -110, 150, 30], [-50, 105, 120, 24]] as const) {
     p.decor.push({ shape: 'box', pos: [x * k, y + 0.03, z * k], size: [sx * k, 0.04, sz * k], color: SEA, material: 'sea' });
   }
+  // Fishing boats at anchor and small rocks with grass.
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 + 0.35;
+    const d = sand * 0.62 + 35 + ((i * 37) % 70);
+    boat(p, Math.cos(a) * d, y - 0.2, Math.sin(a) * d, i * 1.3, 1 + (i % 3) * 0.25);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + 0.8;
+    const d = sand * 0.6 + 60 + ((i * 53) % 90);
+    const h = 5 + ((i * 3) % 4) * 2.5;
+    const at: P3 = [Math.cos(a) * d, y + h * 0.18, Math.sin(a) * d];
+    p.decor.push(
+      { shape: 'sphere', pos: at, size: [h * 2.6, h, h * 1.8], color: 0x6c675c, material: 'boulder', yaw: i },
+      { shape: 'sphere', pos: [at[0], at[1] + h * 0.22, at[2]], size: [h * 1.7, h * 0.66, h * 1.2], color: 0x5d7747,
+        material: 'boulder', yaw: i + 1 },
+    );
+  }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + 0.3;
     const d = 380 + (i % 3) * 40;
@@ -300,6 +397,24 @@ export function bay(p: Parts, y: number, sand = 300): void {
       shape: 'cone', pos: [Math.cos(a) * d, y + h / 2 - 3, Math.sin(a) * d], size: [h * 9, h, h * 6], color: 0x6f7f8c, material: 'backdrop',
     });
   }
+}
+
+/** Fishing boat with one sail. The water line is at `y`. */
+export function boat(p: Parts, x: number, y: number, z: number, yaw: number, scale = 1): void {
+  const put = (dx: number, dy: number, dz: number, size: P3, color: number, material?: string, pitch = 0): void => {
+    p.decor.push({
+      shape: 'box', pos: [x + (Math.cos(yaw) * dx + Math.sin(yaw) * dz) * scale, y + dy * scale, z
+        + (-Math.sin(yaw) * dx + Math.cos(yaw) * dz) * scale],
+      size: [size[0] * scale, size[1] * scale, size[2] * scale], color, material, yaw, pitch,
+    });
+  };
+  for (const side of [-1, 1]) put(side * 0.95, 0.45, 0, [0.14, 1.1, 5.4], 0x5a3f2a, 'wood');
+  put(0, 0.25, 0, [1.9, 0.2, 5.4], 0x7a5a3c, 'wood');
+  put(0, 0.75, -3.1, [1.5, 0.9, 1.2], 0x5a3f2a, 'wood', 0.5);
+  put(0, 0.6, 2.75, [1.9, 1.0, 0.16], 0x5a3f2a, 'wood');
+  put(0, 3.2, -0.5, [0.14, 6, 0.14], 0x4a3524);
+  put(0.06, 3.7, 0.95, [0.05, 3.9, 2.7], 0xd9c39a);
+  for (const h of [2.4, 3.7, 5.0]) put(0.1, h, 0.95, [0.06, 0.07, 2.8], 0x6a4a30);
 }
 
 /**
@@ -324,6 +439,7 @@ export function rockSilhouette(p: Parts, x: number, y: number, z: number, scale 
 export function rockEnvironment(change: Partial<EnvironmentDef> = {}): EnvironmentDef {
   return {
     sky: { horizon: 0xf2c9a4, mid: 0x9db7cf, zenith: 0x41669a },
+    heaven: daySky({ birds: { count: 15, height: 26, radius: 62, color: 0xe4e8ec } }),
     fog: { color: 0xc4cbd0, density: 0.006 },
     key: { pos: [-30, 26, 18], color: 0xffe2b8, intensity: 2.7 },
     ambient: { sky: 0xa9c0d6, ground: 0x6a6258, intensity: 1.5 },
@@ -365,7 +481,11 @@ export interface PathOptions {
   wallHeight?: number;
   /** Changes the look of the row of houses. */
   seed?: number;
+  /** Houses that the player can go into, by `houseKey` (part, side, number of the house in the part). */
+  rooms?: Record<string, (room: Room) => void>;
 }
+
+export const houseKey = (part: number, side: 'left' | 'right', index: number): string => `${part}:${side}:${index}`;
 
 const PLASTERS = [TIMBER, 0xd9c7a6, 0xcdd2c2, 0xe3cdb2, 0xd2b9a0];
 const SIGNS = [0x9c2b1f, 0x2b3a55, 0x3f6b3a, 0xc79a2b];
@@ -473,7 +593,7 @@ export function path(p: Parts, nodes: PathNode[], o: PathOptions): void {
           house(p, at(from), at(to), sign, {
             base: heightAt(from), street: (t) => heightAt(from + (to - from) * t), floors: pick % 3 === 0 ? 2 : 1,
             plaster: PLASTERS[pick % PLASTERS.length]!, sign: pick % 2 === 0 ? SIGNS[pick % SIGNS.length] : undefined,
-            depth: 5 + (pick % 3),
+            depth: 5 + (pick % 3), room: o.rooms?.[houseKey(i, sign === 1 ? 'left' : 'right', k)],
           });
         });
       } else if (kind === 'parapet') {

@@ -1,3 +1,5 @@
+import type { PickupKind } from './components.ts';
+
 /** Level description as plain data. A build step can make it from glTF `extras` later; test levels are written in code. */
 export interface BoxDef {
   /** Centre of the box. */
@@ -83,10 +85,54 @@ export interface BoundsDef {
   max: [number, number, number];
 }
 
+/** Visible beam of light from a window or a gap, from its upper end to its lower end. */
+export interface ShaftDef {
+  from: [number, number, number];
+  to: [number, number, number];
+  /** Width of the beam at the upper and at the lower end, in metres. */
+  width: [number, number];
+  color: number;
+  /** 0..1 */
+  strength: number;
+}
+
+/** Sky objects. The sun (or the moon) stands in the direction of the key light. */
+export interface SkyDef {
+  body: 'sun' | 'moon';
+  /** Part of the sky with clouds, 0..1, and their two colours: lit side and shade. */
+  clouds: number;
+  cloudLight: number;
+  cloudShade: number;
+  /** Brightness of the stars, 0..1. */
+  stars?: number;
+  /** Flock of birds: number, height of the flight above the level and radius of its circle in metres. */
+  birds?: { count: number; height: number; radius: number; color: number };
+}
+
+/** Look of a shallow ornamental pond. The level gives the hole in the ground and its floor. */
+export interface PondDef {
+  /** Middle of the water surface. */
+  pos: [number, number, number];
+  /** Size on X and Z. */
+  size: [number, number];
+  /** Depth of the water in metres. */
+  depth: number;
+  koi: number;
+  lilies: number;
+}
+
+/** Leaves or petals that fall slowly around the camera. */
+export interface PetalsDef {
+  count: number;
+  color: number;
+}
+
 /** Look of the level: sky, light, weather and post-processing. The simulation does not read it. */
 export interface EnvironmentDef {
   /** Sky gradient from the horizon to the zenith. */
   sky: { horizon: number; mid: number; zenith: number };
+  heaven?: SkyDef;
+  petals?: PetalsDef;
   fog: { color: number; density: number };
   /** Main directional light (sun or moon). `pos` is the direction the light comes from. */
   key: { pos: [number, number, number]; color: number; intensity: number };
@@ -137,6 +183,16 @@ export interface LevelDef {
   lights: LightDef[];
   bounds: BoundsDef;
   enemies: { kind: string; pos: [number, number, number]; yaw: number; patrol?: [number, number][] }[];
+  /** Peaceful people. They do not count for the end of the level. */
+  villagers?: { kind: string; pos: [number, number, number]; yaw: number; patrol?: [number, number][] }[];
+  /** Things on the ground from the start. */
+  pickups?: { kind: PickupKind; pos: [number, number, number] }[];
+  /** Ornamental ponds with fish (view only). */
+  ponds?: PondDef[];
+  /** Water of a fountain: `pos` and `height` of its model `dragon-fountain` (view only). */
+  fountains?: { pos: [number, number, number]; height: number; yaw?: number }[];
+  /** Beams of light in the air, for example below a window (view only). */
+  shafts?: ShaftDef[];
   /** Without an exit the level ends when all enemies are dead. */
   exit?: ExitDef;
   /** Hints for the view only. */

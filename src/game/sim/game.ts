@@ -2,7 +2,7 @@ import { EventBuffer, hashState, initPhysics, PhysicsWorld, Rng, World } from '.
 import type { BodyPose, Entity } from '../../engine/sim/index.ts';
 import type { ActionFrame } from './actions.ts';
 import {
-  CBreakable, CEnemy, CHealth, CPickup, CPlayer, CProjectile, CProp, CRenderable, CStairs, CTransform, transform,
+  CBreakable, CEnemy, CHealth, CPickup, CPlayer, CProjectile, CProp, CRenderable, CStairs, CTransform, CVillager, transform,
 } from './components.ts';
 import type { GameContext, GameStatus, System } from './context.ts';
 import type { GameEvent } from './events.ts';
@@ -10,18 +10,22 @@ import type { BlockerDef, LevelDef, StairsDef } from './level.ts';
 import { stairsColliders, stairsShape } from './stairs.ts';
 import { applyDamage } from './systems/damage.ts';
 import { allEnemiesDead, enemySystem } from './systems/enemy.ts';
-import { pickupSystem } from './systems/pickup.ts';
+import { createPickup, pickupSystem } from './systems/pickup.ts';
 import { meleeSystem, playerMoveSystem, projectileSystem, throwSystem } from './systems/player.ts';
+import { stealthSystem } from './systems/stealth.ts';
+import { villagerSystem } from './systems/villager.ts';
 import { enemyKind, Tuning } from './tuning.ts';
 
 export interface GameOptions {
   level: LevelDef;
   seed?: number;
   /** State that the player brings from the level before. */
-  player?: { hp?: number; shurikens?: number; staff?: boolean };
+  player?: { hp?: number; shurikens?: number; staff?: boolean; score?: number; stealthCooldown?: number };
 }
 
 /** Short, serialisable summary for the HUD, the CLI and tests. */
+export type GameOverview = Omit<GameSummary, 'hash'>;
+
 export interface GameSummary {
   tick: number;
   status: GameStatus;
@@ -29,8 +33,13 @@ export interface GameSummary {
   /** True when the door to the next level is open. */
   exitOpen: boolean;
   player: { x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shurikens: number; grounded: boolean; crouch: number;
-    weapon: string; staff: boolean;
+    weapon: string; staff: boolean; score: number;
+    /** Ticks that the player stays hidden, and ticks until the player can hide again. */
+    stealth: number; stealthCooldown: number;
   };
+  /** The boss of the level, from the moment when it knows the player. */
+  boss?: { name: string; hp: number; max: number };
+  villagers: { id: Entity; kind: string; state: string; hp: number; x: number; y: number; z: number }[];
   enemies: { id: Entity; kind: string; state: string; hp: number; x: number; y: number; z: number }[];
   /** Things on the ground that the player can take. */
   pickups: { kind: string; x: number; y: number; z: number }[];
@@ -38,7 +47,9 @@ export interface GameSummary {
   hash: string;
 }
 
-const SYSTEMS: readonly System[] = [playerMoveSystem, meleeSystem, throwSystem, enemySystem, projectileSystem, pickupSystem];
+const SYSTEMS: readonly System[] = [
+  stealthSystem, playerMoveSystem, meleeSystem, throwSystem, enemySystem, projectileSystem, villagerSystem, pickupSystem,
+];
 
 /**
  * The whole simulation. Inputs are the level, the seed and one ActionFrame per tick, nothing else.
@@ -75,6 +86,8 @@ export class Game implements GameContext {
     if (this.level.exit) this.exitDoor = this.addBox(this.level.exit.door, false);
     this.player = this.addPlayer(options.player);
     for (const e of this.level.enemies) this.spawnEnemy(e.kind, e.pos[0], e.pos[1], e.pos[2], e.yaw, e.patrol);
+    for (const v of this.level.villagers ?? []) this.spawnVillager(v.kind, v.pos[0], v.pos[1], v.pos[2], v.yaw, v.patrol);
+    for (const p of this.level.pickups ?? []) createPickup(this, p.kind, p.pos[0], p.pos[1], p.pos[2]);
     // One empty physics step so that queries see all colliders from tick 0.
     this.physics.step();
   }
@@ -117,11 +130,25 @@ export class Game implements GameContext {
     const def = enemyKind(kind);
     this.world.add(e, CEnemy, {
       kind, state, stateTicks: 0, velY: 0, grounded: false, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0, knockX: 0,
-      knockZ: 0, attacks: 0,
+      knockZ: 0, attacks: 0, hits: 0, move: 0, raged: false, lastX: x, lastZ: z,
     });
     this.world.add(e, CHealth, { hp: def.hp, max: def.hp });
     this.world.add(e, CRenderable, { kind: 'character', character: kind });
     this.physics.addCharacter(e, { x, y, z }, def.radius, def.height);
+    return e;
+  }
+
+  spawnVillager(kind: string, x: number, y: number, z: number, yaw = 0, patrol: [number, number][] = []): Entity {
+    const e = this.world.create();
+    const cfg = Tuning.villager;
+    this.world.add(e, CTransform, transform(x, y, z, yaw));
+    this.world.add(e, CVillager, {
+      kind, state: 'idle', stateTicks: 0, velY: 0, grounded: false, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0,
+      knockX: 0, knockZ: 0, stuck: 0,
+    });
+    this.world.add(e, CHealth, { hp: cfg.hp, max: cfg.hp });
+    this.world.add(e, CRenderable, { kind: 'character', character: kind });
+    this.physics.addCharacter(e, { x, y, z }, cfg.radius, cfg.height);
     return e;
   }
 
@@ -135,14 +162,34 @@ export class Game implements GameContext {
     this.physics.step();
   }
 
+  /** State for tests and tools, with the hash. */
   summary(): GameSummary {
+    return { ...this.overview(), hash: this.hash() };
+  }
+
+  /** State for the HUD in each frame: the hash is left out, because it reads the whole world. */
+  overview(): GameOverview {
     const t = this.world.need(this.player, CTransform);
     const p = this.world.need(this.player, CPlayer);
     const enemies: GameSummary['enemies'] = [];
+    let boss: GameSummary['boss'];
     for (const [id, enemy] of this.world.each(CEnemy)) {
+      const name = enemyKind(enemy.kind).boss;
+      const awake = enemy.state !== 'idle' && enemy.state !== 'patrol' && enemy.state !== 'dead';
+      if (name !== undefined && (awake || enemy.hits > 0) && enemy.state !== 'dead') {
+        const health = this.world.need(id, CHealth);
+        boss = { name, hp: health.hp, max: health.max };
+      }
       const et = this.world.need(id, CTransform);
       enemies.push({
         id, kind: enemy.kind, state: enemy.state, hp: this.world.need(id, CHealth).hp, x: round(et.x), y: round(et.y), z: round(et.z),
+      });
+    }
+    const villagers: GameSummary['villagers'] = [];
+    for (const [id, v] of this.world.each(CVillager)) {
+      const vt = this.world.need(id, CTransform);
+      villagers.push({
+        id, kind: v.kind, state: v.state, hp: this.world.need(id, CHealth).hp, x: round(vt.x), y: round(vt.y), z: round(vt.z),
       });
     }
     const pickups: GameSummary['pickups'] = [];
@@ -158,12 +205,13 @@ export class Game implements GameContext {
       player: {
         x: round(t.x), y: round(t.y), z: round(t.z), yaw: round(t.yaw), pitch: round(t.pitch),
         hp: this.world.need(this.player, CHealth).hp, shurikens: p.shurikens, grounded: p.grounded, crouch: round(p.crouch),
-        weapon: p.weapon, staff: p.staff,
+        weapon: p.weapon, staff: p.staff, score: p.score, stealth: p.stealth, stealthCooldown: p.stealthCooldown,
       },
+      boss,
+      villagers,
       enemies,
       pickups,
       projectiles: this.world.count(CProjectile),
-      hash: this.hash(),
     };
   }
 
@@ -184,6 +232,7 @@ export class Game implements GameContext {
       velY: 0, grounded: false, meleeCooldown: 0, meleeHitIn: -1, throwCooldown: 0, crouch: 0,
       shurikens: carried.shurikens ?? Tuning.player.shurikens, staff: carried.staff ?? false,
       strike: 'katana', weapon: 'katana', combo: 0, comboTicks: 10000, kicks: 0,
+      score: carried.score ?? 0, stealth: 0, stealthCooldown: carried.stealthCooldown ?? 0,
     });
     this.world.add(e, CHealth, { hp: Math.min(Tuning.player.hp, carried.hp ?? Tuning.player.hp), max: Tuning.player.hp });
     this.physics.addCharacter(e, { x, y, z }, Tuning.player.radius, Tuning.player.height);
@@ -235,6 +284,11 @@ export class Game implements GameContext {
       if (enemy.state === 'dead' || !outside(this.world.need(e, CTransform))) continue;
       const t = this.world.need(e, CTransform);
       applyDamage(this, e, e, this.world.need(e, CHealth).hp, t);
+      this.events.push({ type: 'out-of-bounds', entity: e });
+    }
+    for (const [e, villager] of this.world.each(CVillager)) {
+      if (villager.state === 'dead' || !outside(this.world.need(e, CTransform))) continue;
+      applyDamage(this, e, e, Tuning.villager.hp, this.world.need(e, CTransform));
       this.events.push({ type: 'out-of-bounds', entity: e });
     }
   }

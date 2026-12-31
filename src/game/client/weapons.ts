@@ -6,7 +6,7 @@ import type { Hand } from './hand.ts';
  * Weapons of the enemies. All use the frame of the katana: the hand holds the part along +Z near the origin,
  * the working end goes along -Z. `hold()` puts a weapon into the grip of a `Hand`.
  */
-export type WeaponKind = 'staff' | 'sword' | 'hammer' | 'bow';
+export type WeaponKind = 'staff' | 'sword' | 'hammer' | 'bow' | 'greatsword';
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
 
@@ -59,6 +59,36 @@ function createSword(): THREE.Group {
   return group;
 }
 
+/** Great curved sword of the boss: 1.75 m, dark steel with a bright edge, a gold guard and a long red grip. */
+function createGreatsword(): THREE.Group {
+  const steel = material(0x3b3f4a, 0.9, 0.3);
+  const edge = material(0xdfe6f0, 0.9, 0.18);
+  const gold = material(0xb98a34, 0.85, 0.35);
+  const cord = material(0x6e1712, 0, 0.8);
+  const group = new THREE.Group();
+  // Outline in the plane of the blade: x = along the blade, y = from the back to the edge.
+  const length = 1.3;
+  const curve = (t: number): number => 0.13 * t * t;
+  const strip = (from: number, to: number, thick: number, m: THREE.Material): THREE.Mesh => {
+    const shape = new THREE.Shape();
+    const steps = 14;
+    const width = (t: number, k: number): number => curve(t) + k * 0.074 * (t > 0.88 ? Math.max(0, (1 - t) / 0.12) ** 0.6 : 1);
+    for (let i = 0; i <= steps; i++) shape[i === 0 ? 'moveTo' : 'lineTo']((i / steps) * length, width(i / steps, from));
+    for (let i = steps; i >= 0; i--) shape.lineTo((i / steps) * length, width(i / steps, to));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
+    // Shape x -> -Z, shape y -> +Y (the back of the sword is on the side of the curve).
+    g.translate(0, -0.037, -thick / 2).rotateY(Math.PI / 2);
+    return new THREE.Mesh(g, m);
+  };
+  group.add(strip(0.3, 1, 0.013, steel), strip(0, 0.32, 0.006, edge));
+  const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.014, 8), gold);
+  guard.rotation.x = Math.PI / 2;
+  group.add(guard, box([0.02, 0.09, 0.05], -0.025, gold), rod(0.02, 0.006, 0.42, cord), rod(0.025, 0.41, 0.45, gold));
+  for (let z = 0.05; z < 0.4; z += 0.05) group.add(rod(0.0215, z, z + 0.012, material(0x1a1412, 0, 0.9)));
+  group.scale.setScalar(1.15);
+  return group;
+}
+
 /** War hammer of the brute: a long shaft and an iron head. */
 function createHammer(): THREE.Group {
   const wood = material(0x4a3020, 0, 0.7);
@@ -94,8 +124,12 @@ function createBow(): THREE.Group {
   return group;
 }
 
+const MAKERS: Record<WeaponKind, () => THREE.Group> = {
+  staff: createStaff, sword: createSword, hammer: createHammer, bow: createBow, greatsword: createGreatsword,
+};
+
 export function createWeapon(kind: WeaponKind): THREE.Group {
-  const group = kind === 'staff' ? createStaff() : kind === 'sword' ? createSword() : kind === 'hammer' ? createHammer() : createBow();
+  const group = MAKERS[kind]();
   group.traverse((o) => (o.castShadow = true));
   return group;
 }

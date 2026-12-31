@@ -67,6 +67,23 @@ export const Tuning = {
     /** Part of the push speed that stays after one tick. */
     knockFade: 0.86,
   },
+  /** The player blends with the background: no enemy sees them. `cooldown` runs from the moment of use (5 minutes). */
+  stealth: {
+    duration: 15 * 60, cooldown: 5 * 60 * 60,
+    /** An enemy that lost the player searches for this time. It walks a little faster than on patrol. */
+    searchTicks: 240, searchSpeed: 1.3,
+  },
+  /** Points. The base points of each enemy are in `EnemyKinds`; the rule is in `score.ts`. */
+  score: { step: 5, villagerHurt: 50, villagerKilled: 300 },
+  /** Peaceful people. Distances in metres, times in ticks. */
+  villager: {
+    radius: 0.33, height: 1.7, hp: 60, walkSpeed: 0.9, fleeSpeed: 4.4, gravity: 22, knockFade: 0.86,
+    /** A hit nearer than this frightens them; so does a strike of the player that is very near. */
+    alarmRange: 8, strikeRange: 3,
+    fleeTicks: 150, cowerTicks: 300, hurtTicks: 24,
+    /** They give way to a player who comes nearer than this. */
+    giveWay: 0.85, giveWaySpeed: 1.8,
+  },
   arrow: { gravity: 3, ttl: 150, stuckTtl: 600 },
   /**
    * Speed on a slope: the part of the speed that is lost at a rise of 1 m per metre (45 degrees). A stair of 30 degrees
@@ -78,6 +95,23 @@ export const Tuning = {
 /** Eye height of the player above the feet for a crouch amount of 0..1. */
 export function eyeHeight(crouch: number): number {
   return Tuning.player.eyeHeight + (Tuning.player.crouchEyeHeight - Tuning.player.eyeHeight) * crouch;
+}
+
+/** One attack of an enemy that has more than one. The first move whose range fits is used, in turn. */
+export interface AttackMove {
+  id: 'cut' | 'slam' | 'charge';
+  /** Distance to the player at which the move starts. */
+  minRange: number;
+  range: number;
+  /** Distance at which it hits when the wind-up ends. */
+  hitRange: number;
+  damage: number;
+  windup: number;
+  recover: number;
+  /** The last ticks of the wind-up are a run straight ahead: the enemy does not turn any more. */
+  lunge?: { ticks: number; speed: number };
+  /** A shock wave on the ground, all around: a player in the air is not hit. Other moves hit only to the front. */
+  ground?: boolean;
 }
 
 export interface EnemyKindDef {
@@ -99,32 +133,54 @@ export interface EnemyKindDef {
   knock: number;
   /** Shoots arrows from `attackRange` when it sees the player. */
   arrowSpeed?: number;
+  /** Base points for the player who kills it. */
+  points: number;
+  /** Name for the health bar at the top of the screen. Only a boss has one. */
+  boss?: string;
+  /** More than one attack. The single attack in the fields above is then not used. */
+  moves?: AttackMove[];
+  /** Below this part of its health the enemy gets faster: times are multiplied by `time`, speed by `speed`. */
+  rage?: { below: number; time: number; speed: number };
+  /** Part of the damage of a thrown star that goes through the armour. */
+  starDamage?: number;
 }
 
 /**
  * Enemy kinds. `guard`: staff, the standard. `ninja`: fast and weak. `brute`: slow, strong, hard to stop. `archer`: shoots.
+ * `shogun`: the boss of the last level, with three moves and a rage.
  * `brawler`: no weapon, comes very near and hits with fast punches that follow each other quickly.
  */
 export const EnemyKinds: Record<string, EnemyKindDef> = {
   guard: {
     radius: 0.35, height: 1.8, hp: 100, speed: 3.2, patrolSpeed: 0.9, attackRange: 1.7, hitRange: 2.1, damage: 12,
-    windup: 22, recover: 40, stagger: 18, staggerFrom: 1, knock: 1,
+    windup: 22, recover: 40, stagger: 18, staggerFrom: 1, knock: 1, points: 100,
   },
   ninja: {
-    radius: 0.32, height: 1.72, hp: 60, speed: 5.2, patrolSpeed: 1.2, attackRange: 1.6, hitRange: 2.0, damage: 9,
-    windup: 13, recover: 26, stagger: 22, staggerFrom: 1, knock: 1.3,
+    radius: 0.32, height: 1.72, hp: 60, speed: 5.2, patrolSpeed: 0.75, attackRange: 1.6, hitRange: 2.0, damage: 9,
+    windup: 13, recover: 26, stagger: 22, staggerFrom: 1, knock: 1.3, points: 120,
   },
   brute: {
     radius: 0.48, height: 2.05, hp: 240, speed: 2.8, patrolSpeed: 0.5, attackRange: 2.0, hitRange: 2.6, damage: 28,
-    windup: 34, recover: 52, stagger: 14, staggerFrom: 40, knock: 0.3,
+    windup: 34, recover: 52, stagger: 14, staggerFrom: 40, knock: 0.3, points: 300,
   },
   brawler: {
     radius: 0.35, height: 1.85, hp: 90, speed: 3.9, patrolSpeed: 1.0, attackRange: 1.25, hitRange: 1.65, damage: 8,
-    windup: 14, recover: 16, stagger: 16, staggerFrom: 1, knock: 1,
+    windup: 14, recover: 16, stagger: 16, staggerFrom: 1, knock: 1, points: 90,
   },
   archer: {
     radius: 0.35, height: 1.8, hp: 70, speed: 3.0, patrolSpeed: 0.9, attackRange: 15, hitRange: 30, damage: 10,
-    windup: 52, recover: 80, stagger: 24, staggerFrom: 1, knock: 1, arrowSpeed: 23,
+    windup: 52, recover: 80, stagger: 24, staggerFrom: 1, knock: 1, arrowSpeed: 23, points: 110,
+  },
+  // The last enemy of the game: a big knight in black armour.
+  shogun: {
+    radius: 0.6, height: 2.5, hp: 1000, speed: 3.1, patrolSpeed: 0.6, attackRange: 2.6, hitRange: 3.2, damage: 22,
+    windup: 34, recover: 34, stagger: 10, staggerFrom: 10000, knock: 0, points: 2000, boss: 'THE BLACK SHOGUN', starDamage: 0.5,
+    moves: [
+      { id: 'cut', minRange: 0, range: 2.6, hitRange: 3.3, damage: 20, windup: 34, recover: 34 },
+      { id: 'slam', minRange: 0, range: 3.4, hitRange: 4.6, damage: 30, windup: 58, recover: 62, ground: true },
+      { id: 'charge', minRange: 4.5, range: 8.5, hitRange: 2.6, damage: 24, windup: 62, recover: 50, lunge: { ticks: 26, speed: 15 } },
+    ],
+    rage: { below: 0.5, time: 0.75, speed: 1.3 },
   },
 };
 

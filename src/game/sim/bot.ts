@@ -3,7 +3,7 @@ import type { ActionFrame } from './actions.ts';
 import { idleAction } from './actions.ts';
 import { CEnemy, CPlayer, CTransform } from './components.ts';
 import type { Game } from './game.ts';
-import { eyeHeight, Tuning } from './tuning.ts';
+import { enemyKind, eyeHeight, Tuning } from './tuning.ts';
 
 /** Distance from the point (x, z) to the line part from `a` to `b`. */
 function distanceToPart(x: number, z: number, a: readonly [number, number], b: readonly [number, number]): number {
@@ -68,12 +68,20 @@ export function botAction(game: Game): ActionFrame {
   const way = exit?.approach !== undefined;
   let best: { x: number; y: number; z: number } | undefined;
   let bestDist = Infinity;
+  let bestRadius = 0;
   let nearest: { x: number; y: number; z: number } | undefined;
   let nearestDist = Infinity;
+  let dodge = false;
   for (const [id, enemy] of game.world.each(CEnemy)) {
     if (enemy.state === 'dead') continue;
     const et = game.world.need(id, CTransform);
     const d = Math.hypot(et.x - t.x, et.z - t.z);
+    // A shock wave comes in some ticks: jump over it.
+    const move = enemyKind(enemy.kind).moves?.[enemy.move];
+    if (move?.ground && enemy.state === 'windup') {
+      const left = move.windup * (enemy.raged ? (enemyKind(enemy.kind).rage?.time ?? 1) : 1) - enemy.stateTicks;
+      dodge ||= left < 14 && left > 4;
+    }
     if (d < nearestDist) {
       nearestDist = d;
       nearest = et;
@@ -83,6 +91,7 @@ export function botAction(game: Game): ActionFrame {
     if (d < bestDist) {
       bestDist = d;
       best = et;
+      bestRadius = enemyKind(enemy.kind).radius;
     }
   }
   if (!best) {
@@ -100,7 +109,7 @@ export function botAction(game: Game): ActionFrame {
   const yaw = yawTowards(t, best);
   const p = game.world.need(game.player, CPlayer);
   const pitch = Math.atan2(best.y + 1.1 - (t.y + eyeHeight(p.crouch)), Math.max(bestDist, 0.1));
-  const inRange = bestDist < Tuning.katana.range - 0.5;
+  const inRange = bestDist < Tuning.katana.range - 0.5 + bestRadius - 0.35;
   // Far from the enemy the bot holds the stars; near it draws the katana in time for the cut.
   const stars = bestDist > 4.5 && bestDist < 12 && p.shurikens > 0;
   return {
@@ -108,8 +117,9 @@ export function botAction(game: Game): ActionFrame {
     moveZ: inRange ? 0 : 1,
     yaw,
     pitch,
-    jump: !inRange && game.tick % 70 === 0,
+    jump: dodge || (!inRange && game.tick % 70 === 0),
     crouch: false,
+    stealth: false,
     attack: stars ? game.tick % 30 === 0 : inRange,
     kick: false,
     weapon: stars ? 'shuriken' : 'katana',

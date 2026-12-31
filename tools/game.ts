@@ -36,6 +36,7 @@ Commands
 Common options
   --level courtyard   --seed 1   --size 1280x720   --out name   --no-hud
   --action "moveZ=1,attack=1,weapon=nunchaku"   held input for --steps (weapon: fists, katana, nunchaku, shuriken, staff)
+  --action "stealth=1"  hide from the enemies (15 s)
   --staff             the player has the staff from the start (the weapon "staff" needs it)
   --gl        use the WebGL2 backend      --software   no GPU (SwiftShader, slow)
 Write --cam=... with "=" when the first number is negative.
@@ -208,7 +209,7 @@ function parseAction(text: string | undefined): Record<string, number | boolean 
   for (const pair of (text ?? '').split(',').filter(Boolean)) {
     const [key, value = '1'] = pair.split('=');
     const name = key!.trim();
-    const boolKeys = ['jump', 'crouch', 'attack', 'kick'];
+    const boolKeys = ['jump', 'crouch', 'attack', 'kick', 'stealth'];
     out[name] = name === 'weapon' ? value : boolKeys.includes(name) ? value !== '0' : Number(value);
   }
   return out;
@@ -433,6 +434,15 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       await hold('KeyG', 200);
       const fought = await state();
 
+      // X hides the player: the HUD shows the time that is left, and the pause starts to run.
+      const stealthBox = s.page.locator('.hud-stealth');
+      const readyState = await stealthBox.getAttribute('data-state');
+      await hold('KeyX', 120);
+      await s.page.waitForTimeout(400);
+      const hidden = await state();
+      const hiddenState = await stealthBox.getAttribute('data-state');
+      const hiddenShot = await capture(s, `${o.out ?? 'smoke'}-hidden`);
+
       // Help: H opens it and stops the game; a click on a key cap and a key press change the key; Escape closes it.
       await s.page.keyboard.press('KeyH');
       const panel = s.page.locator('.help-panel');
@@ -467,13 +477,16 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
         numberKeySelectsWeapon: nunchaku.player.weapon === 'nunchaku', hudShowsWeapon: nunchakuSlot === 'nunchaku' && pickShown,
         tabSelectsNextWeapon: stars.player.weapon === 'shuriken' && starsSlot === 'shuriken',
         attackThrowsStar: thrown.player.shurikens < stars.player.shurikens, bareHands: fought.player.weapon === 'fists',
+        stealthKeyHides: hidden.player.stealth > 0 && hidden.player.stealthCooldown > hidden.player.stealth,
+        hudShowsStealth: readyState === 'ready' && hiddenState === 'on',
+        hudShowsScore: (await s.page.locator('.hud-score').textContent())?.startsWith('SCORE') ?? false,
         helpOpens, helpPausesGame: stillPaused.tick === paused.tick, rebound, helpCloses, newKeyWorks: jumped, buttonOpens, resets,
       };
       const consoleErrors = [...s.consoleErrors];
       if (!checks.loopRuns) consoleErrors.push('smoke: the real-time loop did not advance');
       if (!checks.inputWorks) consoleErrors.push('smoke: keyboard input did not move the player');
       for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`smoke: check "${name}" failed`);
-      const shots = [shot, helpShot];
+      const shots = [shot, hiddenShot, helpShot];
       return { backend: await s.page.evaluate(() => window.__game!.backend), checks, state: after, shots, consoleErrors };
     } finally {
       await closeSession(s);
@@ -502,7 +515,9 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       const shot = await capture(s, o.out ?? 'travel');
       const checks = {
         cleared: cleared.status === 'won', from: first.level, to: next.level, nextLevelLoaded: next.level !== first.level,
-        healthCarried: next.player.hp === cleared.player.hp, hp: next.player.hp, shurikens: next.player.shurikens,
+        healthCarried: next.player.hp === cleared.player.hp,
+        scoreCarried: cleared.player.score !== 0 && next.player.score === cleared.player.score, score: next.player.score,
+          hp: next.player.hp, shurikens: next.player.shurikens,
       };
       const consoleErrors = [...s.consoleErrors];
       for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`travel: check "${name}" failed`);
@@ -545,7 +560,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
             case 'hud': g.hud(Boolean(a.visible)); break;
             case 'view': g.view(a.mode === 'third' ? 'third' : 'first'); break;
             case 'teleport': g.teleport(a.x ?? 0, a.y ?? 0, a.z ?? 0); break;
-            case 'spawn': g.spawn(a.kind ?? 'guard', a.x ?? 0, a.y ?? 0, a.z ?? 0, a.yaw ?? 0); break;
+            case 'spawn': await g.spawn(a.kind ?? 'guard', a.x ?? 0, a.y ?? 0, a.z ?? 0, a.yaw ?? 0); break;
             case 'state': return g.state();
             default: throw new Error(`Unknown op ${String(a.op)}`);
           }

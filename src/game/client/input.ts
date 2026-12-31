@@ -104,6 +104,7 @@ export class PlayerInput {
       crouch: h.has('crouch'),
       attack: h.has('attack') || (this.mouseAttack && !this.paused),
       kick: h.has('kick') || (this.mouseKick && !this.paused),
+      stealth: h.has('stealth'),
       weapon: this.weapon,
     };
   }

@@ -73,6 +73,7 @@ describe('Tide Rock levels', () => {
     }
     const order = ['shrine', ...ROCK];
     for (let i = 0; i < order.length - 1; i++) expect(levels[order[i]!]!.exit?.next).toBe(order[i + 1]);
-    expect(levels.ramparts!.exit?.next).toBeUndefined();
+    expect(levels.ramparts!.exit?.next).toBe('sakura');
+    expect(levels.sakura!.exit).toBeUndefined();
   });
 });

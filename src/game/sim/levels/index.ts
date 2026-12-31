@@ -5,6 +5,7 @@ import { ramp } from './kit.ts';
 import { shrineLevel as shrine } from './shrine.ts';
 import { cloister } from './cloister.ts';
 import { ramparts } from './ramparts.ts';
+import { sakuraLevel as sakura } from './sakura.ts';
 import { stairs } from './stairs.ts';
 import { street } from './street.ts';
 import { tidegate } from './tidegate.ts';
@@ -56,13 +57,15 @@ export const hill: LevelDef = {
   stairs: [{ from: [10, 0, 0], to: [10, 3, -5], width: 4, color: 0x9a9488, material: 'granite' }],
 };
 
-export { alley, cloister, courtyard, ramparts, shrine, stairs, street, tidegate };
+export { alley, cloister, courtyard, ramparts, sakura, shrine, stairs, street, tidegate };
 
 /**
  * The campaign is `courtyard` -> `alley` -> `shrine`, then the Tide Rock: `tidegate` -> `street` -> `stairs` -> `cloister` ->
- * `ramparts` (see `LevelDef.exit.next`).
+ * `ramparts`, and at the end `sakura` with the boss (see `LevelDef.exit.next`).
  */
-export const levels: Record<string, LevelDef> = { courtyard, alley, shrine, tidegate, street, stairs, cloister, ramparts, arena, hill };
+export const levels: Record<string, LevelDef> = {
+  courtyard, alley, shrine, tidegate, street, stairs, cloister, ramparts, sakura, arena, hill,
+};
 
 export function getLevel(id: string): LevelDef {
   const level = levels[id];

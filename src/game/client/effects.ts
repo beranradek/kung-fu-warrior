@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { keepOutOfSurfaceBuffers } from '../../engine/view/index.ts';
 
 const GRAVITY = 9.8;
 const MAX_DROPS = 192;
@@ -187,11 +188,14 @@ class Debris {
     }
   }
 
-  spawn(shade: number): Piece {
+  /** `color` in place of the colours of wood. */
+  spawn(shade: number, color?: number): Piece {
     const i = this.next;
     this.next = (this.next + 1) % MAX_DEBRIS;
     // Wood colours from dark to light.
-    this.mesh.setColorAt(i, this.color.setRGB(0.3 + shade * 0.32, 0.17 + shade * 0.2, 0.08 + shade * 0.1));
+    if (color === undefined) this.color.setRGB(0.3 + shade * 0.32, 0.17 + shade * 0.2, 0.08 + shade * 0.1);
+    else this.color.setHex(color).multiplyScalar(0.8 + shade * 0.4);
+    this.mesh.setColorAt(i, this.color);
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     const p = this.pieces[i]!;
     p.resting = false;
@@ -254,6 +258,28 @@ class Debris {
   }
 }
 
+const WAVE_SECONDS = 0.55;
+
+/** Flat ring with a hot outer edge, 1 m in radius. */
+function createWave(): THREE.Mesh {
+  const geometry = new THREE.RingGeometry(0.62, 1, 64, 4).rotateX(-Math.PI / 2);
+  const position = geometry.getAttribute('position');
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const k = ((Math.hypot(position.getX(i), position.getZ(i)) - 0.62) / 0.38) ** 2;
+    colors.set([1.9 * k, 0.75 * k, 0.28 * k], i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const material = new THREE.MeshBasicNodeMaterial({
+    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  keepOutOfSurfaceBuffers(material);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.visible = false;
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
 /**
  * View-only hit effects: blood drops that fall and leave stains on the ground, a blood pool below a dead body,
  * a short red mist at the wound and sparks where steel hits a hard surface.
@@ -269,6 +295,7 @@ export class HitEffects {
   private stainsDirty = false;
   private readonly mists: { sprite: THREE.Sprite; life: number; size: number; opacity: number }[] = [];
   private nextMist = 0;
+  private readonly wave = { mesh: createWave(), life: 0, radius: 1 };
   private readonly rand = lcg(20261228);
   private readonly matrix = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
@@ -300,13 +327,14 @@ export class HitEffects {
 
     const mistTexture = createMistTexture();
     for (let i = 0; i < MAX_MISTS; i++) {
-      const material = new THREE.SpriteMaterial({ map: mistTexture, color: 0x8a1410, transparent: true, depthWrite: false });
+      const material = new THREE.SpriteNodeMaterial({ map: mistTexture, color: 0x8a1410, transparent: true, depthWrite: false });
+      keepOutOfSurfaceBuffers(material);
       const sprite = new THREE.Sprite(material);
       sprite.visible = false;
       this.mists.push({ sprite, life: 0, size: 0.3, opacity: 0.55 });
       this.object.add(sprite);
     }
-    this.object.add(this.drops.mesh, this.sparks.mesh, this.stains, this.debris.mesh);
+    this.object.add(this.drops.mesh, this.sparks.mesh, this.stains, this.debris.mesh, this.wave.mesh);
   }
 
   /**
@@ -397,6 +425,53 @@ export class HitEffects {
     this.puff(cx, cy, cz, 0x9a8468, Math.max(sx, sy) * 1.5, 0.5);
   }
 
+  /** A pot breaks into shards. */
+  potBreak(centre: { x: number; y: number; z: number }, size: [number, number, number], dx: number, dz: number, floorY: number): void {
+    const rand = this.rand;
+    for (let i = 0; i < 34; i++) {
+      const p = this.debris.spawn(rand(), i % 5 === 0 ? 0xe6d9b8 : 0x3d7488);
+      const a = rand() * Math.PI * 2;
+      const ox = Math.cos(a) * size[0] * 0.4;
+      const oz = Math.sin(a) * size[2] * 0.4;
+      this.launch(p, centre.x + ox, centre.y + (rand() - 0.5) * size[1] * 0.7, centre.z + oz, floorY);
+      p.vx = Math.cos(a) * (0.5 + rand() * 1.6) + dx * (0.8 + rand() * 1.6);
+      p.vz = Math.sin(a) * (0.5 + rand() * 1.6) + dz * (0.8 + rand() * 1.6);
+      p.vy = 0.8 + rand() * 2.2;
+      p.sx = 0.03 + rand() * 0.06;
+      p.sy = 0.03 + rand() * 0.06;
+      p.sz = 0.007;
+      p.life = 7 + rand() * 5;
+    }
+    this.debris.flush();
+    this.puff(centre.x, centre.y, centre.z, 0xc8c2b4, 0.6, 0.35);
+  }
+
+  /** A heavy strike on the ground: a ring of light runs out to the radius that hits, with dust and stones. */
+  shockWave(x: number, y: number, z: number, radius: number): void {
+    const rand = this.rand;
+    this.wave.life = WAVE_SECONDS;
+    this.wave.radius = radius;
+    this.wave.mesh.position.set(x, y + 0.06, z);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rand();
+      const d = radius * (0.35 + rand() * 0.5);
+      this.puff(x + Math.cos(a) * d, y + 0.3, z + Math.sin(a) * d, 0xb0a48e, 2.2, 0.4);
+    }
+    for (let i = 0; i < 26; i++) {
+      const p = this.debris.spawn(rand(), 0x6d675c);
+      const a = rand() * Math.PI * 2;
+      const d = 0.4 + rand() * radius * 0.6;
+      this.launch(p, x + Math.cos(a) * d, y + 0.05, z + Math.sin(a) * d, y);
+      p.vx = Math.cos(a) * (1 + rand() * 3);
+      p.vz = Math.sin(a) * (1 + rand() * 3);
+      p.vy = 2 + rand() * 4;
+      p.sx = p.sy = 0.03 + rand() * 0.07;
+      p.sz = 0.03 + rand() * 0.05;
+      p.life = 4 + rand() * 3;
+    }
+    this.debris.flush();
+  }
+
   /** Common start state of a wooden piece. */
   private launch(p: Piece, x: number, y: number, z: number, floorY: number): void {
     const rand = this.rand;
@@ -447,6 +522,11 @@ export class HitEffects {
   }
 
   advance(dt: number): void {
+    this.wave.life = Math.max(0, this.wave.life - dt);
+    const wave = 1 - this.wave.life / WAVE_SECONDS;
+    this.wave.mesh.visible = this.wave.life > 0;
+    this.wave.mesh.scale.setScalar(this.wave.radius * (0.15 + 0.85 * (1 - (1 - wave) ** 2)));
+    (this.wave.mesh.material as THREE.MeshBasicNodeMaterial).opacity = (1 - wave) ** 1.3;
     this.debris.advance(dt);
     this.drops.advance(dt, (p) => this.addStain(p.x, p.floorY, p.z, p.size * (5 + this.rand() * 7), 0.12));
     this.sparks.advance(dt);

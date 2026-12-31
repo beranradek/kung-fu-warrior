@@ -7,6 +7,16 @@ import { Tuning } from '../tuning.ts';
 /** Distance of a dropped thing from the place of the enemy, in metres. */
 const DROP_DISTANCE = 0.55;
 
+/** Puts a thing on the ground. */
+export function createPickup(ctx: Pick<GameContext, 'world'>, kind: PickupKind, x: number, y: number, z: number, yaw = 0): Entity {
+  const cfg = Tuning.pickup;
+  const e = ctx.world.create();
+  ctx.world.add(e, CTransform, transform(x, y, z, yaw));
+  ctx.world.add(e, CPickup, { kind, amount: kind === 'health' ? cfg.health : kind === 'shurikens' ? cfg.shurikens : 1 });
+  ctx.world.add(e, CRenderable, { kind: 'pickup', pickup: kind });
+  return e;
+}
+
 /**
  * A dead enemy leaves things on the ground: health, throwing stars, and a guard sometimes its staff.
  * A brute always leaves health and an archer always leaves stars. The chance is higher when the player is low on them.
@@ -30,10 +40,7 @@ export function dropLoot(ctx: GameContext, enemy: Entity): void {
     // The staff stays where the guard fell; the other things lie around it.
     const angle = start + i * 2.1;
     const d = drop === 'staff' ? 0 : DROP_DISTANCE;
-    const e = ctx.world.create();
-    ctx.world.add(e, CTransform, transform(t.x + Math.sin(angle) * d, t.y, t.z + Math.cos(angle) * d, angle));
-    ctx.world.add(e, CPickup, { kind: drop, amount: drop === 'health' ? cfg.health : drop === 'shurikens' ? cfg.shurikens : 1 });
-    ctx.world.add(e, CRenderable, { kind: 'pickup', pickup: drop });
+    const e = createPickup(ctx, drop, t.x + Math.sin(angle) * d, t.y, t.z + Math.cos(angle) * d, angle);
     ctx.events.push({ type: 'pickup-dropped', entity: e, from: enemy, kind: drop });
   });
 }

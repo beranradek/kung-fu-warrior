@@ -54,7 +54,9 @@ export class HelpPanel {
       + 'is a thrust. Dead enemies leave '
       + 'health and stars - walk over them. Bare hands: hold Attack for a row - left fist, right fist, '
       + 'two palms, elbow. Kick (with each weapon): front and roundhouse in turn; from a crouch a sweep; in the air a flying kick. '
-      + 'Crouch to crawl below low beams. When all enemies are down, a door opens - go through it to the next place.';
+      + 'Crouch to crawl below low beams. Hide: no enemy sees you for 15 seconds; you can do it again after 5 minutes. '
+      + 'Score: a kill gives more points when it takes fewer hits. Villagers are peaceful: each hit on them costs points, a dead '
+      + 'villager costs many. When all enemies are down, a door opens - go through it to the next place.';
     box.append(title, intro, this.rows, this.status, tips, footer);
     this.panel.append(box);
     this.panel.addEventListener('mousedown', (e) => {

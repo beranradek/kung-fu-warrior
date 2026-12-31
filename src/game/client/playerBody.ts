@@ -24,7 +24,7 @@ const LOOK_DOWN_BACK = 0.2;
 const ROBE = 0x28324c;
 const TROUSERS = 0x1c2231;
 const SASH = 0x8c1f1a;
-const SKIN = 0xc8946c;
+const SKIN = 0xb98058;
 const SOLE = 0x2a1e14;
 const HAIR = 0x0e0d10;
 

@@ -5,6 +5,8 @@ export * from './events.ts';
 export * from './game.ts';
 export * from './level.ts';
 export * from './levels/index.ts';
+export type { PlantKind } from './levels/garden.ts';
+export * from './score.ts';
 export * from './tuning.ts';
 export * from './bot.ts';
 export * from './ground.ts';

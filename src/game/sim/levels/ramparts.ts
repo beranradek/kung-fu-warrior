@@ -1,4 +1,5 @@
 import type { LevelDef } from '../level.ts';
+import { addStatue, daySky, ivyWall, plant, plantRow } from './garden.ts';
 import {
   bay, boundsOf, floor, GRANITE_DARK, OAK, parapet, parts, path, rockEnvironment, rockLevel, rockUnder, spot, torch, tower, wall,
 } from './rock.ts';
@@ -76,6 +77,25 @@ p.decor.push(
   { shape: 'sphere', pos: [-70, 114, 30], size: [2.4, 4, 2.4], color: 0xffd76a, material: 'glow' },
 );
 
+// Plants on the wall walk and on the bastion, statues that look out over the bay.
+addStatue(p, 'statue-dragon', [42.6, BASTION, -2.6], 2.1, 2.4, 0.7);
+addStatue(p, 'statue-swordsman', [27.4, BASTION, -17.6], 2.4, 0.8, 0.7);
+addStatue(p, 'guardian-statue', [32.2, BASTION, -17.8], 1.6, 0, 0.4);
+addStatue(p, 'guardian-statue', [37.8, BASTION, -17.8], 1.6, 0, 0.4);
+p.models.push(
+  ...plantRow(['bush', 'lavender', 'flowers', 'azalea'], [27, -1.7], [40, -1.7], BASTION, 11, 0.65),
+  ...plantRow(['flowers', 'bush', 'lavender'], [43.4, -5], [43.4, -16], BASTION, 9, 0.65),
+  ...plantRow(['fern', 'flowers', 'grass-tuft'], [-1.55, 44], [-1.55, 37], 0, 6, 0.5),
+  ...ivyWall([-1.75, 44], [-1.75, 29], 3.4, Math.PI / 2, 6, 3.6),
+  ...ivyWall([26.35, -2], [26.35, -7.6], BASTION + 3.2, Math.PI / 2, 3, 3.4),
+  ...ivyWall([26.35, -12.6], [26.35, -18], BASTION + 3.2, Math.PI / 2, 3, 3.4),
+  plant('green-tree', 28.4, BASTION, -14.8, 5.4),
+  // Trees on the terraces of the rock below the wall.
+  plant('cedar', 12.4, -10.4, 38, 9), plant('green-tree', 13, -12.4, 27, 8), plant('cedar', 12.6, -12.4, 9, 10),
+  plant('green-tree', 14, -16, 2, 8),
+);
+p.blockers.push({ pos: [28.4, BASTION + 1.2, -14.8], size: [0.45, 2.4, 0.45] });
+
 const on = (index: number, t: number, across = 0): [number, number, number] => spot(WALK, WIDTH, index, t, across);
 
 /**
@@ -93,6 +113,10 @@ export const ramparts: LevelDef = rockLevel(p, {
     { pos: [42, BASTION + 0.5, -17], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
   ],
   breakables: [],
+  villagers: [
+    { kind: 'villager-elder', pos: on(0, 0.75, -0.9), yaw: Math.PI / 2 },
+    { kind: 'villager-worker', pos: [29.4, BASTION + 0.1, -4.6], yaw: Math.PI },
+  ],
   bounds: boundsOf([...WALK, ...LAST].map((n) => n.at).concat([[44.5, BASTION, -10]]), 6),
   enemies: [
     { kind: 'ninja', pos: on(2, 0.5), yaw: Math.PI },
@@ -109,11 +133,15 @@ export const ramparts: LevelDef = rockLevel(p, {
   exit: {
     door: { pos: [35, GATE + 1.75, -36.5], size: [WIDTH, 3.5, 0.3], color: OAK, material: 'door' },
     zone: { pos: [35, GATE + 1.5, -38], size: [WIDTH, 3, 1.6] },
+    next: 'sakura',
     approach: [...WALK.map((n): [number, number] => [n.at[0], n.at[2]]), [35, -10], [35, -19], [35, -21], [35, -30], [35, -36]],
   },
   // Sunset over the bay: a low red sun, long shadows, the tide comes back.
   environment: rockEnvironment({
     sky: { horizon: 0xf6b98a, mid: 0xb7a6c0, zenith: 0x3d4f86 },
+    heaven: daySky({
+      clouds: 0.55, cloudLight: 0xffc49a, cloudShade: 0x8a7a9c, birds: { count: 15, height: 12, radius: 58, color: 0x4a4450 },
+    }),
     fog: { color: 0xcdbdb6, density: 0.005 },
     key: { pos: [30, 14, 24], color: 0xffc08a, intensity: 2.8 },
     ambient: { sky: 0xa9b4d0, ground: 0x6a5c54, intensity: 1.5 },

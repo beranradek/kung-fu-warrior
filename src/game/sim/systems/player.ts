@@ -1,5 +1,6 @@
+import type { Entity } from '../../../engine/sim/index.ts';
 import { clamp, Layer, lookDirection, TICK_DT } from '../../../engine/sim/index.ts';
-import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, transform } from '../components.ts';
+import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, transform } from '../components.ts';
 import type { Player, StrikeKind, Transform } from '../components.ts';
 import { scratch } from '../context.ts';
 import type { GameContext, System } from '../context.ts';
@@ -179,6 +180,32 @@ export const meleeSystem: System = (ctx, action) => {
   }
 };
 
+interface StrikeTarget {
+  entity: Entity;
+  /** The component that takes the push. */
+  body: { knockX: number; knockZ: number };
+  radius: number;
+  height: number;
+  /** How much of a push moves the target. */
+  knock: number;
+}
+
+/** All living characters that a strike of the player can hit: enemies, and villagers (which costs points). */
+function strikeTargets(ctx: GameContext): StrikeTarget[] {
+  const out: StrikeTarget[] = [];
+  for (const [entity, enemy] of ctx.world.each(CEnemy)) {
+    if (enemy.state === 'dead') continue;
+    const { radius, height, knock } = enemyKind(enemy.kind);
+    out.push({ entity, body: enemy, radius, height, knock });
+  }
+  for (const [entity, villager] of ctx.world.each(CVillager)) {
+    if (villager.state === 'dead') continue;
+    const { radius, height } = Tuning.villager;
+    out.push({ entity, body: villager, radius, height, knock: 1 });
+  }
+  return out;
+}
+
 function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
   const cfg = strikeDef(kind);
   const blade = kind === 'katana';
@@ -191,16 +218,17 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
   const dir = lookDirection(t.yaw, kind === 'sweep' ? 0 : t.pitch, scratch.b);
   const to = scratch.c;
 
-  for (const [entity, enemy] of ctx.world.each(CEnemy)) {
-    if (enemy.state === 'dead') continue;
+  for (const target of strikeTargets(ctx)) {
+    const { entity, body, radius, height } = target;
     const et = ctx.world.need(entity, CTransform);
-    const def = enemyKind(enemy.kind);
     to.x = et.x - eye.x;
-    to.y = kind === 'sweep' ? 0 : et.y + def.height * 0.6 - eye.y;
+    to.y = kind === 'sweep' ? 0 : et.y + height * 0.6 - eye.y;
+    // A tall enemy is hit where the strike comes, not only in the middle of its body.
+    if (kind !== 'sweep' && height > Tuning.player.height) to.y = Math.min(to.y, 0.2);
     to.z = et.z - eye.z;
     const dist = Math.hypot(to.x, to.y, to.z);
     // The range is to the surface of the body, so a wide enemy is not harder to reach.
-    if (dist > cfg.range + def.radius - 0.35 || dist < 1e-4) continue;
+    if (dist > cfg.range + radius - 0.35 || dist < 1e-4) continue;
     to.x /= dist;
     to.y /= dist;
     to.z /= dist;
@@ -210,8 +238,8 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     if (block) continue;
     if (cfg.knock > 0) {
       const flat = Math.hypot(to.x, to.z) || 1;
-      enemy.knockX = (to.x / flat) * cfg.knock * def.knock;
-      enemy.knockZ = (to.z / flat) * cfg.knock * def.knock;
+      body.knockX = (to.x / flat) * cfg.knock * target.knock;
+      body.knockZ = (to.z / flat) * cfg.knock * target.knock;
     }
     applyDamage(ctx, entity, ctx.player, cfg.damage, { x: et.x, y: et.y + (kind === 'sweep' ? 0.4 : 1.2), z: et.z });
   }
@@ -236,7 +264,9 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     breakable.hp -= cfg.damage;
     const broken = breakable.hp <= 0;
     const point = first ? first.point : { x: bt.x, y: bt.y, z: bt.z };
-    ctx.events.push({ type: 'prop-hit', entity, point, broken, centre: { x: bt.x, y: bt.y, z: bt.z }, size: breakable.size });
+    const look = ctx.world.get(entity, CRenderable);
+    const material = look?.kind === 'box' ? look.material : 'wood';
+    ctx.events.push({ type: 'prop-hit', entity, point, broken, centre: { x: bt.x, y: bt.y, z: bt.z }, size: breakable.size, material });
     if (broken) ctx.world.destroy(entity);
   }
 
@@ -298,9 +328,11 @@ export const projectileSystem: System = (ctx) => {
     t.z = hit.point.z;
     ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
     if (ctx.world.has(hit.entity, CHealth)) {
-      // An arrow of an enemy does not hurt another enemy.
-      const friendly = ctx.world.has(proj.owner, CEnemy) && ctx.world.has(hit.entity, CEnemy);
-      if (!friendly) applyDamage(ctx, hit.entity, proj.owner, proj.damage, hit.point);
+      // An arrow of an enemy hurts the player only, not another enemy or a villager.
+      const friendly = proj.owner !== ctx.player && hit.entity !== ctx.player;
+      const struck = ctx.world.get(hit.entity, CEnemy);
+      const armour = struck ? (enemyKind(struck.kind).starDamage ?? 1) : 1;
+      if (!friendly) applyDamage(ctx, hit.entity, proj.owner, proj.damage * armour, hit.point);
       ctx.world.destroy(entity);
     } else if (ctx.world.get(hit.entity, CProp)?.dynamic) {
       const push = Tuning.shuriken.pushImpulse;

@@ -165,6 +165,71 @@ const PAINTERS: Record<string, Painter> = {
     }
     speckle(g, size, rand, 9000, 0.12);
   },
+  /** Rough wall of field stones of all sizes with wide joints. */
+  rubble(g, size, rand) {
+    g.fillStyle = grey(112);
+    g.fillRect(0, 0, size, size);
+    const cells = 7;
+    const cell = size / cells;
+    const stones: { x: number; y: number; rx: number; ry: number; turn: number; v: number }[] = [];
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        const wide = 0.44 + rand() * 0.2;
+        stones.push({
+          x: (x + 0.5 + (y % 2) * 0.5 + (rand() - 0.5) * 0.24) * cell, y: (y + 0.5 + (rand() - 0.5) * 0.2) * cell,
+          rx: cell * wide, ry: cell * (0.36 + rand() * 0.14), turn: (rand() - 0.5) * 0.5, v: 165 + rand() * 78,
+        });
+      }
+    }
+    for (const s of stones) {
+      for (const dx of [0, size, -size]) {
+        for (const dy of [0, size, -size]) {
+          g.save();
+          g.translate(s.x + dx, s.y + dy);
+          g.rotate(s.turn);
+          g.beginPath();
+          for (let k = 0; k <= 8; k++) {
+            const a = (k / 8) * Math.PI * 2;
+            // Between a round and a square shape.
+            const q = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.45;
+            g.lineTo(Math.cos(a) * s.rx * q * 0.92, Math.sin(a) * s.ry * q * 0.92);
+          }
+          const light = g.createLinearGradient(0, -s.ry, 0, s.ry);
+          light.addColorStop(0, grey(Math.min(250, Math.round(s.v + 16))));
+          light.addColorStop(1, grey(Math.round(s.v - 26)));
+          g.fillStyle = light;
+          g.fill();
+          g.restore();
+        }
+      }
+    }
+    speckle(g, size, rand, 12000, 0.13);
+  },
+  /** Large, well cut blocks with fine joints, each a little different in tone. */
+  ashlar(g, size, rand) {
+    const rows = 4;
+    const h = size / rows;
+    g.fillStyle = grey(120);
+    g.fillRect(0, 0, size, size);
+    for (let r = 0; r < rows; r++) {
+      const cuts = r % 2 === 0 ? [0, 0.36, 0.7] : [0.18, 0.52, 0.84];
+      cuts.forEach((cut, i) => {
+        const w = ((cuts[i + 1] ?? cuts[0]! + 1) - cut) * size;
+        const v = 188 + Math.floor(rand() * 48);
+        for (const wrap of [0, -size]) {
+          const x = cut * size + wrap;
+          g.fillStyle = grey(v);
+          g.fillRect(x + 1.5, r * h + 1.5, w - 3, h - 3);
+          // Cut edges catch the light from above.
+          g.fillStyle = 'rgba(255,255,255,0.22)';
+          g.fillRect(x + 1.5, r * h + 1.5, w - 3, 4);
+          g.fillStyle = 'rgba(0,0,0,0.2)';
+          g.fillRect(x + 1.5, r * h + h - 5.5, w - 3, 4);
+        }
+      });
+    }
+    speckle(g, size, rand, 14000, 0.1);
+  },
   /** Street paving of rounded stones in rows. */
   cobble(g, size, rand) {
     const rows = 10;
@@ -350,7 +415,8 @@ const PAINTERS: Record<string, Painter> = {
 
 /** Size of one texture repeat in metres, for world-space UVs of static geometry. */
 export const TILE_METRES: Record<string, number> = {
-  ground: 4, plaster: 4, wood: 1.6, door: 2, roof: 2.4, stone: 2, paper: 1.8, granite: 3, cobble: 2, slate: 2.4, timber: 2.8, grass: 3,
+  ground: 4, plaster: 4, wood: 1.6, door: 2, roof: 2.4, stone: 2, paper: 1.8, granite: 3, rubble: 2.6, ashlar: 3.6, cobble: 2,
+    slate: 2.4, timber: 2.8, grass: 3,
   sand: 12, glass: 1.2,
 };
 

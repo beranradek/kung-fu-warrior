@@ -4,6 +4,8 @@ import {
   WOOD,
 } from './kit.ts';
 import type { Solid } from './kit.ts';
+import { addFountain, addStatue, daySky, plant, plantRow, withGarden } from './garden.ts';
+import { parts } from './rock.ts';
 
 /** Training hall at the north side: raised plank floor, back wall, pillars and a two-tier roof. */
 function hall(): BoxDef[] {
@@ -36,7 +38,8 @@ const HALL_LANTERN_X = [-6.2, -3.7, -1.2, 1.2, 3.7, 6.2];
 const HALL_LANTERNS: ModelDef[] = HALL_LANTERN_X.map((x) => ({ model: 'paper-lantern', pos: [x, 3.55, -10.9], height: 0.75 }));
 const HALL_LIGHTS: LightDef[] = [-5, 0, 5].map((x) => ({ pos: [x, 3.6, -10.6], color: 0xff7a3a, intensity: 14, range: 10, flicker: 0.25 }));
 
-const LANTERNS = [lantern(-6, 6), lantern(6, 6), lantern(-6, -4), lantern(6, -4), lantern(-3.4, -9.6), lantern(3.4, -9.6)];
+const LANTERNS = [lantern(-6, 6), lantern(6, 6), lantern(-6, -4), lantern(6, -4), lantern(-3.4, -9.6), lantern(3.4, -9.6),
+  lantern(16.4, 1.4)];
 
 const SOLIDS: Solid[] = [
   ...LANTERNS,
@@ -49,11 +52,34 @@ const SOLIDS: Solid[] = [
   statue(-3.6, 17.3, Math.PI), statue(3.6, 17.3, Math.PI),
 ];
 
+/** The dragon fountain at the east side, statues and plants along the walls. */
+const garden = parts();
+const fountains: NonNullable<LevelDef['fountains']> = [];
+addFountain(garden, fountains, [13, 0, -2], 3.6, 0.35);
+addStatue(garden, 'statue-swordsman', [-16.6, 0, 3.6], 2.5, Math.PI / 2, 0.6);
+addStatue(garden, 'statue-dragon', [-16.4, 0, -7], 2.0, Math.PI / 2, 0.6);
+addStatue(garden, 'statue-monk', [16.6, 0, 8.6], 1.7, -Math.PI / 2, 0.45);
+addStatue(garden, 'statue-crane', [9.4, 0, -6.4], 1.7, -0.6, 0.35);
+garden.models.push(
+  plant('green-tree', 17.4, -0.05, -9.5, 6.5), plant('maple', -17.2, -0.05, 14, 6), plant('maple', 16.8, -0.05, 5, 5.4),
+  ...plantRow(['hydrangea', 'bush', 'azalea', 'bush'], [18.9, -13], [18.9, 15], 0, 13, 0.95),
+  ...plantRow(['bush', 'azalea', 'bush', 'fern', 'hydrangea'], [-18.9, -11], [-18.9, 13], 0, 12, 0.9),
+  ...plantRow(['fern', 'hydrangea', 'bush'], [-16.5, -18.7], [-9.5, -18.7], 0, 6, 0.9),
+  ...plantRow(['bush', 'hydrangea', 'fern'], [10.2, -18.7], [16, -18.7], 0, 5, 0.9),
+  ...plantRow(['azalea', 'bush'], [6, 18.7], [15.5, 18.7], 0, 6, 0.85),
+  ...plantRow(['azalea', 'bush'], [-14.5, 18.7], [-6, 18.7], 0, 6, 0.85),
+  ...plantRow(['grass-tuft', 'fern', 'reeds'], [10.6, -4.6], [15.4, -4.8], 0, 6, 0.55),
+  ...plantRow(['bamboo'], [-18.3, -14.5], [-15, -18.2], 0, 5, 5.4, 0.7),
+);
+for (const { blocker: { pos } } of SOLIDS.slice(0, LANTERNS.length)) {
+  garden.models.push(plant('grass-tuft', pos[0] + 0.6, 0, pos[2] + 0.2, 0.32));
+}
+
 /**
  * Test level: a walled courtyard (40 x 40 m) with a gate, a training hall, lanterns and crates.
  * +X is east, -Z is north. The player starts at the south gate and looks north.
  */
-export const courtyard: LevelDef = {
+const base: LevelDef = {
   id: 'courtyard',
   name: 'Courtyard',
   playerStart: { pos: [0, 0, 15], yaw: 0 },
@@ -69,8 +95,6 @@ export const courtyard: LevelDef = {
     ...gateDoors(0, 20),
     ...hall(),
     ...LANTERNS.map((l) => l.glow),
-    { pos: [13, 0.4, -2], size: [4, 0.8, 4], color: STONE, material: 'stone' },
-    { pos: [13, 1.0, -2], size: [2, 0.4, 2], color: STONE, material: 'stone' },
   ],
   props: [
     // Wooden crates and barrels: the katana breaks them (crate two hits, barrel one hit).
@@ -148,15 +172,25 @@ export const courtyard: LevelDef = {
   environment: {
     sky: { horizon: 0x2b2f4a, mid: 0x151a30, zenith: 0x070a16 },
     fog: { color: 0x1a2036, density: 0.016 },
-    key: { pos: [-18, 26, 12], color: 0x8fa8ff, intensity: 0.9 },
+    key: { pos: [-15, 21, -20], color: 0x8fa8ff, intensity: 1.0 },
     ambient: { sky: 0x3a4670, ground: 0x1a1612, intensity: 1.1 },
     reflections: 1.0,
     glowColor: 0xff9a3c,
     wetness: 0.85,
-    rain: 1800,
+    rain: 1300,
     exposure: 1.15,
     bloom: { strength: 0.55, radius: 0.6, threshold: 0.9 },
     screenReflections: 0.8,
     ambientOcclusion: 0.9,
   },
 };
+
+export const courtyard: LevelDef = withGarden(base, garden, {
+  fountains,
+  villagers: [
+    { kind: 'villager-worker', pos: [-12.5, 0, 12.5], yaw: Math.PI / 2, patrol: [[-12.5, 12.5], [-12.5, 8]] },
+    { kind: 'villager-woman', pos: [9.6, 0, 0.8], yaw: -Math.PI / 2 },
+  ],
+}, {
+  heaven: daySky({ body: 'moon', clouds: 0.62, cloudLight: 0x4b587f, cloudShade: 0x10152a, birds: undefined }),
+});

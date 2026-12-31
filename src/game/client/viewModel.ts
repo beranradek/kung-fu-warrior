@@ -31,7 +31,7 @@ const HAND_STAR_SCALE = 0.6;
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
-const SKIN = 0xc8946c;
+const SKIN = 0xb98058;
 const SLEEVE = 0x1d2433;
 const WRIST = 0x8c1f1a;
 

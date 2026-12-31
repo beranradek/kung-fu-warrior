@@ -43,6 +43,12 @@ export interface Player {
   staff: boolean;
   /** 0 = stands, 1 = full crouch. It changes over some ticks; the collider height and the eye height follow it. */
   crouch: number;
+  /** Points of the player. A hurt villager can take it below zero. */
+  score: number;
+  /** Ticks that the player stays hidden from enemies. 0 = visible. */
+  stealth: number;
+  /** Ticks until the player can hide again. It starts to run at the moment of use. */
+  stealthCooldown: number;
 }
 
 /**
@@ -54,7 +60,7 @@ export interface Player {
 export type StrikeKind =
   | 'katana' | 'nunchaku' | 'spin' | 'staff' | 'thrust' | 'jab' | 'cross' | 'elbow' | 'palms' | 'front' | 'roundhouse' | 'sweep' | 'flying';
 
-export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'dead';
+export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'search' | 'dead';
 
 export interface Enemy {
   kind: string;
@@ -71,6 +77,33 @@ export interface Enemy {
   knockZ: number;
   /** Number of attacks made; the view uses it to change the attack motion. */
   attacks: number;
+  /** Number of hits that the enemy took. Fewer hits give more points. */
+  hits: number;
+  /** Index in `EnemyKindDef.moves` of the attack that runs now. */
+  move: number;
+  /** True after a kind with `rage` fell below its health limit. */
+  raged: boolean;
+  /** Last known place of the player: the enemy goes there when it loses the player. */
+  lastX: number;
+  lastZ: number;
+}
+
+export type VillagerState = 'idle' | 'walk' | 'flee' | 'cower' | 'hurt' | 'dead';
+
+/** Peaceful person. Villagers never fight; they run away from a fight. */
+export interface Villager {
+  kind: string;
+  state: VillagerState;
+  stateTicks: number;
+  velY: number;
+  grounded: boolean;
+  /** Waypoints (x, z) of a calm walk. Empty = stands still. */
+  patrol: [number, number][];
+  patrolIndex: number;
+  knockX: number;
+  knockZ: number;
+  /** Ticks in which the person did not get on while running away. */
+  stuck: number;
 }
 
 export interface Projectile {
@@ -133,6 +166,7 @@ export const CTransform = defineComponent<Transform>('transform');
 export const CHealth = defineComponent<Health>('health');
 export const CPlayer = defineComponent<Player>('player');
 export const CEnemy = defineComponent<Enemy>('enemy');
+export const CVillager = defineComponent<Villager>('villager');
 export const CProjectile = defineComponent<Projectile>('projectile');
 export const CRenderable = defineComponent<Renderable>('renderable');
 export const CProp = defineComponent<Prop>('prop');

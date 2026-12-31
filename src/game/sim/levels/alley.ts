@@ -2,6 +2,8 @@ import type { BoxDef, DecorDef, LevelDef, LightDef, ModelDef } from '../level.ts
 import {
   banner, barrel, DARK_WOOD, exitDoor, gate, gateDoors, hills, lantern, ramp, RED, ROOF, STONE, tree, WALL, WOOD,
 } from './kit.ts';
+import { addStatue, daySky, plant, plantRow, withGarden } from './garden.ts';
+import { parts } from './rock.ts';
 
 const HALF_WIDTH = 6;
 const HALF_LENGTH = 28;
@@ -258,4 +260,36 @@ const level: LevelDef = {
 const HILL = onHill(level);
 const GROUND = ground();
 
-export const alley: LevelDef = { ...HILL, boxes: [...GROUND.boxes, ...HILL.boxes], decor: [...GROUND.decor, ...HILL.decor] };
+
+/** Plants in front of the houses, small statues and people of the market. */
+const garden = parts();
+const up = (x: number, z: number): [number, number, number] => [x, streetY(z), z];
+addStatue(garden, 'statue-fox', up(-4.4, -25.6), 1.25, 0, 0.5);
+addStatue(garden, 'statue-fox', up(3.7, -26.3), 1.25, 0, 0.5);
+addStatue(garden, 'statue-monk', up(5.1, 6.4), 1.3, -Math.PI / 2, 0.4);
+for (const [side, from, to] of [[-1, 27, 22.5], [1, 27, 17], [-1, 15.5, 13.5], [1, 8, 5], [-1, -6, -8.5], [1, -10.5, -13],
+  [1, -16, -18], [-1, -18, -21]] as const) {
+  const count = Math.max(2, Math.round((from - to) / 0.95));
+  plantRow(['bush', 'azalea', 'fern', 'camellia'], [side * 5.6, from], [side * 5.6, to], 0, count, 0.75, 0.12)
+    .forEach((m) => garden.models.push({ ...m, pos: up(m.pos[0], m.pos[2]) }));
+}
+garden.models.push(
+  plant('maple', -9.4, 0, 14.6, 9), plant('bamboo', 9.6, 0, 15.6, 9), plant('bamboo', 9.2, 0, 1.4, 9),
+  plant('green-tree', -10, 0, -14.4, 10),
+  plant('sakura', 10.4, 0, -14, 10), plant('sakura', -8.6, 0, 1, 8.5),
+);
+
+export const alley: LevelDef = withGarden(
+  { ...HILL, boxes: [...GROUND.boxes, ...HILL.boxes], decor: [...GROUND.decor, ...HILL.decor] }, garden, {
+    villagers: [
+      { kind: 'villager-woman', pos: [-3.4, 0, 19.6], yaw: -Math.PI / 2 },
+      { kind: 'villager-elder', pos: [3.6, 0, 7.6], yaw: Math.PI / 2, patrol: [[3.6, 7.6], [3.6, 12.2]] },
+      { kind: 'villager-worker', pos: [-3.3, RISE + 0.1, -15.6], yaw: -Math.PI / 2 },
+    ],
+  }, {
+    heaven: daySky({
+      clouds: 0.55, cloudLight: 0xffa06a, cloudShade: 0x5b3a5c, birds: { count: 11, height: 24, radius: 44, color: 0x1c1420 },
+    }),
+    petals: { count: 70, color: 0xd8552e },
+  },
+);

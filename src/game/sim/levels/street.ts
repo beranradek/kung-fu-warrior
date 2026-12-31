@@ -2,9 +2,13 @@ import type { BoxDef, LevelDef } from '../level.ts';
 import { barrel } from './kit.ts';
 import {
   bay, boundsOf, fence, floor, GRANITE, GRANITE_DARK, GRANITE_WARM, house, OAK, parapet, parts, path, rockEnvironment, rockLevel,
-  rockSilhouette, rockUnder, SLATE, spot, torch, wall,
+  houseKey, rockSilhouette, rockUnder, SLATE, spot, torch, wall,
 } from './rock.ts';
 import type { PathNode } from './rock.ts';
+import { addStatue, ivyWall, plant, plantRow } from './garden.ts';
+import type { PlantKind } from './garden.ts';
+import { bedroom, livingRoom, storeRoom } from './rooms.ts';
+import type { Household } from './rooms.ts';
 
 const WIDTH = 4.5;
 /** The street: from the gate at the foot up to the church square. */
@@ -29,7 +33,14 @@ const STEPS: PathNode[] = [
 ];
 
 const p = parts();
-path(p, STREET, { width: WIDTH, left: 'houses', right: 'houses', seed: 1 });
+/** Furniture and people of the three open houses. */
+const home: Household = { parts: p, breakables: [], props: [], villagers: [] };
+path(p, STREET, {
+  width: WIDTH, left: 'houses', right: 'houses', seed: 1,
+  rooms: {
+    [houseKey(1, 'right', 0)]: livingRoom(home), [houseKey(2, 'left', 0)]: storeRoom(home), [houseKey(3, 'left', 0)]: bedroom(home),
+  },
+});
 path(p, STEPS, { width: 4, left: 'wall', right: 'parapet', wallHeight: 4 });
 
 // Shut gate behind the start.
@@ -84,6 +95,37 @@ rockUnder(p, [...STREET, { at: [4, SQUARE, -45] }, { at: [6, SQUARE, -62] }, ...
 bay(p, -32, 260);
 rockSilhouette(p, -40, -110, -190, 1.15, 0x66707c);
 
+// Green in the street: plants at the feet of the houses, ivy, trees and a statue on the square.
+const along = (index: number, t: number, across: number, kind: PlantKind, height: number): void => {
+  const [x, y, z] = spot(STREET, WIDTH, index, t, across);
+  p.models.push(plant(kind, x, y - 0.17, z, height));
+};
+const GREEN: PlantKind[] = ['bush', 'flowers', 'azalea', 'fern', 'hydrangea', 'lavender'];
+for (const [index, steps] of [[0, 3], [1, 6], [2, 6], [3, 5], [4, 5], [5, 5]] as const) {
+  for (let i = 0; i < steps; i++) {
+    // Not in front of the doors of the open houses.
+    const t = (i + 0.5) / steps;
+    for (const side of [-1, 1]) {
+      if ((i + index + (side > 0 ? 1 : 0)) % 3 === 0) continue;
+      const door = [[1, -1], [2, 1], [3, 1]].some(([k, s]) => k === index && s === side) && t < 0.45;
+      if (!door) along(index, t, side * (WIDTH / 2 - 0.22), GREEN[(i * 2 + index + (side > 0 ? 3 : 0)) % GREEN.length]!, 0.55);
+    }
+  }
+}
+p.models.push(
+  plant('green-tree', 16.2, SQUARE, -37, 6.2), plant('green-tree', 1.2, SQUARE, -46.8, 5.6),
+  ...plantRow(['lavender', 'flowers', 'bush'], [17.2, -39], [17.2, -50.5], SQUARE, 9, 0.6),
+  ...plantRow(['azalea', 'bush', 'flowers'], [5.6, -51.9], [10, -51.9], SQUARE, 5, 0.65),
+  ...ivyWall([10.4, -53], [10.4, -62], SQUARE + 3.4, Math.PI / 2, 5, 3), ...ivyWall([-0.8, -52.35], [1.8, -52.35], SQUARE + 2.6, 0, 3, 3),
+  plant('cedar', -19, -2, -8, 15), plant('green-tree', 18, -1, 4, 10), plant('green-tree', -22, -4, 27, 11),
+  plant('green-tree', 17, -4, 30, 9),
+  plant('cedar', 24, -4, -20, 14),
+);
+p.blockers.push({ pos: [16.2, SQUARE + 1.2, -37], size: [0.5, 2.4, 0.5] }, { pos: [1.2, SQUARE + 1.2, -46.8], size: [0.5, 2.4, 0.5] });
+addStatue(p, 'statue-monk', [13.2, SQUARE, -40.6], 1.7, -Math.PI / 2, 0.6);
+addStatue(p, 'statue-fox', [6.6, SQUARE, -50.4], 1.2, 0, 0.5);
+addStatue(p, 'statue-crane', [1.6, SQUARE, -36.6], 1.6, 0.8, 0.4);
+
 const lift = (box: BoxDef, at: [number, number, number]): BoxDef => ({ ...box, pos: [at[0], at[1] + box.size[1] / 2, at[2]] });
 const crate = (at: [number, number, number]): BoxDef => (
   { pos: [at[0], at[1] + 0.5, at[2]], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 }
@@ -101,9 +143,14 @@ export const street: LevelDef = rockLevel(p, {
   props: [
     lift(barrel(0, 0), on(0, 0.6, 1.6)), lift(barrel(0, 0, 1.2), on(0, 0.75, 1.5)), crate(on(2, 0.5, -1.6)),
     lift(barrel(0, 0, 0.5), on(4, 0.3, 1.5)), crate([1, SQUARE, -50.6]), crate([1.2, SQUARE, -49.4]),
-    lift(barrel(0, 0, 2.1), [15.5, SQUARE, -36.5]),
+    lift(barrel(0, 0, 2.1), [14.3, SQUARE, -35.8]), ...home.props,
   ],
-  breakables: [],
+  breakables: home.breakables,
+  villagers: [
+    ...home.villagers, { kind: 'villager-elder', pos: on(3, 0.35, -1.3), yaw: Math.PI / 2 },
+    { kind: 'villager-woman', pos: [11.6, SQUARE + 0.1, -39.6], yaw: 0, patrol: [[11.6, -39.6], [8.8, -39.2]] },
+    { kind: 'villager-worker', pos: [6.6, SQUARE + 0.1, -42.4], yaw: Math.PI / 2 },
+  ],
   bounds: boundsOf([...STREET, ...STEPS].map((n) => n.at), 14),
   enemies: [
     { kind: 'brawler', pos: on(1, 0.85), yaw: Math.PI },

@@ -55,6 +55,18 @@ describe('Key bindings', () => {
     expect(new Bindings(store).keys('jump')).toEqual(DEFAULT_BINDINGS.jump);
   });
 
+  it('gives a new command its default keys, but not a key that the player already uses', () => {
+    const store = memoryStore();
+    // Settings that were saved before the command `stealth` was in the game, with its default key on a different command.
+    const old: Record<string, [string, string]> = { ...structuredClone(DEFAULT_BINDINGS), jump: ['KeyX', 'Space'] };
+    delete old.stealth;
+    store.setItem('kung-fu-warrior.bindings.v2', JSON.stringify(old));
+    const b = new Bindings(store);
+    expect(b.commandOf('KeyX')).toBe('jump');
+    expect(b.commandOf('Numpad0')).toBe('stealth');
+    expect(b.keys('stealth')).toEqual(['', 'Numpad0']);
+  });
+
   it('gives readable key names', () => {
     expect(keyLabel('KeyW')).toBe('W');
     expect(keyLabel('PageUp')).toBe('Page Up');

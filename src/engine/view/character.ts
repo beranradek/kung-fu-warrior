@@ -14,7 +14,8 @@ export type ClipName =
   | 'attack' | 'attack2' | 'attack3' | 'attack4' | 'attack5' | 'throw' | 'hit' | 'death'
   | 'jab' | 'cross' | 'palms' | 'elbow' | 'kickFront' | 'kickRound' | 'kickSweep' | 'kickFly'
   | 'swing1' | 'swing2' | 'swingSpin'
-  | 'staffGuard' | 'staffSwing' | 'staffSlam' | 'staffThrust';
+  | 'staffGuard' | 'staffSwing' | 'staffSlam' | 'staffThrust'
+  | 'talk' | 'cower';
 
 /**
  * Data description of a character. `procedural` is the built-in placeholder.
@@ -205,6 +206,8 @@ export class Animator {
   private readonly hipsPos = new THREE.Vector3();
   /** Speed of the walk and run clips against their normal speed: lower on a way uphill. */
   pace = 1;
+  /** Speed of all clips against their normal speed, for example of an enemy that rages. */
+  rate = 1;
 
   constructor(template: CharacterTemplate) {
     this.root = template.instantiate();
@@ -279,7 +282,7 @@ export class Animator {
     this.yawNow += (wanted - this.yawNow) * Math.min(1, dt * 10);
     for (const t of this.touched) t.bone.quaternion.copy(t.q);
     this.hips?.position.copy(this.hipsPos);
-    this.mixer.update(this.current === 'walk' || this.current === 'run' ? dt * this.pace : dt);
+    this.mixer.update(dt * this.rate * (this.current === 'walk' || this.current === 'run' ? this.pace : 1));
     for (const t of this.touched) t.q.copy(t.bone.quaternion);
     if (this.hips) this.hipsPos.copy(this.hips.position);
     this.applyLook(dt);

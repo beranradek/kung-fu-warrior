@@ -12,6 +12,20 @@ const RIG: RigBones = {
   spine: ['mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Spine2'],
 };
 
+/** `walkRate` and `runRate`: speed of the clips that puts the feet on the ground without a slide. */
+function villager(id: string, walk: string, talk: string, walkRate: number, runRate: number): CharacterDef {
+  return {
+    id, source: 'glb', url: `/characters/${id}.glb`,
+    clips: { idle: 'Idle', walk, talk, run: 'Run_02', hit: 'Hit_Reaction', death: 'dying_backwards',
+      cower: 'Cautious_Crouch_Walk_Forward' },
+    tuning: {
+      walk: { speed: walkRate }, run: { speed: runRate }, hit: { speed: 1.8 }, death: { speed: 1.2 }, cower: { speed: 0.12 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  };
+}
+
 /**
  * Character catalogue. GLB characters come from Meshy (`npm run meshy -- character ...`); the file goes to `public/characters/`.
  * `clips` maps engine clip names to clip names in the file.
@@ -59,7 +73,7 @@ export const characters: Record<string, CharacterDef> = {
       hit: 'Hit_Reaction_1', death: 'Shot_and_Fall_Forward',
     },
     tuning: {
-      walk: { speed: 1.3 }, run: { speed: 0.88 }, attack: { start: 0.55, speed: 1.6 }, attack2: { start: 1.04, speed: 1.8 },
+      walk: { speed: 1.83 }, run: { speed: 0.88 }, attack: { start: 0.55, speed: 1.6 }, attack2: { start: 1.04, speed: 1.8 },
       hit: { speed: 1.6 }, death: { speed: 1.3 },
     },
     lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
@@ -107,6 +121,24 @@ export const characters: Record<string, CharacterDef> = {
     lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
     rig: RIG,
   },
+  // The boss. `attack` = cut, `attack2` = slam on the ground, `attack3` = charge (order of `EnemyKinds.shogun.moves`).
+  shogun: {
+    id: 'shogun', source: 'glb', url: '/characters/shogun.glb', scale: 1.25,
+    clips: {
+      idle: 'Axe_Breathe_and_Look_Around', walk: 'Slow_Orc_Walk', run: 'Run_02', attack: 'Charged_Slash', attack2: 'Charged_Ground_Slam',
+      attack3: 'Standard_Forward_Charge', hit: 'Hit_Reaction_to_Waist', death: 'Knock_Down',
+    },
+    tuning: {
+      walk: { speed: 1.45 }, run: { speed: 0.59 }, death: { speed: 0.9 }, attack: { start: 0.39, speed: 1.2 },
+      attack2: { start: 0.34, speed: 1.3 }, attack3: { speed: 1.4 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  },
+  // Peaceful people: light clothes, no weapon, no hood or mask.
+  'villager-woman': villager('villager-woman', 'Walking_Woman', 'Talk_Passionately', 0.7, 1.24),
+  'villager-elder': villager('villager-elder', 'Casual_Walk', 'Talk_with_Hands_Open', 1.2, 1.27),
+  'villager-worker': villager('villager-worker', 'Casual_Walk', 'Wave_for_Help_3', 1.2, 1.12),
   /** Procedural placeholder. Keep it as a fallback and as a test of the rig + clip path without a file. */
   dummy: {
     id: 'dummy',
@@ -143,6 +175,7 @@ export const enemyGear: Record<string, EnemyGear> = {
   brute: { weapon: 'hammer', weaponHand: 1, other: 'fist', tint: [1.5, 1.2, 1.1], cloth: 0x3a2418, size: 1.25, turn: 1.48 },
   brawler: { weapon: 'none', weaponHand: 1, other: 'fist', tint: [1.3, 1.1, 1.02], cloth: 0xd8d2c4 },
   archer: { weapon: 'bow', weaponHand: -1, other: 'pinch', tint: [1.3, 1.12, 1.05], cloth: 0x4a2f1c },
+  shogun: { weapon: 'greatsword', weaponHand: 1, other: 'fist', tint: [0.12, 0.12, 0.14], cloth: 0x15151a, size: 1.2 },
 };
 
 export function getCharacterDef(id: string): CharacterDef {
@@ -165,4 +198,10 @@ export const propModels: Record<string, { url: string } & ModelOptions> = {
   'paper-lantern': { url: '/props/paper-lantern.glb', roughness: 0.8, emissive: 2.6 },
   pagoda: { url: '/props/pagoda.glb', roughness: 0.7, shadows: false },
   'guardian-statue': { url: '/props/guardian-statue.glb', roughness: 0.5 },
+  'statue-swordsman': { url: '/props/statue-swordsman.glb', roughness: 0.65 },
+  'statue-dragon': { url: '/props/statue-dragon.glb', roughness: 0.55 },
+  'statue-crane': { url: '/props/statue-crane.glb', roughness: 0.45 },
+  'statue-fox': { url: '/props/statue-fox.glb', roughness: 0.65 },
+  'statue-monk': { url: '/props/statue-monk.glb', roughness: 0.7 },
+  'dragon-fountain': { url: '/props/dragon-fountain.glb', roughness: 0.4 },
 };

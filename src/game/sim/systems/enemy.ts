@@ -1,24 +1,28 @@
 import { TICK_DT, yawTowards } from '../../../engine/sim/index.ts';
 import type { Entity } from '../../../engine/sim/index.ts';
 import { CEnemy, CHealth, CPlayer, CProjectile, CRenderable, CTransform, transform } from '../components.ts';
-import type { Transform } from '../components.ts';
+import type { Enemy, Transform } from '../components.ts';
 import { scratch } from '../context.ts';
 import type { GameContext, System } from '../context.ts';
 import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts';
 import { enemyKind, Tuning } from '../tuning.ts';
-import { applyDamage, setEnemyState } from './damage.ts';
+import type { AttackMove, EnemyKindDef } from '../tuning.ts';
+import { applyDamage, losePlayer, setEnemyState } from './damage.ts';
 
 /**
  * Enemy state machine:
  * idle or patrol (walks its waypoints) -> chase (sees the player) -> windup (in range) -> recover -> chase.
  * Damage gives stagger; zero health gives dead. The numbers of each kind are in `EnemyKinds`.
  * An archer stops at its range and shoots when it sees the player.
+ * An enemy that knows the player loses them when they hide (`Player.stealth`): it goes to the last place that it knows and
+ * looks around (search), then it is idle or walks its waypoints again.
  */
 export const enemySystem: System = (ctx) => {
   const cfg = Tuning.enemy;
   const pt = ctx.world.need(ctx.player, CTransform);
   const playerAlive = ctx.status !== 'dead';
-  const crouch = ctx.world.need(ctx.player, CPlayer).crouch;
+  const { crouch, stealth, grounded } = ctx.world.need(ctx.player, CPlayer);
+  const hidden = stealth > 0;
   const sightRange = cfg.sightRange * (1 + (cfg.crouchSight - 1) * crouch);
 
   for (const [entity, enemy] of ctx.world.each(CEnemy)) {
@@ -27,14 +31,31 @@ export const enemySystem: System = (ctx) => {
     const kind = enemyKind(enemy.kind);
     const t = ctx.world.need(entity, CTransform);
     const dist = Math.hypot(pt.x - t.x, pt.z - t.z);
+    const rage = enemy.raged ? kind.rage : undefined;
+    const time = rage?.time ?? 1;
     let speed = 0;
+
+    // Whatever the enemy does with the player in mind ends when the player hides. A blow on the ground needs no target: it goes on.
+    const attacks = enemy.state === 'windup' || enemy.state === 'recover';
+    if (hidden && (enemy.state === 'chase' || (attacks && !kind.moves?.[enemy.move]?.ground))) losePlayer(ctx, entity, enemy);
 
     switch (enemy.state) {
       case 'idle':
-      case 'patrol': {
+      case 'patrol':
+      case 'search': {
         // Time slicing: each enemy checks sight in a different tick.
-        if (playerAlive && (ctx.tick + entity) % cfg.sightPeriod === 0 && dist < sightRange && canSee(ctx, entity, t, pt)) {
+        if (playerAlive && !hidden && (ctx.tick + entity) % cfg.sightPeriod === 0 && dist < sightRange && canSee(ctx, entity, t, pt)) {
           setEnemyState(ctx, entity, 'chase');
+          break;
+        }
+        if (enemy.state === 'search') {
+          const dx = enemy.lastX - t.x;
+          const dz = enemy.lastZ - t.z;
+          if (enemy.stateTicks >= Tuning.stealth.searchTicks) setEnemyState(ctx, entity, enemy.patrol.length > 0 ? 'patrol' : 'idle');
+          else if (Math.hypot(dx, dz) > 0.8) {
+            t.yaw = Math.atan2(-dx, -dz);
+            speed = kind.patrolSpeed * Tuning.stealth.searchSpeed;
+          } else t.yaw += Math.sin(enemy.stateTicks * 0.05) * 0.03;
           break;
         }
         const target = enemy.patrol[enemy.patrolIndex];
@@ -54,32 +75,43 @@ export const enemySystem: System = (ctx) => {
           setEnemyState(ctx, entity, enemy.patrol.length > 0 ? 'patrol' : 'idle');
         } else {
           t.yaw = yawTowards(t, pt);
+          const move = nextMove(kind, enemy, dist);
           // An archer needs a free line to the player; it goes nearer until it has one.
-          const ready = dist <= kind.attackRange && (kind.arrowSpeed === undefined || canSee(ctx, entity, t, pt));
+          const ready = move >= 0 && (kind.arrowSpeed === undefined || canSee(ctx, entity, t, pt));
           if (ready) {
             enemy.attacks++;
+            enemy.move = move;
             setEnemyState(ctx, entity, 'windup');
           } else {
-            speed = kind.speed;
+            speed = kind.speed * (rage?.speed ?? 1);
           }
         }
         break;
-      case 'windup':
-        t.yaw = yawTowards(t, pt);
-        if (enemy.stateTicks >= kind.windup) {
+      case 'windup': {
+        const move = kind.moves?.[enemy.move];
+        const windup = Math.round((move?.windup ?? kind.windup) * time);
+        // In a charge the enemy runs straight ahead: the player can step aside.
+        if (move?.lunge && enemy.stateTicks > windup - move.lunge.ticks) speed = move.lunge.speed;
+        else if (!hidden) t.yaw = yawTowards(t, pt);
+        if (enemy.stateTicks >= windup) {
           if (kind.arrowSpeed !== undefined) {
             if (playerAlive) shootArrow(ctx, entity, t, pt, kind.arrowSpeed, kind.damage, crouch);
+          } else if (move) {
+            landMove(ctx, entity, t, pt, move, playerAlive && !(move.ground && !grounded));
           } else if (playerAlive && dist <= kind.hitRange && Math.abs(pt.y - t.y) < 1.5) {
             applyDamage(ctx, ctx.player, entity, kind.damage, { x: pt.x, y: pt.y + 1.3, z: pt.z });
           }
           setEnemyState(ctx, entity, 'recover');
         }
         break;
+      }
       case 'recover':
-        if (enemy.stateTicks >= kind.recover) setEnemyState(ctx, entity, 'chase');
+        if (enemy.stateTicks >= Math.round((kind.moves?.[enemy.move]?.recover ?? kind.recover) * time)) setEnemyState(ctx, entity, 'chase');
         break;
       case 'stagger':
-        if (enemy.stateTicks >= kind.stagger) setEnemyState(ctx, entity, 'chase');
+        if (enemy.stateTicks < kind.stagger) break;
+        if (hidden) losePlayer(ctx, entity, enemy);
+        else setEnemyState(ctx, entity, 'chase');
         break;
     }
 
@@ -96,6 +128,31 @@ export const enemySystem: System = (ctx) => {
     if (enemy.grounded && enemy.velY < 0) enemy.velY = 0;
   }
 };
+
+/** Index of the attack to start at this distance, or -1. The moves come in turn, so that the player sees all of them. */
+function nextMove(kind: EnemyKindDef, enemy: Enemy, dist: number): number {
+  const moves = kind.moves;
+  if (!moves) return dist <= kind.attackRange ? 0 : -1;
+  for (let i = 0; i < moves.length; i++) {
+    const index = (enemy.attacks + i) % moves.length;
+    if (dist >= moves[index]!.minRange && dist <= moves[index]!.range) return index;
+  }
+  return -1;
+}
+
+/** Cosine of half the angle in front of the enemy that a cut or a charge hits. */
+const MOVE_ARC = Math.cos((60 * Math.PI) / 180);
+
+function landMove(ctx: GameContext, entity: Entity, t: Transform, player: Transform, move: AttackMove, canHit: boolean): void {
+  if (move.ground) ctx.events.push({ type: 'slam', entity, point: { x: t.x, y: t.y, z: t.z }, radius: move.hitRange });
+  const dx = player.x - t.x;
+  const dz = player.z - t.z;
+  const dist = Math.hypot(dx, dz);
+  if (!canHit || dist > move.hitRange || Math.abs(player.y - t.y) >= 1.5) return;
+  const facing = dist < 0.5 ? 1 : (-Math.sin(t.yaw) * dx - Math.cos(t.yaw) * dz) / dist;
+  if (!move.ground && facing < MOVE_ARC) return;
+  applyDamage(ctx, ctx.player, entity, move.damage, { x: player.x, y: player.y + 1.3, z: player.z });
+}
 
 /** Arrow from the bow of an enemy to the chest of the player. The aim goes up a little to make up for the fall. */
 function shootArrow(
