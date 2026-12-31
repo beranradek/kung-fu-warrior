@@ -103,6 +103,9 @@ export interface Enemy {
   move: number;
   /** True after a kind with `rage` fell below its health limit. */
   raged: boolean;
+  /** See `EnemyPlaceDef`. */
+  drop?: PickupKind;
+  waits?: number;
   /** Last known place of the player: the enemy goes there when it loses the player. */
   lastX: number;
   lastZ: number;
@@ -170,10 +173,20 @@ export interface Breakable {
   hp: number;
   /** Full size of the box, for the debris of the view. */
   size: [number, number, number];
+  drop?: Drop;
 }
 
-/** A thing on the ground that the player takes when they walk over it. Dead enemies leave them. */
-export type PickupKind = 'health' | 'shurikens' | 'staff';
+/**
+ * A thing on the ground that the player takes when they walk over it. Dead enemies and broken things leave them.
+ * `health` is a small gourd; `potion` gives half of the full health.
+ */
+export type PickupKind = 'health' | 'potion' | 'shurikens' | 'staff';
+
+export interface Drop {
+  kind: PickupKind;
+  /** Health points or number of stars. Without it: the number of the kind in `Tuning.pickup`. */
+  amount?: number;
+}
 
 export interface Pickup {
   kind: PickupKind;

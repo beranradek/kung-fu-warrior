@@ -12,7 +12,9 @@ import { Hud } from './hud.ts';
 import type { HudTexts } from './hud.ts';
 import { PlayerInput } from './input.ts';
 import { pixelRatio, QUALITIES, readQuality, saveQuality } from './quality.ts';
+import { starBarrelModel } from './pickups.ts';
 import { SceneView } from './sceneView.ts';
+import { createShurikenGeometry } from './viewModel.ts';
 import { startViewer } from './viewer.ts';
 import type { ViewerBridge } from './viewer.ts';
 import { createFlora, FLORA } from './world/flora.ts';
@@ -67,11 +69,19 @@ const SCORE_TEXTS: Record<ScoreReason, (hits: number) => string> = {
 /** Loads the models that the level uses, from files or made in code. */
 async function loadModels(level: LevelDef): Promise<Map<string, ModelTemplate>> {
   const models = new Map<string, ModelTemplate>();
+  // The barrel with stars uses the file of the plain barrel.
+  const files = new Map<string, Promise<ModelTemplate>>();
+  const load = (name: string): Promise<ModelTemplate> => {
+    const file = propModels[name]!;
+    const known = files.get(name) ?? loadModel(file.url, file);
+    files.set(name, known);
+    return known;
+  };
   await Promise.all([...modelNames(level)].map(async (name) => {
-    const file = propModels[name];
-    if (file) models.set(name, await loadModel(file.url, file));
+    if (propModels[name]) models.set(name, await load(name));
     else if ((FLORA as string[]).includes(name)) models.set(name, createFlora(name as FloraKind));
     else if ((FURNITURE as string[]).includes(name)) models.set(name, createFurniture(name as FurnitureKind));
+    else if (name === 'star-barrel') models.set(name, starBarrelModel(await load('barrel'), createShurikenGeometry()));
   }));
   return models;
 }
@@ -97,7 +107,8 @@ async function boot(): Promise<void> {
 
   const game = await Game.create({
     level: getLevel(params.get('level') ?? 'courtyard'),
-    seed: Number(params.get('seed') ?? 1),
+    // A new row of random numbers for each game, but the same one for the tools.
+    seed: Number(params.get('seed') ?? (harness ? 1 : Math.floor(Math.random() * 2 ** 31))),
     player: {
       hp: numberParam(params, 'hp'), shurikens: numberParam(params, 'stars'), staff: params.get('staff') === '1',
       score: scoreParam(params), stealthCooldown: numberParam(params, 'hide'),
@@ -118,7 +129,7 @@ async function boot(): Promise<void> {
   /** Set when the keyboard input exists: selects a weapon that the player took. */
   let selectWeapon: (weapon: 'staff') => void = () => undefined;
   view.onPickup = (kind, amount) => {
-    if (kind === 'health') hud.toast(`+${amount} HEALTH`, kind);
+    if (kind === 'health' || kind === 'potion') hud.toast(`+${amount} HEALTH`, 'health');
     else if (kind === 'shurikens') hud.toast(`+${amount} SHURIKENS`, kind);
     else {
       hud.toast('YOU TOOK THE STAFF', kind);

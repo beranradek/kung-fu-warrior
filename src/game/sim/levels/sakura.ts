@@ -1,5 +1,7 @@
-import type { BoxDef, DecorDef, LevelDef, LightDef, ModelDef, PondDef } from '../level.ts';
-import { banner, barrel, DARK_WOOD, gate, gateDoors, hills, lantern, ramp, RED, ROOF, STONE, WALL, wall, WOOD } from './kit.ts';
+import type { Area, BoxDef, DecorDef, LevelDef, LightDef, ModelDef, PondDef } from '../level.ts';
+import {
+  banner, barrel, DARK_WOOD, gate, gateDoors, hills, lantern, potionChest, ramp, RED, ROOF, starBarrel, STONE, WALL, wall, WOOD,
+} from './kit.ts';
 import { addPond, addStatue, daySky, groundWithPond, plant, plantRow } from './garden.ts';
 import type { PlantKind } from './garden.ts';
 import { parts, rockLevel } from './rock.ts';
@@ -16,6 +18,13 @@ const PLAZA = { z: -8, r: 14.5 };
 const POND = { x: 0, z: 28, sx: 25, sz: 11 };
 const BRIDGE_TOP = 1.15;
 const PINK = 0xf2a7c0;
+/** Place of the boss (x, z), and the distance of the chests from it. */
+const BOSS = [0, -14] as const;
+const CHEST_RING = 7;
+/** Each barrel with stars stands at a random place in its areas: beside the paths, and two in the yard of the boss. */
+const STAR_BARRELS: Area[][] = [
+  [[-14, 37, -3, 51], [3, 37, 14, 51]], [[-14, 15, -3, 21], [3, 15, 14, 21]], [[-14, -23, -4, 11]], [[4, -23, 14, 11]],
+];
 
 const p = parts();
 const ponds: PondDef[] = [];
@@ -226,7 +235,13 @@ export const sakuraLevel: LevelDef = rockLevel(p, {
     barrel(-9.4, 53.6), barrel(-8.5, 54, 1.4), { pos: [8.8, 0.5, 53.4], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
     barrel(12.4, 11.6, 0.3), barrel(-12.2, 11.4, 1.8),
   ],
-  breakables: [],
+  // A ring of chests around the place where the boss waits.
+  breakables: [-1, 1].flatMap((side) => [-1, 1].map((end) => {
+    const [x, z] = [side * CHEST_RING * Math.SQRT1_2, end * CHEST_RING * Math.SQRT1_2];
+    // The front looks at the boss.
+    return potionChest(BOSS[0] + x, BOSS[1] + z, Math.atan2(-x, -z));
+  })),
+  scatter: STAR_BARRELS.map((areas) => ({ box: starBarrel, areas })),
   // Help before the last fight.
   pickups: [
     { kind: 'health', pos: [-4.6, 0, 16.6] }, { kind: 'shurikens', pos: [4.6, 0, 16.6] }, { kind: 'health', pos: [-10, 0, -22] },
@@ -238,7 +253,11 @@ export const sakuraLevel: LevelDef = rockLevel(p, {
     { kind: 'ninja', pos: [0, BRIDGE_TOP + 0.05, 28], yaw: Math.PI },
     { kind: 'archer', pos: [-5.4, 0, 18.6], yaw: Math.PI },
     { kind: 'guard', pos: [5.6, 0, 18.4], yaw: Math.PI },
-    { kind: 'shogun', pos: [0, 0.05, -14], yaw: Math.PI },
+    // Three ninjas in front of the plaza: the boss waits until they are dead, or until the player comes near.
+    { kind: 'ninja', pos: [-3.4, 0, 8], yaw: Math.PI, drop: 'potion' },
+    { kind: 'ninja', pos: [5.4, 0, 3.4], yaw: Math.PI, drop: 'potion' },
+    { kind: 'ninja', pos: [-6, 0, 0], yaw: Math.PI, drop: 'potion' },
+    { kind: 'shogun', pos: [BOSS[0], 0.05, BOSS[1]], yaw: Math.PI, waits: 6 },
   ],
   villagers: [
     { kind: 'villager-elder', pos: [5.4, 0, 37.2], yaw: Math.PI },

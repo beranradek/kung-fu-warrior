@@ -8,6 +8,7 @@ import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts
 import { enemyKind, Tuning } from '../tuning.ts';
 import type { AttackMove, EnemyKindDef } from '../tuning.ts';
 import { hurtPlayer } from './block.ts';
+import { breakAround, passBreakable } from './breakable.ts';
 import { losePlayer, setEnemyState } from './damage.ts';
 
 /**
@@ -46,7 +47,8 @@ export const enemySystem: System = (ctx) => {
       case 'patrol':
       case 'search': {
         // Time slicing: each enemy checks sight in a different tick.
-        if (playerAlive && !hidden && (ctx.tick + entity) % cfg.sightPeriod === 0 && dist < sightRange && canSee(ctx, entity, t, pt)) {
+        if (playerAlive && !hidden && (ctx.tick + entity) % cfg.sightPeriod === 0 && dist < sightOf(ctx, entity, enemy, sightRange)
+          && canSee(ctx, entity, t, pt)) {
           setEnemyState(ctx, entity, 'chase');
           break;
         }
@@ -94,8 +96,10 @@ export const enemySystem: System = (ctx) => {
         const move = kind.moves?.[enemy.move];
         const windup = Math.round((move?.windup ?? kind.windup) * time);
         // In a charge the enemy runs straight ahead: the player can step aside.
-        if (move?.lunge && enemy.stateTicks > windup - move.lunge.ticks) speed = move.lunge.speed;
-        else if (!hidden) t.yaw = yawTowards(t, pt);
+        if (move?.lunge && enemy.stateTicks > windup - move.lunge.ticks) {
+          speed = move.lunge.speed;
+          breakAround(ctx, t, kind.radius + LUNGE_BREAK);
+        } else if (!hidden) t.yaw = yawTowards(t, pt);
         if (enemy.stateTicks >= windup) {
           // First the state: a parry of the player changes it to a stagger.
           setEnemyState(ctx, entity, 'recover');
@@ -133,10 +137,22 @@ export const enemySystem: System = (ctx) => {
     delta.z = (-Math.cos(t.yaw) * speed + enemy.knockZ) * TICK_DT;
     enemy.knockX = Math.abs(enemy.knockX) < 0.05 ? 0 : enemy.knockX * cfg.knockFade;
     enemy.knockZ = Math.abs(enemy.knockZ) < 0.05 ? 0 : enemy.knockZ * cfg.knockFade;
+    const [fromX, fromZ] = [t.x, t.z];
     enemy.grounded = ctx.physics.moveCharacter(entity, delta, t);
+    // It walks, but it does not get on.
+    if (enemy.state === 'chase' && speed > 0 && Math.hypot(t.x - fromX, t.z - fromZ) < speed * TICK_DT * 0.3) {
+      passBreakable(ctx, entity, enemy, t, kind.radius, kind.moves !== undefined);
+    }
     if (enemy.grounded && enemy.velY < 0) enemy.velY = 0;
   }
 };
+
+/** Sight range of an enemy. One that waits for the end of the other fights looks only at what is near. */
+function sightOf(ctx: GameContext, entity: Entity, enemy: Enemy, range: number): number {
+  if (enemy.waits === undefined) return range;
+  for (const [other, { state }] of ctx.world.each(CEnemy)) if (other !== entity && state !== 'dead') return Math.min(range, enemy.waits);
+  return range;
+}
 
 /** Index of the attack to start at this distance, or -1. The moves come in turn, so that the player sees all of them. */
 function nextMove(kind: EnemyKindDef, enemy: Enemy, dist: number): number {
@@ -149,11 +165,18 @@ function nextMove(kind: EnemyKindDef, enemy: Enemy, dist: number): number {
   return -1;
 }
 
+/** A charge breaks wooden things this near to the body, in metres. */
+const LUNGE_BREAK = 0.35;
+/** Part of the range of a blow on the ground in which wooden things break. */
+const SLAM_BREAK = 0.6;
 /** Cosine of half the angle in front of the enemy that a cut or a charge hits. */
 const MOVE_ARC = Math.cos((60 * Math.PI) / 180);
 
 function landMove(ctx: GameContext, entity: Entity, t: Transform, player: Transform, move: AttackMove, canHit: boolean): void {
-  if (move.ground) ctx.events.push({ type: 'slam', entity, point: { x: t.x, y: t.y, z: t.z }, radius: move.hitRange });
+  if (move.ground) {
+    ctx.events.push({ type: 'slam', entity, point: { x: t.x, y: t.y, z: t.z }, radius: move.hitRange });
+    breakAround(ctx, t, move.hitRange * SLAM_BREAK);
+  }
   const dx = player.x - t.x;
   const dz = player.z - t.z;
   const dist = Math.hypot(dx, dz);

@@ -1,4 +1,4 @@
-import type { PickupKind } from './components.ts';
+import type { Drop, PickupKind } from './components.ts';
 
 /** Level description as plain data. A build step can make it from glTF `extras` later; test levels are written in code. */
 export interface BoxDef {
@@ -16,6 +16,18 @@ export interface BoxDef {
   pitch?: number;
   /** Hit points of a breakable prop (see `LevelDef.props` and `LevelDef.breakables`). One katana hit takes 50. */
   hp?: number;
+  /** What a breakable thing leaves on the ground when it breaks. */
+  drop?: Drop;
+}
+
+/** Rectangle on the ground: x and z of the lowest corner, then of the highest corner. */
+export type Area = readonly [number, number, number, number];
+
+/** A loose thing (as in `props`) at a random free place in one of the areas. The seed of the game selects the place. */
+export interface ScatterDef {
+  /** Only the height of `pos` counts. */
+  box: BoxDef;
+  areas: Area[];
 }
 
 /** View-only decoration without collision. Use `blockers` or `boxes` when the player must not walk through it. */
@@ -164,6 +176,17 @@ export interface ExitDef {
   approach?: [number, number][];
 }
 
+export interface EnemyPlaceDef {
+  kind: string;
+  pos: [number, number, number];
+  yaw: number;
+  patrol?: [number, number][];
+  /** Always left on the ground at its death, in place of the random health. */
+  drop?: PickupKind;
+  /** While other enemies live, this one sees the player only from this near, in metres. A hit wakes it at once. */
+  waits?: number;
+}
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -174,6 +197,8 @@ export interface LevelDef {
   props: BoxDef[];
   /** Fixed wooden objects that break under the katana. Each needs `hp`; `material` names the model of the view. */
   breakables: BoxDef[];
+  /** Things with another place in each run. */
+  scatter?: ScatterDef[];
   /** Invisible static colliders that keep characters inside the play area. */
   blockers: BlockerDef[];
   /** Flights of stairs. */
@@ -182,7 +207,7 @@ export interface LevelDef {
   models: ModelDef[];
   lights: LightDef[];
   bounds: BoundsDef;
-  enemies: { kind: string; pos: [number, number, number]; yaw: number; patrol?: [number, number][] }[];
+  enemies: EnemyPlaceDef[];
   /** Peaceful people. They do not count for the end of the level. */
   villagers?: { kind: string; pos: [number, number, number]; yaw: number; patrol?: [number, number][] }[];
   /** Things on the ground from the start. */

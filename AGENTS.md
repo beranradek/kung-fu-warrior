@@ -173,6 +173,8 @@ flowchart LR
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
   (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` (finger bones, poses in `HAND_POSES`) and
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
+- Things in chests and barrels: `drop` of a box with `hp` (`systems/breakable.ts`). Things at random free places: `scatter` of the level
+  (`levels/scatter.ts`). `drop` and `waits` of an enemy in a level: fixed loot, a boss that waits for the end of the other fights.
 - Things from dead enemies (health, stars, staff of a guard): `dropLoot` and `pickupSystem` in `src/game/sim/systems/pickup.ts`,
   numbers in `Tuning.pickup`, models in `pickups.ts`. The CLI option `--staff` gives the staff from the start.
 - Weapons of the player: list `WEAPONS` (`src/game/sim/actions.ts`), numbers in `Tuning`, keys in `bindings.ts`, HUD bar and icons

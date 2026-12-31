@@ -8,6 +8,7 @@ import type { GameContext, System } from '../context.ts';
 import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts';
 import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
 import { hurtPlayer } from './block.ts';
+import { hitBreakable } from './breakable.ts';
 import { applyDamage } from './damage.ts';
 import { activeGuard, raiseGuards, throughGuard } from './defence.ts';
 
@@ -316,13 +317,7 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void
     to.y = (bt.y - eye.y) / dist;
     const first = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (first && first.entity !== entity) continue;
-    breakable.hp -= cfg.damage;
-    const broken = breakable.hp <= 0;
-    const point = first ? first.point : { x: bt.x, y: bt.y, z: bt.z };
-    const look = ctx.world.get(entity, CRenderable);
-    const material = look?.kind === 'box' ? look.material : 'wood';
-    ctx.events.push({ type: 'prop-hit', entity, point, broken, centre: { x: bt.x, y: bt.y, z: bt.z }, size: breakable.size, material });
-    if (broken) ctx.world.destroy(entity);
+    hitBreakable(ctx, entity, cfg.damage, first?.point);
   }
 
   // The strike down from a jump ends on low things and on the ground.

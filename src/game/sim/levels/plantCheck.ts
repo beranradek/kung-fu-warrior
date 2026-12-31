@@ -54,7 +54,7 @@ export interface PlantFault {
   depth: number;
 }
 
-interface Solid {
+export interface Solid {
   name: string;
   pos: readonly [number, number, number];
   size: readonly [number, number, number];
@@ -63,7 +63,8 @@ interface Solid {
   roll?: number;
 }
 
-const layersOf = (m: ModelDef): { y0: number; y1: number; r: number }[] | undefined => {
+/** The discs of a plant at its place, or undefined for a model that is not a plant. */
+export const plantLayers = (m: ModelDef): { y0: number; y1: number; r: number }[] | undefined => {
   const shape = (PLANT_SHAPES as Record<string, readonly number[] | undefined>)[m.model];
   const step = m.height / (shape?.length ?? 1);
   return shape?.map((r, i) => ({ y0: m.pos[1] + i * step, y1: m.pos[1] + (i + 1) * step, r: r * m.height }));
@@ -84,7 +85,7 @@ function depthInBox(solid: Solid, x: number, y: number, z: number, r: number): n
 }
 
 /** The same for a disc whose middle is at the height of the box; 0 or less = outside. */
-function depthAt(solid: Solid, x: number, y: number, z: number, r: number): number {
+export function depthAt(solid: Solid, x: number, y: number, z: number, r: number): number {
   const [hx, hy, hz] = [solid.size[0] / 2, solid.size[1] / 2, solid.size[2] / 2];
   const turn = (a: number, b: number, angle = 0): [number, number] =>
     [a * Math.cos(angle) - b * Math.sin(angle), a * Math.sin(angle) + b * Math.cos(angle)];
@@ -100,7 +101,7 @@ function depthAt(solid: Solid, x: number, y: number, z: number, r: number): numb
 }
 
 /** Distance from a point to the line through `points` on the ground. */
-function distanceToWay(points: readonly (readonly [number, number])[], x: number, z: number): number {
+export function distanceToWay(points: readonly (readonly [number, number])[], x: number, z: number): number {
   let best = Infinity;
   for (let i = 1; i < points.length; i++) {
     const [ax, az] = points[i - 1]!;
@@ -111,9 +112,10 @@ function distanceToWay(points: readonly (readonly [number, number])[], x: number
   return best;
 }
 
-export function plantFaults(level: LevelDef): PlantFault[] {
-  const trees = level.models.filter((m) => m.height > HEAD && layersOf(m));
-  const solids: Solid[] = [
+/** All things of a level that a plant must not go through. */
+export function levelSolids(level: LevelDef): Solid[] {
+  const trees = level.models.filter((m) => m.height > HEAD && plantLayers(m));
+  return [
     ...level.boxes.filter((b) => !SOIL.includes(b.material ?? '')).map((b) => ({ ...b, name: `box ${b.material ?? ''}` })),
     ...level.breakables.map((b) => ({ ...b, name: `furniture ${b.material ?? ''}` })),
     ...level.props.map((b) => ({ ...b, name: `prop ${b.material ?? ''}` })),
@@ -129,12 +131,16 @@ export function plantFaults(level: LevelDef): PlantFault[] {
     ...(level.fountains ?? []).map((f) =>
       ({ name: 'fountain', pos: f.pos, size: [f.height * 1.2, f.height, f.height * 1.2] as const, yaw: f.yaw })),
   ];
+}
+
+export function plantFaults(level: LevelDef): PlantFault[] {
+  const solids = levelSolids(level);
   const start = level.playerStart.pos;
   const way = level.exit
     ? [[start[0], start[2]] as const, ...(level.exit.approach ?? []), [level.exit.zone.pos[0], level.exit.zone.pos[2]] as const] : [];
   const faults: PlantFault[] = [];
   for (const m of level.models) {
-    const layers = layersOf(m);
+    const layers = plantLayers(m);
     if (!layers) continue;
     const found = new Map<string, number>();
     const hit = (name: string, depth: number): void => void found.set(name, Math.max(found.get(name) ?? 0, depth));

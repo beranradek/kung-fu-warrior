@@ -148,7 +148,7 @@ const PUDDLE_SCALE = 0.23;
  * Normal and roughness of a material from its relief texture (one read per pixel). On wet ground the puddles are smooth, and
  * the water in them fills the joints: the normal is flat there.
  */
-function embossed(material: THREE.MeshStandardNodeMaterial, name: string, wetness: number): void {
+export function embossed(material: THREE.MeshStandardNodeMaterial, name: string, wetness: number): void {
   const map = getRelief(name);
   if (!map) return;
   const relief = texture(map);

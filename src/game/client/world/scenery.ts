@@ -8,7 +8,8 @@ const CELL_METRES = 45;
 /** Names of all models that a level needs: plants, statues, lanterns, and the models of the things that break. */
 export function modelNames(level: LevelDef): Set<string> {
   const names = new Set(level.models.map((m) => m.model));
-  for (const box of [...level.props, ...level.breakables]) if (box.material) names.add(box.material);
+  const loose = level.scatter?.map((s) => s.box) ?? [];
+  for (const box of [...level.props, ...level.breakables, ...loose]) if (box.material) names.add(box.material);
   return names;
 }
 

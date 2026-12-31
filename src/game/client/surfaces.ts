@@ -13,7 +13,7 @@ const stone: Surface = { dust: 0xa8a49a, amount: 0.6, mark: 0xc9c5ba, sparks: tr
 const none: Surface = { dust: 0, amount: 0, sparks: false };
 
 const SURFACES: Record<string, Surface> = {
-  wood, timber: wood, crate: wood, barrel: wood, 'training-dummy': wood,
+  wood, timber: wood, crate: wood, barrel: wood, 'star-barrel': wood, 'potion-chest': wood, 'training-dummy': wood,
   stone, granite: stone, slate: stone, cobble: stone, ground: stone, boulder: stone,
   // The leaves of the exit door move away: a mark would stay in the air.
   door: { ...wood, mark: undefined },

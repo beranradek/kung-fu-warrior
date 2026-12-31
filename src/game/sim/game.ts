@@ -6,7 +6,8 @@ import {
 } from './components.ts';
 import type { GameContext, GameStatus, System } from './context.ts';
 import type { GameEvent } from './events.ts';
-import type { BlockerDef, LevelDef, StairsDef } from './level.ts';
+import type { BlockerDef, EnemyPlaceDef, LevelDef, StairsDef } from './level.ts';
+import { placeScatter } from './levels/scatter.ts';
 import { stairsColliders, stairsShape } from './stairs.ts';
 import { applyDamage } from './systems/damage.ts';
 import { blockSystem } from './systems/block.ts';
@@ -48,6 +49,8 @@ export interface GameSummary {
   hash: string;
 }
 
+const SCATTER_STREAM = 11;
+
 const SYSTEMS: readonly System[] = [
   stealthSystem, blockSystem, playerMoveSystem, meleeSystem, throwSystem, enemySystem, projectileSystem, villagerSystem, pickupSystem,
 ];
@@ -82,11 +85,13 @@ export class Game implements GameContext {
     for (const box of this.level.boxes) this.addBox(box, false);
     for (const box of this.level.props) this.addBox(box, true);
     for (const box of this.level.breakables) this.addBox(box, false);
+    // An own row of random numbers: the fights do not depend on the number of these things.
+    for (const box of placeScatter(this.level, this.rng.fork(SCATTER_STREAM))) this.addBox(box, true);
     for (const b of this.level.blockers) this.addBlocker(b.pos, b.size, b);
     for (const s of this.level.stairs ?? []) this.addStairs(s);
     if (this.level.exit) this.exitDoor = this.addBox(this.level.exit.door, false);
     this.player = this.addPlayer(options.player);
-    for (const e of this.level.enemies) this.spawnEnemy(e.kind, e.pos[0], e.pos[1], e.pos[2], e.yaw, e.patrol);
+    for (const e of this.level.enemies) this.spawnEnemy(e.kind, e.pos[0], e.pos[1], e.pos[2], e.yaw, e.patrol, e);
     for (const v of this.level.villagers ?? []) this.spawnVillager(v.kind, v.pos[0], v.pos[1], v.pos[2], v.yaw, v.patrol);
     for (const p of this.level.pickups ?? []) createPickup(this, p.kind, p.pos[0], p.pos[1], p.pos[2]);
     // One empty physics step so that queries see all colliders from tick 0.
@@ -124,7 +129,10 @@ export class Game implements GameContext {
     this.events.push({ type: 'game-over', result: 'won' });
   }
 
-  spawnEnemy(kind: string, x: number, y: number, z: number, yaw = 0, patrol: [number, number][] = []): Entity {
+  spawnEnemy(
+    kind: string, x: number, y: number, z: number, yaw = 0, patrol: [number, number][] = [],
+    { drop, waits }: Pick<EnemyPlaceDef, 'drop' | 'waits'> = {},
+  ): Entity {
     const e = this.world.create();
     this.world.add(e, CTransform, transform(x, y, z, yaw));
     const state = patrol.length > 0 ? 'patrol' : 'idle';
@@ -132,6 +140,7 @@ export class Game implements GameContext {
     this.world.add(e, CEnemy, {
       kind, state, stateTicks: 0, velY: 0, grounded: false, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0, knockX: 0,
       knockZ: 0, attacks: 0, hits: 0, threats: 0, guard: 0, guards: 0, move: 0, raged: false, lastX: x, lastZ: z,
+      ...(drop && { drop }), ...(waits !== undefined && { waits }),
     });
     this.world.add(e, CHealth, { hp: def.hp, max: def.hp });
     this.world.add(e, CRenderable, { kind: 'character', character: kind });
@@ -249,9 +258,9 @@ export class Game implements GameContext {
     this.world.add(e, CTransform, transform(x, y, z, box.yaw ?? 0));
     this.world.add(e, CRenderable, { kind: 'box', sx, sy, sz, color: box.color, material: box.material ?? 'default' });
     this.world.add(e, CProp, { dynamic });
-    if (dynamic) this.physics.addDynamicBox(e, { x, y, z }, { x: sx, y: sy, z: sz });
+    if (dynamic) this.physics.addDynamicBox(e, { x, y, z }, { x: sx, y: sy, z: sz }, box.yaw);
     else this.physics.addStaticBox(e, { x, y, z }, { x: sx, y: sy, z: sz }, box.yaw ?? 0, box.pitch ?? 0);
-    if (box.hp !== undefined) this.world.add(e, CBreakable, { hp: box.hp, size: [sx, sy, sz] });
+    if (box.hp !== undefined) this.world.add(e, CBreakable, { hp: box.hp, size: [sx, sy, sz], ...(box.drop && { drop: { ...box.drop } }) });
     return e;
   }
 

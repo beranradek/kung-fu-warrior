@@ -6,6 +6,7 @@ import type { PickupKind, StrikeKind } from './components.ts';
 import { Game } from './game.ts';
 import { arena } from './levels/index.ts';
 import { applyDamage } from './systems/damage.ts';
+import { createPickup } from './systems/pickup.ts';
 import { Tuning } from './tuning.ts';
 
 /** Spawns an enemy far from the player, kills it and returns the kinds of the things that it left. */
@@ -61,6 +62,24 @@ describe('Things from dead enemies', () => {
     expect(count(game, 'health')).toBe(1);
     walkOver(game, 'health');
     expect(count(game, 'health')).toBe(1);
+  });
+
+  it('a potion gives half of the health, stays at full health, and keeps the rest', async () => {
+    const game = await Game.create({ level: arena, player: { hp: 30 } });
+    const hp = game.world.need(game.player, CHealth);
+    const { x, z } = game.world.need(game.player, CTransform);
+    createPickup(game, 'potion', x, 0, z);
+    game.step(idleAction());
+    expect(hp.hp).toBe(80);
+    expect(count(game, 'potion')).toBe(0);
+    hp.hp = hp.max;
+    createPickup(game, 'potion', x, 0, z);
+    game.step(idleAction());
+    expect(count(game, 'potion')).toBe(1);
+    hp.hp -= 20;
+    game.step(idleAction());
+    expect(hp.hp).toBe(hp.max);
+    expect([...game.world.each(CPickup)].map(([, p]) => p.amount)).toEqual([30]);
   });
 
   it('gives stars', async () => {

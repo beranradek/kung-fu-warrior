@@ -44,7 +44,8 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Enemy balance: the bot clears the courtyard with almost no damage (stagger lock); play-test of all levels
 - [ ] [BACKLOG 0%] Bot: crouch (lantern market), stairs to a platform with an archer (tide gate, street), ways around low walls
   (cloister) - it clears courtyard, shrine, stairs and ramparts now
-- [ ] [BACKLOG 0%] Bot in the last level: it does not avoid the moves of the shogun; the last fight needs a play-test by a person
+- [ ] [BACKLOG 0%] Bot in the last level: it does not avoid the moves of the shogun and takes no potions; the last fight with its new help
+  (chests, barrels, ninjas) needs a play-test by a person
 - [ ] [BACKLOG 0%] Tide Rock detail: lower rooms of the abbey (crypt of the big pillars, great wheel, knights' hall) as a level
   between `cloister` and `ramparts`; arches and vaults as models; walk and stair clips made for stairs (the Meshy clips
   `Climb_Stairs` and `Fast_Stair_Climb` are in `assets-raw/meshy/*-stairs`, not used: arms and knee lift do not fit)
@@ -57,7 +58,7 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Level change without a page load; save of the reached level; gamepad
 - [ ] [BACKLOG 0%] Guns (hitscan + projectile), ammo and pickups
 - [ ] [BACKLOG 0%] Navmesh (recast-navigation) and enemy path following
-- [ ] [BACKLOG 0%] Interactive world: switches, usable objects; pickups placed in levels (now only dead enemies leave them)
+- [ ] [BACKLOG 0%] Interactive world: switches, usable objects
 - [ ] [BACKLOG 0%] Level format built from glTF `extras`; first real level
 - [ ] [BACKLOG 0%] Audio (positional sound, hero one-liners), menus, save/load
 

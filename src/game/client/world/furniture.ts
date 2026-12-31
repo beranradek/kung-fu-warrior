@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ModelTemplate } from '../../../engine/view/index.ts';
+import { embossed } from '../staticGeometry.ts';
 import { getTexture } from '../textures.ts';
 import { lcg, paintTexture } from './noise.ts';
 
@@ -8,7 +9,7 @@ import { lcg, paintTexture } from './noise.ts';
  * Plain furniture of the open houses, made in code. Each piece fills a box of 1 x 1 x 1 m, so that `instantiate` fits it
  * exactly to the collider of the breakable. The name is the `material` of the breakable in the level.
  */
-export type FurnitureKind = 'table' | 'stool' | 'shelf' | 'chest' | 'bed' | 'screen' | 'vase';
+export type FurnitureKind = 'table' | 'stool' | 'shelf' | 'chest' | 'bed' | 'screen' | 'vase' | 'potion-chest';
 
 type V3 = [number, number, number];
 
@@ -125,6 +126,54 @@ function chest(): THREE.BufferGeometry {
   }
   j.box([0.12, 0.13, 0.03], [0, 0.38, 0.26], 0xb08a3c);
   return j.build([0.95, 0.57, 0.55]);
+}
+
+/** Chest with a potion: more iron than on the chest of a house, red lacquer on the lid and the picture of a bottle on the front. */
+function potionChest(): THREE.BufferGeometry {
+  const j = new Joinery();
+  const [red, brass, jade] = [0x9c2b1f, 0xc79a44, 0x4fb98a];
+  for (const [i, y] of [0.1, 0.225, 0.35].entries()) {
+    for (const z of [-0.265, 0.265]) j.box([0.92, 0.12, 0.03], [0, y, z], OAK);
+    for (const x of [-0.455, 0.455]) j.box([0.03, 0.12, 0.5], [x, y, 0], i === 1 ? OAK_DARK : OAK);
+  }
+  j.box([0.98, 0.05, 0.6], [0, 0.025, 0], OAK_DARK);
+  j.box([0.96, 0.045, 0.58], [0, 0.425, 0], OAK_DARK);
+  // Round lid of eight planks, with a closed end at each side.
+  const [planks, rise] = [8, 0.165];
+  for (let i = 0; i < planks; i++) {
+    const a = ((i + 0.5) / planks - 0.5) * Math.PI;
+    j.box([0.94, 0.03, 0.118], [0, 0.44 + Math.cos(a) * rise * 0.92, Math.sin(a) * 0.262], red, [Math.atan2(Math.sin(a) * rise,
+      Math.cos(a) * 0.27), 0, 0]);
+  }
+  const end = new THREE.CylinderGeometry(1, 1, 1, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI);
+  end.computeBoundingBox();
+  for (const x of [-0.45, 0.45]) {
+    const g = end.clone().scale(0.03, 1, 1);
+    // The half disc looks up: its flat side is on the rim.
+    if (end.boundingBox!.max.y < 0.5) g.rotateX(Math.PI);
+    j.add(g.scale(1, rise * 0.9, 0.262).translate(x, 0.44, 0), OAK_DARK);
+  }
+  for (const x of [-0.36, 0.36]) {
+    for (const z of [-0.285, 0.285]) j.box([0.06, 0.4, 0.018], [x, 0.23, z], IRON);
+    for (let i = 0; i < planks; i++) {
+      const a = ((i + 0.5) / planks - 0.5) * Math.PI;
+      j.box([0.06, 0.022, 0.125], [x, 0.448 + Math.cos(a) * rise, Math.sin(a) * 0.278], IRON,
+        [Math.atan2(Math.sin(a) * rise, Math.cos(a) * 0.27), 0, 0]);
+    }
+    for (const y of [0.08, 0.2, 0.32]) {
+      for (const z of [-0.296, 0.296]) j.add(new THREE.SphereGeometry(0.014, 8, 6).translate(x, y, z), brass, 0);
+    }
+  }
+  // Brass plate with a jade bottle, on the front and on the back.
+  for (const side of [-1, 1]) {
+    const flat = (g: THREE.BufferGeometry, color: number, y: number, z: number): unknown => j.add(g.translate(0, y, side * z), color, 0);
+    flat(new THREE.CylinderGeometry(0.135, 0.135, 0.02, 28).rotateX(Math.PI / 2), brass, 0.25, 0.288);
+    flat(new THREE.CylinderGeometry(0.115, 0.115, 0.012, 28).rotateX(Math.PI / 2), 0x3a1712, 0.25, 0.296);
+    flat(new THREE.SphereGeometry(0.058, 16, 12).scale(1, 1, 0.35), jade, 0.225, 0.302);
+    flat(new THREE.CylinderGeometry(0.02, 0.026, 0.07, 12).scale(1, 1, 0.5), jade, 0.29, 0.302);
+    flat(new THREE.BoxGeometry(0.056, 0.018, 0.02), brass, 0.327, 0.303);
+  }
+  return j.build([1, 0.62, 0.6]);
 }
 
 function bed(): THREE.BufferGeometry {
@@ -247,7 +296,10 @@ function vase(): THREE.BufferGeometry {
   return j.build([0.32, 0.9, 0.32]);
 }
 
-const MAKERS: Record<FurnitureKind, () => THREE.BufferGeometry> = { table, stool, shelf, chest, bed, screen: screenFrame, vase };
+const MAKERS: Record<FurnitureKind, () => THREE.BufferGeometry> = {
+  table, stool, shelf, chest, bed, screen: screenFrame, vase,
+  'potion-chest': potionChest,
+};
 
 export const FURNITURE = Object.keys(MAKERS) as FurnitureKind[];
 
@@ -256,9 +308,10 @@ export const FILLS_BOX: ReadonlySet<string> = new Set<string>(['crate', ...FURNI
 
 export function createFurniture(kind: FurnitureKind): ModelTemplate {
   const plain = kind === 'vase';
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardNodeMaterial({
     vertexColors: true, roughness: plain ? 0.3 : 0.7, map: plain ? null : getTexture('wood') ?? null,
   });
+  if (!plain) embossed(material, 'wood', 0);
   const root = new THREE.Group();
   root.add(new THREE.Mesh(MAKERS[kind](), material));
   if (kind === 'screen') {

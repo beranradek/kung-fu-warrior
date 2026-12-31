@@ -78,8 +78,8 @@ export class PhysicsWorld {
     this.attach(entity, desc, RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2), Layer.World);
   }
 
-  addDynamicBox(entity: Entity, center: Vec3, size: Vec3, density = 300): void {
-    const desc = RAPIER.RigidBodyDesc.dynamic().setTranslation(center.x, center.y, center.z);
+  addDynamicBox(entity: Entity, center: Vec3, size: Vec3, yaw = 0, density = 300): void {
+    const desc = RAPIER.RigidBodyDesc.dynamic().setTranslation(center.x, center.y, center.z).setRotation(yawPitchQuat(yaw, 0));
     const collider = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2).setDensity(density).setFriction(0.8);
     this.attach(entity, desc, collider, Layer.Prop);
   }

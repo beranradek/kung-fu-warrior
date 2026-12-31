@@ -66,6 +66,14 @@ export function barrel(x: number, z: number, yaw = 0): BoxDef {
   return { pos: [x, 0.53, z], size: [0.72, 1.05, 0.72], color: 0x7a4a2a, material: 'barrel', yaw, hp: 50 };
 }
 
+/** Chest with a healing potion. It stands fixed; one katana hit breaks it. */
+export function potionChest(x: number, z: number, yaw = 0): BoxDef {
+  return { pos: [x, 0.36, z], size: [1, 0.62, 0.6], color: 0x7a4a2a, material: 'potion-chest', yaw, hp: 50, drop: { kind: 'potion' } };
+}
+
+/** Barrel with a supply of throwing stars, for `LevelDef.scatter`. */
+export const starBarrel: BoxDef = { ...barrel(0, 0), material: 'star-barrel', drop: { kind: 'shurikens', amount: 10 } };
+
 /** Wooden training dummy: fixed in place, three katana hits break it. */
 export function trainingPost(x: number, z: number, yaw: number): BoxDef {
   return { pos: [x, 1.0, z], size: [0.5, 1.85, 0.5], color: 0x7a4a2a, material: 'training-dummy', yaw, hp: 150 };

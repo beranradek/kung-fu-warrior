@@ -7,30 +7,38 @@ import { Tuning } from '../tuning.ts';
 /** Distance of a dropped thing from the place of the enemy, in metres. */
 const DROP_DISTANCE = 0.55;
 
-/** Puts a thing on the ground. */
-export function createPickup(ctx: Pick<GameContext, 'world'>, kind: PickupKind, x: number, y: number, z: number, yaw = 0): Entity {
+function usualAmount(kind: PickupKind): number {
   const cfg = Tuning.pickup;
+  return { health: cfg.health, potion: Math.round(Tuning.player.hp * cfg.potion), shurikens: cfg.shurikens, staff: 1 }[kind];
+}
+
+/** Puts a thing on the ground. */
+export function createPickup(
+  ctx: Pick<GameContext, 'world'>, kind: PickupKind, x: number, y: number, z: number, yaw = 0, amount = usualAmount(kind),
+): Entity {
   const e = ctx.world.create();
   ctx.world.add(e, CTransform, transform(x, y, z, yaw));
-  ctx.world.add(e, CPickup, { kind, amount: kind === 'health' ? cfg.health : kind === 'shurikens' ? cfg.shurikens : 1 });
+  ctx.world.add(e, CPickup, { kind, amount });
   ctx.world.add(e, CRenderable, { kind: 'pickup', pickup: kind });
   return e;
 }
 
 /**
  * A dead enemy leaves things on the ground: health, throwing stars, and a guard sometimes its staff.
- * A brute always leaves health and an archer always leaves stars. The chance is higher when the player is low on them.
+ * An enemy with a `drop` always leaves that in place of the health. A brute always leaves health and an archer always leaves
+ * stars. The chance is higher when the player is low on them.
  */
 export function dropLoot(ctx: GameContext, enemy: Entity): void {
   const cfg = Tuning.pickup;
-  const kind = ctx.world.need(enemy, CEnemy).kind;
+  const { kind, drop: own } = ctx.world.need(enemy, CEnemy);
   const player = ctx.world.need(ctx.player, CPlayer);
   const hp = ctx.world.need(ctx.player, CHealth).hp;
   // The three rolls are always made, so that the row of random numbers does not depend on the state of the player.
   const rolls = [ctx.rng.next(), ctx.rng.next(), ctx.rng.next()];
   const drops: PickupKind[] = [];
   if (kind === 'guard' && !player.staff && rolls[0]! < cfg.staffChance) drops.push('staff');
-  if (kind === 'brute' || rolls[1]! < (hp <= cfg.lowHp ? cfg.healthChanceLow : cfg.healthChance)) drops.push('health');
+  if (own) drops.push(own);
+  else if (kind === 'brute' || rolls[1]! < (hp <= cfg.lowHp ? cfg.healthChanceLow : cfg.healthChance)) drops.push('health');
   const starChance = player.shurikens <= cfg.lowShurikens ? cfg.shurikenChanceLow : cfg.shurikenChance;
   if (kind === 'archer' || rolls[2]! < starChance) drops.push('shurikens');
 
@@ -45,7 +53,10 @@ export function dropLoot(ctx: GameContext, enemy: Entity): void {
   });
 }
 
-/** The player takes a thing when they walk over it and can use it. A thing that is of no use now stays on the ground. */
+/**
+ * The player takes a thing when they walk over it and can use it. A thing that is of no use now stays on the ground, and so
+ * does the rest of a potion or of a heap of stars.
+ */
 export const pickupSystem: System = (ctx) => {
   if (ctx.status === 'dead') return;
   const cfg = Tuning.pickup;
@@ -56,7 +67,7 @@ export const pickupSystem: System = (ctx) => {
     const pt = ctx.world.need(entity, CTransform);
     if (Math.hypot(pt.x - t.x, pt.z - t.z) > cfg.radius || Math.abs(pt.y - t.y) > cfg.height) continue;
     let amount = 0;
-    if (pickup.kind === 'health') {
+    if (pickup.kind === 'health' || pickup.kind === 'potion') {
       amount = Math.min(pickup.amount, health.max - health.hp);
       health.hp += amount;
     } else if (pickup.kind === 'shurikens') {
@@ -68,6 +79,7 @@ export const pickupSystem: System = (ctx) => {
     }
     if (amount <= 0) continue;
     ctx.events.push({ type: 'pickup-taken', entity, kind: pickup.kind, amount, point: { x: pt.x, y: pt.y, z: pt.z } });
-    ctx.world.destroy(entity);
+    pickup.amount -= amount;
+    if (pickup.kind === 'health' || pickup.amount <= 0) ctx.world.destroy(entity);
   }
 };

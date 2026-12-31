@@ -72,6 +72,8 @@ export const Tuning = {
   pickup: {
     radius: 1.0, height: 1.6, health: 25, shurikens: 4, maxShurikens: 30, healthChance: 0.35, healthChanceLow: 0.75, lowHp: 50,
     shurikenChance: 0.4, shurikenChanceLow: 0.8, lowShurikens: 6, staffChance: 0.7,
+    /** Part of the full health in a potion. */
+    potion: 0.5,
   },
   shuriken: { damage: 25, speed: 32, gravity: 4, cooldown: 14, ttl: 180, stuckTtl: 600, pushImpulse: 40 },
   /** Hand strikes. The last strike of a row hits harder and pushes the enemy away. */
