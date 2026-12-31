@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] Bugfix: a level stood still for 2 to 5 s in its first seconds, because the GPU programs were prepared for the wrong
+  target; now a loading text shows and the game starts smooth. A level loads about twice as fast (hands: 11 s -> 2.4 s of CPU time)
 - [x] [DONE 100%] Surface detail and quality: normal and roughness maps for all characters and level materials, six motion capture clips
   (side kick, backfist, push kick, block, dodge, light stance) with a guard rule for brawlers and ninjas, SMAA in place of
   multisampling, presets low/medium/high; the default is 7 to 21 % faster on the GPU than before

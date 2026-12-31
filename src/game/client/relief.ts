@@ -56,17 +56,20 @@ export function blurWrapped(source: Float32Array, size: number, radius: number):
 /** Distance of each pixel to the nearest pixel outside of `inside`, at most `limit` (pixels, wraps around the edges). */
 export function edgeDistance(inside: Uint8Array, size: number, limit: number): Float32Array {
   const d = Float32Array.from(inside, (v) => (v ? limit : 0));
-  const at = (x: number, y: number): number => d[((y + size) % size) * size + ((x + size) % size)]!;
   // Two rounds of a forward and a backward sweep, so that a distance also goes over the edge of the texture.
   for (let round = 0; round < 2; round++) {
     for (const s of [1, -1]) {
       for (let j = 0; j < size; j++) {
         const y = s > 0 ? j : size - 1 - j;
+        const row = y * size;
+        const before = ((y - s + size) % size) * size;
         for (let i = 0; i < size; i++) {
           const x = s > 0 ? i : size - 1 - i;
-          const k = y * size + x;
-          if (d[k] === 0) continue;
-          d[k] = Math.min(d[k]!, at(x - s, y) + 1, at(x, y - s) + 1, at(x - s, y - s) + 1.414, at(x + s, y - s) + 1.414);
+          const own = d[row + x]!;
+          if (own === 0) continue;
+          const back = x === 0 && s > 0 ? size - 1 : x === size - 1 && s < 0 ? 0 : x - s;
+          const next = x === size - 1 && s > 0 ? 0 : x === 0 && s < 0 ? size - 1 : x + s;
+          d[row + x] = Math.min(own, d[row + back]! + 1, d[before + x]! + 1, d[before + back]! + 1.414, d[before + next]! + 1.414);
         }
       }
     }
@@ -148,7 +151,7 @@ export function reliefMap(rgba: Uint8ClampedArray, size: number, relief: Relief)
       const row = y * size;
       const dx = (height[row + ((x + 1) % size)]! - height[row + ((x + size - 1) % size)]!) / 2 + slope[i * 2]!;
       const dy = (height[((y + 1) % size) * size + x]! - height[((y + size - 1) % size) * size + x]!) / 2 + slope[i * 2 + 1]!;
-      const length = Math.hypot(dx, dy, 1);
+      const length = Math.sqrt(dx * dx + dy * dy + 1);
       // The rows of an image go down, V goes up.
       out[i * 4] = (-dx / length) * 127 + 128;
       out[i * 4 + 1] = (dy / length) * 127 + 128;

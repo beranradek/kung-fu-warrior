@@ -194,3 +194,11 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - A strike clip that is longer than the fighting distance goes through the target: use `shift` in `MOCAP`.
 - An enemy is most of the time in wind-up or stagger. A guard that is possible only in `chase` almost never occurs: count such events
   in a simulated fight before you look at pictures.
+
+## Start-up and long-running programs (2026-12-31)
+
+- `renderer.compileAsync` prepares programs for the canvas only. A scene that is drawn through a `pass()` needs `compileAsync` of that pass
+  (`FramePipeline.compile`), with hidden and out-of-view objects shown for that moment, or the first frames stop for seconds.
+- `Math.hypot` and array destructuring are very slow in loops with millions of steps: use `Math.sqrt` and flat typed arrays.
+- A program that must live longer than an Orca worker: `systemd-run --user --unit=<name> ...`. `setsid` and `nohup` do not help, because
+  Orca ends the whole systemd scope of the worker. This is true also for a browser window opened with `xdg-open`.

@@ -48,6 +48,7 @@ export interface PipelineOptions {
  */
 export class FramePipeline {
   private readonly pipeline: THREE.RenderPipeline;
+  private readonly scenePass: ReturnType<typeof pass>;
   /** Nodes with render targets of their own. */
   private readonly parts: { dispose(): void }[] = [];
 
@@ -57,6 +58,7 @@ export class FramePipeline {
     const reflections = quality.reflections ? options.reflections : 0;
     const shade = quality.occlusionSamples > 0 ? options.occlusion : 0;
     const scenePass = this.keep(pass(scene, camera, { samples: 0 }));
+    this.scenePass = scenePass;
     const base = scenePass.getTextureNode('output');
     // `add(0)` gives both branches the same node type.
     let color = base.add(0);
@@ -112,6 +114,14 @@ export class FramePipeline {
   private keep<T extends { dispose(): void }>(part: T): T {
     this.parts.push(part);
     return part;
+  }
+
+  /**
+   * Builds the GPU programs of all visible objects in the background. `renderer.compileAsync` is not enough: it builds them for the
+   * canvas and not for the render targets of this pipeline, and the first frame would build all of them again and stop the game.
+   */
+  async compile(renderer: THREE.WebGPURenderer): Promise<void> {
+    await this.scenePass.compileAsync(renderer);
   }
 
   render(): void {

@@ -57,33 +57,55 @@ export function fingerBones(points: Triple[], radius: number, taper = 0.9): Skin
   return bones;
 }
 
+/** `Math.hypot` is many times slower, and the distance field calls this some million times. */
+const norm = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
+
 const smoothMin = (a: number, b: number, k: number): number => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.min(a, b) - h * h * k * 0.25;
 };
 
-function boneDistance(bone: SkinBone, x: number, y: number, z: number): number {
-  const [ax, ay, az] = bone.a;
-  const bx = bone.b[0] - ax;
-  const by = bone.b[1] - ay;
-  const bz = bone.b[2] - az;
-  const px = x - ax;
-  const py = y - ay;
-  const pz = z - az;
-  const t = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz || 1)));
-  return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (bone.ra + (bone.rb - bone.ra) * t);
+/** Numbers of a part in one row, ready for the distance: 9 for each bone, then 7 for each blob. */
+interface FlatPart {
+  bones: number;
+  blobs: number;
+  data: Float64Array;
 }
 
-function blobDistance(blob: SkinBlob, x: number, y: number, z: number): number {
-  const [rx, ry, rz] = blob.r;
-  const k = Math.hypot((x - blob.c[0]) / rx, (y - blob.c[1]) / ry, (z - blob.c[2]) / rz);
-  return (k - 1) * Math.min(rx, ry, rz);
+function flatten(part: SkinPart): FlatPart {
+  const bones = part.bones ?? [];
+  const blobs = part.blobs ?? [];
+  const rows = [
+    ...bones.map(({ a, b, ra, rb }) => {
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+      return [...a, ...d, d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1, ra, rb - ra];
+    }),
+    ...blobs.map(({ c, r }) => [...c, ...r, Math.min(...r)]),
+  ];
+  return { bones: bones.length, blobs: blobs.length, data: Float64Array.from(rows.flat()) };
 }
 
-function partDistance(part: SkinPart, x: number, y: number, z: number, blend: number): number {
+/** Distance to the surface of a part; its bones and blobs melt into each other over the width `blend`. */
+function partDistance(part: FlatPart, x: number, y: number, z: number, blend: number): number {
+  const { data, bones, blobs } = part;
   let d = Infinity;
-  for (const bone of part.bones ?? []) d = d === Infinity ? boneDistance(bone, x, y, z) : smoothMin(d, boneDistance(bone, x, y, z), blend);
-  for (const blob of part.blobs ?? []) d = d === Infinity ? blobDistance(blob, x, y, z) : smoothMin(d, blobDistance(blob, x, y, z), blend);
+  let o = 0;
+  for (let n = 0; n < bones; n++, o += 9) {
+    const px = x - data[o]!;
+    const py = y - data[o + 1]!;
+    const pz = z - data[o + 2]!;
+    const bx = data[o + 3]!;
+    const by = data[o + 4]!;
+    const bz = data[o + 5]!;
+    const t = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / data[o + 6]!));
+    const one = norm(px - bx * t, py - by * t, pz - bz * t) - (data[o + 7]! + data[o + 8]! * t);
+    d = d === Infinity ? one : smoothMin(d, one, blend);
+  }
+  for (let n = 0; n < blobs; n++, o += 7) {
+    const k = norm((x - data[o]!) / data[o + 3]!, (y - data[o + 1]!) / data[o + 4]!, (z - data[o + 2]!) / data[o + 5]!);
+    const one = (k - 1) * data[o + 6]!;
+    d = d === Infinity ? one : smoothMin(d, one, blend);
+  }
   return d;
 }
 
@@ -91,18 +113,24 @@ function partDistance(part: SkinPart, x: number, y: number, z: number, blend: nu
 const CORNERS = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] as const;
 const EDGES = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]] as const;
 
+/** Side of a block of grid points, and the largest change of the field per metre (bones that get thinner are above 1). */
+const BLOCK = 4;
+const STEEP = 1.5;
+
 /** Builds the skin mesh: position, normal and colour per vertex, with an index. */
 export function createSkin(options: SkinOptions): THREE.BufferGeometry {
   const { base, fingers, blend, cell, cloth } = options;
+  const flatBase = base && flatten(base);
+  const flatFingers = fingers.map(flatten);
   const field = (x: number, y: number, z: number): number => {
     if (!cloth) return body(x, y, z);
     const along = cloth.axis === 0 ? x : cloth.axis === 1 ? y : z;
     return Math.max(body(x, y, z) - cloth.thickness, cloth.min - along, along - cloth.max);
   };
   const body = (x: number, y: number, z: number): number => {
-    const b = base ? partDistance(base, x, y, z, blend) : Infinity;
+    const b = flatBase ? partDistance(flatBase, x, y, z, blend) : Infinity;
     let d = b;
-    for (const finger of fingers) {
+    for (const finger of flatFingers) {
       const f = partDistance(finger, x, y, z, blend * 0.5);
       d = Math.min(d, b === Infinity ? f : smoothMin(f, b, blend));
     }
@@ -131,10 +159,22 @@ export function createSkin(options: SkinOptions): THREE.BufferGeometry {
   const size = max.map((v, i) => Math.ceil((v + margin - origin[i]!) / cell) + 1);
   const [nx, ny, nz] = size as [number, number, number];
   const values = new Float32Array(nx * ny * nz);
-  for (let k = 0; k < nz; k++) {
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) {
-        values[i + nx * (j + ny * k)] = field(origin[0]! + i * cell, origin[1]! + j * cell, origin[2]! + k * cell);
+  // Most of the box is far from the surface. The field changes by at most `STEEP` per metre, so when it is large in the
+  // middle of a block, no surface goes through the block or its neighbour cells: one value is enough for all of it.
+  const far = (Math.sqrt(3) * (BLOCK - 1) / 2 * STEEP + 2) * cell;
+  const half = ((BLOCK - 1) / 2) * cell;
+  for (let bk = 0; bk < nz; bk += BLOCK) {
+    for (let bj = 0; bj < ny; bj += BLOCK) {
+      for (let bi = 0; bi < nx; bi += BLOCK) {
+        const middle = field(origin[0]! + bi * cell + half, origin[1]! + bj * cell + half, origin[2]! + bk * cell + half);
+        const skip = Math.abs(middle) > far;
+        for (let k = bk; k < Math.min(nz, bk + BLOCK); k++) {
+          for (let j = bj; j < Math.min(ny, bj + BLOCK); j++) {
+            for (let i = bi; i < Math.min(nx, bi + BLOCK); i++) {
+              values[i + nx * (j + ny * k)] = skip ? middle : field(origin[0]! + i * cell, origin[1]! + j * cell, origin[2]! + k * cell);
+            }
+          }
+        }
       }
     }
   }
@@ -206,7 +246,7 @@ export function createSkin(options: SkinOptions): THREE.BufferGeometry {
     let gx = field(x + h, y, z) - field(x - h, y, z);
     let gy = field(x, y + h, z) - field(x, y - h, z);
     let gz = field(x, y, z + h) - field(x, y, z - h);
-    const length = Math.hypot(gx, gy, gz) || 1;
+    const length = norm(gx, gy, gz) || 1;
     gx /= length;
     gy /= length;
     gz /= length;
@@ -215,7 +255,7 @@ export function createSkin(options: SkinOptions): THREE.BufferGeometry {
     const open = Math.min(1, Math.max(0, field(x + gx * reach, y + gy * reach, z + gz * reach) / reach));
     let flush = 0;
     for (const f of options.flush ?? []) {
-      const d = Math.hypot(x - f.at[0], y - f.at[1], z - f.at[2]) / f.radius;
+      const d = norm(x - f.at[0], y - f.at[1], z - f.at[2]) / f.radius;
       flush = Math.max(flush, Math.exp(-d * d));
     }
     c.copy(skin).lerp(blood, cloth ? 0 : flush * 0.8);

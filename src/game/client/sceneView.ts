@@ -89,6 +89,9 @@ const CHASE_DISTANCE = 3.1;
 const CHASE_UP = 0.35;
 const CHASE_SIDE = 0.45;
 
+/** Smallest side of the picture in pixels. */
+const MIN_SIDE = 64;
+
 /**
  * Presentation of one Game. It reads simulation state and events and never changes them.
  * Call order per frame: (beforeStep, game.step, afterStep)* -> advance(dt) -> render(alpha).
@@ -393,8 +396,9 @@ export class SceneView {
   /** Size of the canvas in CSS pixels, and device pixels per CSS pixel. */
   resize(width: number, height: number, ratio: number): void {
     this.handle.renderer.setPixelRatio(ratio);
-    this.handle.renderer.setSize(width, height, false);
-    this.camera.aspect = width / Math.max(1, height);
+    // The reflections need some mip levels: a window of a few pixels gives GPU errors.
+    this.handle.renderer.setSize(Math.max(MIN_SIDE, width), Math.max(MIN_SIDE, height), false);
+    this.camera.aspect = Math.max(1, width) / Math.max(1, height);
     this.camera.updateProjectionMatrix();
   }
 
@@ -417,11 +421,39 @@ export class SceneView {
 
   /** Compiles all shaders before the first frame, so that the first frames do not stutter. */
   async precompile(): Promise<void> {
-    await this.handle.renderer.compileAsync(this.scene, this.camera);
+    const restore = this.showAll();
+    await this.pipeline.compile(this.handle.renderer);
     // Also the see-through player, or the game stops for a moment at the first use of stealth.
     this.ghost.show(this.playerRoots());
-    await this.handle.renderer.compileAsync(this.scene, this.camera);
+    await this.pipeline.compile(this.handle.renderer);
     this.ghost.hide();
+    restore();
+    // The first frame builds the shadow map and the effects: do it before the game starts.
+    this.render(1);
+  }
+
+  /** Shows hidden things (weapons, the hero, effects) and things outside of the picture, for `precompile`. Returns the way back. */
+  private showAll(): () => void {
+    const changed: { object: THREE.Object3D; visible: boolean; culled: boolean }[] = [];
+    this.scene.traverse((object) => {
+      let keep = false;
+      if (!object.visible) {
+        // The number of lights is a part of each program: a hidden light stays hidden. An empty shape has nothing to build.
+        object.traverse((o) => {
+          const { isLight, geometry } = o as THREE.Light & THREE.Mesh;
+          keep ||= isLight === true || (geometry !== undefined && geometry.getAttribute('position') === undefined);
+        });
+      }
+      changed.push({ object, visible: object.visible, culled: object.frustumCulled });
+      object.visible ||= !keep;
+      object.frustumCulled = false;
+    });
+    return () => {
+      for (const { object, visible, culled } of changed) {
+        object.visible = visible;
+        object.frustumCulled = culled;
+      }
+    };
   }
 
   private playerRoots(): THREE.Object3D[] {

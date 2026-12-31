@@ -240,7 +240,9 @@ async function boot(): Promise<void> {
   window.__game = bridge;
 }
 
-boot().catch((error: unknown) => {
+boot().then(() => document.getElementById('loading')?.remove(), (error: unknown) => {
   window.__bootError = error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error);
+  const text = document.getElementById('loading');
+  if (text) text.textContent = 'THE GAME COULD NOT START - RELOAD THE PAGE';
   console.error(error);
 });

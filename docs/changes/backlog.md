@@ -33,6 +33,7 @@ Nothing in progress.
 ## Next: Visual quality (target: dense, detailed night scene with reflections)
 
 - [ ] [BACKLOG 0%] Buildings and walls as detailed models (Meshy or modular kit) in place of textured boxes
+- [ ] [BACKLOG 0%] A change of the picture quality stops the picture for about 2 s: build the new GPU programs in the background
 - [ ] [BACKLOG 0%] Shadows from point lights (lanterns cast no shadows now)
 - [ ] [BACKLOG 0%] Decals (moss, cracks, leaves); surface maps for props and statues
 - [ ] [BACKLOG 0%] More light sources with light budget: hanging lanterns, window light, light cookies; rain splashes and ripples
