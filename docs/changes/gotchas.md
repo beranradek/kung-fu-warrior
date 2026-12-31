@@ -175,6 +175,9 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   (falls) for the clip in `tools/assets.ts`, build again, and compare `groundSpeed` with the speed in `tuning.ts`.
 - Additive or see-through sprites without `keepOutOfSurfaceBuffers` show square ghosts in reflections and ambient occlusion.
 - The ground of a level must have a hole or be lower than the pond bed (`groundWithPond`), or it covers the fish.
+- A crown is much wider than the trunk (cherry: radius 0.76 x height, bush: 0.95 x height). `plantFaults` in `levels/plantCheck.ts`
+  finds plants inside things and on the way of the player; `plantCheck.test.ts` runs it for all levels. New level: add its id there.
+  Changed plant model: `flora.test.ts` fails, then update `PLANT_SHAPES`. `plantRow` limits the width of plants with `reach`.
 - `house()` can have a depth on the side of the square: check the position of plants, statues and villagers with `world.test.ts`.
 - Frame time: `renderMs` of `perf` is CPU time only, and the frame rate of the live loop is noise when other programs use the GPU.
   Compare two builds in turns in one browser (harness mode, two frames in flight). Read the GPU time of the Chrome GPU process from

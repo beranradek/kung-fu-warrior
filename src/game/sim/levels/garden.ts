@@ -1,5 +1,6 @@
-import type { BoxDef, EnvironmentDef, LevelDef, ModelDef, PondDef, SkyDef } from '../level.ts';
+import type { BlockerDef, BoxDef, EnvironmentDef, LevelDef, ModelDef, PondDef, SkyDef } from '../level.ts';
 import { STONE } from './kit.ts';
+import { PLANT_SHAPES } from './plantCheck.ts';
 import type { Parts } from './rock.ts';
 
 /** Living things and ornaments of the levels: plants, statues, ponds, the fountain, and the objects of the sky. */
@@ -22,15 +23,25 @@ const jitter = (a: number, b: number): number => {
   return (v - Math.floor(v)) * 2 - 1;
 };
 
-/** Row of plants from (x0, z0) to (x1, z1), in turn of the kinds given, a little out of line. */
+/** The trunk of a tree on the ground (x, y, z), so that nobody goes through it. */
+export const trunk = (x: number, y: number, z: number): BlockerDef => ({ pos: [x, y + 1.2, z], size: [0.5, 2.4, 0.5] });
+
+/**
+ * Row of plants from (x0, z0) to (x1, z1), in turn of the kinds given, a little out of line. No plant reaches farther to the side than
+ * `reach`: ferns and flowers are much wider than high and would go through the wall behind them. Keep the row 0.4 m from a wall.
+ */
 export function plantRow(
   kinds: PlantKind[], from: [number, number], to: [number, number], y: number, count: number, height: number, spread = 0.25,
+  reach = 0.65,
 ): ModelDef[] {
   return Array.from({ length: count }, (_, i) => {
     const t = count === 1 ? 0.5 : i / (count - 1);
     const x = from[0] + (to[0] - from[0]) * t + jitter(i, from[0]) * spread;
     const z = from[1] + (to[1] - from[1]) * t + jitter(i, from[1] + 7) * spread;
-    return plant(kinds[i % kinds.length]!, x, y, z, height * (1 + jitter(i, 3) * 0.22));
+    const kind = kinds[i % kinds.length]!;
+    const highest = kind === 'ivy' || height > 2 ? Infinity : reach / Math.max(...PLANT_SHAPES[kind]);
+    const wanted = height * (1 + jitter(i, 3) * 0.22);
+    return plant(kind, x, y, z, wanted < highest ? wanted : highest * (0.92 + jitter(i, 3) * 0.08));
   });
 }
 

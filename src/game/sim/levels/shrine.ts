@@ -3,7 +3,7 @@ import {
   banner, barrel, DARK_WOOD, gate, gateDoors, hills, lantern, RED, rock, ROOF, statue, STONE, tree, WALL, wall, WOOD,
 } from './kit.ts';
 import type { Solid } from './kit.ts';
-import { addPond, addStatue, daySky, groundWithPond, plant, plantRow, withGarden } from './garden.ts';
+import { addPond, addStatue, daySky, groundWithPond, plant, plantRow, trunk, withGarden } from './garden.ts';
 import { parts } from './rock.ts';
 
 /** Height of the upper terrace above the lower one. */
@@ -89,14 +89,17 @@ addStatue(garden, 'statue-fox', [-3.2, TOP, -11.2], 1.3, 0, 0.5);
 addStatue(garden, 'statue-fox', [3.2, TOP, -11.2], 1.3, 0, 0.5);
 addStatue(garden, 'statue-dragon', [11.8, TOP, -19], 2.4, -0.7, 0.7);
 addStatue(garden, 'statue-swordsman', [-11.8, TOP, -19], 2.6, 0.6, 0.6);
+for (const [x, y, z] of [[10.4, 0, 18.4], [-11.6, 0, 17.4], [-10.6, TOP, 0.6], [11.8, TOP, 1], [12, TOP, -14.3]] as const) {
+  garden.blockers.push(trunk(x, y, z));
+}
 garden.models.push(
-  plant('sakura', 13.2, 0, 11.8, 5.6), plant('maple', -13.2, 0, 17.4, 5.4), plant('sakura', -12.6, TOP, 0.6, 5.2),
-  plant('maple', 12.6, TOP, 0.8, 5.4),
-  plant('green-tree', 13, TOP, -14.6, 5.6), plant('cedar', -22, 0, 12, 17), plant('cedar', 21, 0, -4, 19), plant('cedar', -21, 0, -12, 20),
+  plant('sakura', 10.4, 0, 18.4, 4.8), plant('maple', -11.6, 0, 17.4, 5.4), plant('sakura', -10.6, TOP, 0.6, 5.2),
+  plant('maple', 11.8, TOP, 1, 5.2),
+  plant('green-tree', 12, TOP, -14.3, 5), plant('cedar', -22, 0, 12, 17), plant('cedar', 21, 0, -4, 19), plant('cedar', -21, 0, -12, 20),
   plant('cedar', 4, 0, -36, 18), plant('cedar', 20.5, 0, 22, 16), plant('cedar', -5, 0, 38, 15),
   ...plantRow(['fern', 'azalea', 'bush', 'fern', 'hydrangea'], [-14.3, 28], [-14.3, 6], 0, 13, 0.85),
   ...plantRow(['bush', 'fern', 'azalea'], [14.3, 28.6], [14.3, 16], 0, 8, 0.85),
-  ...plantRow(['fern', 'bush', 'azalea'], [-13.6, 5.4], [-5.2, 5.4], 0, 6, 0.8),
+  ...plantRow(['fern', 'bush', 'azalea'], [-13.6, 5.5], [-5.2, 5.5], 0, 6, 0.8),
   ...plantRow(['azalea', 'bush', 'camellia', 'bush'], [-14.3, 3], [-14.3, -4], TOP, 5, 0.9),
   ...plantRow(['bush', 'azalea', 'camellia'], [14.3, 3.4], [14.3, -17], TOP, 12, 0.9),
   ...plantRow(['camellia', 'bush', 'fern'], [-14.3, -9], [-14.3, -25], TOP, 9, 0.9),
@@ -159,7 +162,7 @@ const base: LevelDef = {
   models: [
     ...SOLIDS.flatMap((o) => o.models),
     tree('pine-tree', -19.5, 20, 15, 0.4), tree('pine-tree', 20, 8, 17, 1.3), tree('pine-tree', -20, -4, 16, 2.2),
-    tree('maple-tree', 19.5, -14, 12, 3.1), tree('pine-tree', -19, -22, 18, 0.9), tree('pine-tree', 10, -33, 19, 4.0),
+    tree('maple-tree', 19.5, -14, 12, 3.1), tree('pine-tree', -19.5, -22, 17.8, 0.9), tree('pine-tree', 10, -33, 19, 4.0),
     tree('pine-tree', -9, -33.5, 17, 5.1), tree('maple-tree', 14, 34.5, 11, 2.7), tree('pine-tree', -14, 35, 14, 1.9),
     { model: 'rock-cluster', pos: [13.6, TOP, -3], height: 0.9, yaw: 0.6 },
     { model: 'rock-cluster', pos: [-6.5, 0, 14], height: 0.7, yaw: 2.4 },

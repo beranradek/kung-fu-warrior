@@ -151,6 +151,7 @@ flowchart LR
 - Characters on slopes and stairs: `Footing` (`src/engine/view/footing.ts`) puts the feet on the visible ground; `Animator.stand`
   for enemies (`rig` in the character definition), `HeroView.update` for the hero. Ground data of the simulation: `CGround`.
 - Plants, statues, ivy, ponds, fountains, sky: kit `garden.ts` (`plant`, `plantRow`, `addStatue`, `addPond`, `daySky`, `withGarden`).
+  No plant may go through a thing: `plantCheck.ts` knows the crown sizes, its test checks all levels.
   Rooms with furniture: `rooms.ts`; an open house is an entry in `rooms` of `path()` with the key `houseKey(part, side, index)`.
 - Score: `score.ts` (`base x (1 + par / hits)`, villager penalty). Stealth: `systems/stealth.ts`; an enemy that lost the player is in
   the state `search`. Villagers: `systems/villager.ts`, places in `villagers` of the level. Moves and rage of the boss are data

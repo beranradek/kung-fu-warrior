@@ -108,20 +108,20 @@ for (const [index, steps] of [[0, 3], [1, 6], [2, 6], [3, 5], [4, 5], [5, 5]] as
     for (const side of [-1, 1]) {
       if ((i + index + (side > 0 ? 1 : 0)) % 3 === 0) continue;
       const door = [[1, -1], [2, 1], [3, 1]].some(([k, s]) => k === index && s === side) && t < 0.45;
-      if (!door) along(index, t, side * (WIDTH / 2 - 0.22), GREEN[(i * 2 + index + (side > 0 ? 3 : 0)) % GREEN.length]!, 0.55);
+      if (!door) along(index, t, side * (WIDTH / 2 - 0.47), GREEN[(i * 2 + index + (side > 0 ? 3 : 0)) % GREEN.length]!, 0.55);
     }
   }
 }
 p.models.push(
-  plant('green-tree', 16.2, SQUARE, -37, 6.2), plant('green-tree', 1.2, SQUARE, -46.8, 5.6),
+  plant('green-tree', 16, SQUARE, -40.8, 4.3), plant('green-tree', 2.8, SQUARE, -46.8, 5.1),
   ...plantRow(['lavender', 'flowers', 'bush'], [17.2, -39], [17.2, -50.5], SQUARE, 9, 0.6),
-  ...plantRow(['azalea', 'bush', 'flowers'], [5.6, -51.9], [10, -51.9], SQUARE, 5, 0.65),
+  ...plantRow(['azalea', 'bush', 'flowers'], [5.6, -51.9], [9.6, -51.9], SQUARE, 5, 0.65),
   ...ivyWall([10.4, -53], [10.4, -62], SQUARE + 3.4, Math.PI / 2, 5, 3), ...ivyWall([-0.8, -52.35], [1.8, -52.35], SQUARE + 2.6, 0, 3, 3),
   plant('cedar', -19, -2, -8, 15), plant('green-tree', 18, -1, 4, 10), plant('green-tree', -22, -4, 27, 11),
   plant('green-tree', 17, -4, 30, 9),
   plant('cedar', 24, -4, -20, 14),
 );
-p.blockers.push({ pos: [16.2, SQUARE + 1.2, -37], size: [0.5, 2.4, 0.5] }, { pos: [1.2, SQUARE + 1.2, -46.8], size: [0.5, 2.4, 0.5] });
+p.blockers.push({ pos: [16, SQUARE + 1.2, -40.8], size: [0.5, 2.4, 0.5] }, { pos: [2.8, SQUARE + 1.2, -46.8], size: [0.5, 2.4, 0.5] });
 addStatue(p, 'statue-monk', [13.2, SQUARE, -40.6], 1.7, -Math.PI / 2, 0.6);
 addStatue(p, 'statue-fox', [6.6, SQUARE, -50.4], 1.2, 0, 0.5);
 addStatue(p, 'statue-crane', [1.6, SQUARE, -36.6], 1.6, 0.8, 0.4);

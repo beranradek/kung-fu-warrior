@@ -206,7 +206,7 @@ const level: LevelDef = {
     ...LANTERNS.flatMap((l) => l.models),
     ...ROPE_LANTERNS,
     ...BARRIER.models,
-    tree('maple-tree', -12.5, 14, 12, 0.4), tree('pine-tree', 12.5, -2, 14, 1.3), tree('maple-tree', 12, -24, 11, 2.2),
+    tree('maple-tree', -12.5, 14, 12, 0.4), tree('pine-tree', 13.1, -2, 14, 1.3), tree('maple-tree', 12, -24, 11, 2.2),
     tree('pine-tree', -12.5, -16, 13, 3.1),
     { model: 'pagoda', pos: [10, -1, -62], height: 40, yaw: 0.3 },
     { model: 'pagoda', pos: [-30, -1, -50], height: 26, yaw: 1.2 },
@@ -267,16 +267,18 @@ const up = (x: number, z: number): [number, number, number] => [x, streetY(z), z
 addStatue(garden, 'statue-fox', up(-4.4, -25.6), 1.25, 0, 0.5);
 addStatue(garden, 'statue-fox', up(3.7, -26.3), 1.25, 0, 0.5);
 addStatue(garden, 'statue-monk', up(5.1, 6.4), 1.3, -Math.PI / 2, 0.4);
-for (const [side, from, to] of [[-1, 27, 22.5], [1, 27, 17], [-1, 15.5, 13.5], [1, 8, 5], [-1, -6, -8.5], [1, -10.5, -13],
+for (const [side, from, to] of [[-1, 27, 22.5], [1, 27, 17], [-1, 15.5, 13.5], [1, 8.8, 7.6], [-1, -6, -8.5], [1, -10.5, -13],
   [1, -16, -18], [-1, -18, -21]] as const) {
   const count = Math.max(2, Math.round((from - to) / 0.95));
-  plantRow(['bush', 'azalea', 'fern', 'camellia'], [side * 5.6, from], [side * 5.6, to], 0, count, 0.75, 0.12)
+  plantRow(['bush', 'azalea', 'fern', 'camellia'], [side * 5.5, from], [side * 5.5, to], 0, count, 0.75, 0.12)
     .forEach((m) => garden.models.push({ ...m, pos: up(m.pos[0], m.pos[2]) }));
 }
 garden.models.push(
-  plant('maple', -9.4, 0, 14.6, 9), plant('bamboo', 9.6, 0, 15.6, 9), plant('bamboo', 9.2, 0, 1.4, 9),
-  plant('green-tree', -10, 0, -14.4, 10),
-  plant('sakura', 10.4, 0, -14, 10), plant('sakura', -8.6, 0, 1, 8.5),
+  // Slim trees behind the houses, and wide blossoms only behind the two gates: a cherry tree is wider than the street.
+  plant('cedar', -14.8, -0.1, 3, 18), plant('cedar', 14.6, -0.1, 8, 17), plant('cedar', 15, -0.1, -13, 19),
+  plant('bamboo', 13.6, -0.1, 16, 10), plant('bamboo', -13.6, -0.1, -7, 10),
+  plant('sakura', -8.5, -0.1, -38.5, 9), plant('sakura', 9.5, -0.1, -39.5, 8.5), plant('maple', -8, -0.1, 37, 9),
+  plant('sakura', 8.5, -0.1, 38.5, 9),
 );
 
 export const alley: LevelDef = withGarden(

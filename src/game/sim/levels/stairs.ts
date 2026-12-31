@@ -110,17 +110,17 @@ addStatue(p, 'statue-dragon', [31.4, TOP, -30], 2.2, 0.3, 0.8);
 addStatue(p, 'statue-dragon', [45.2, TOP, -30], 2.2, -0.3, 0.8);
 addStatue(p, 'statue-crane', [47.6, TOP, -6.4], 1.8, -2.4, 0.4);
 p.models.push(
-  plant('green-tree', 29.2, TOP, -26, 6.4), plant('green-tree', 48, TOP, -16.5, 6),
+  plant('green-tree', 29.8, TOP, -26, 5.8), plant('green-tree', 48, TOP, -16.5, 6),
   ...plantRow(['lavender', 'bush', 'flowers', 'azalea'], [27.2, -23.4], [27.2, -31.6], TOP, 8, 0.75),
   ...plantRow(['bush', 'lavender', 'flowers'], [49.9, -8], [49.9, -31], TOP, 15, 0.65),
   ...plantRow(['flowers', 'bush', 'lavender'], [30, -4.2], [46, -4.2], TOP, 12, 0.6),
   ...plantRow(['flowers', 'azalea'], [27.6, -31.7], [35, -31.7], TOP, 6, 0.6),
   ...plantRow(['azalea', 'flowers'], [41.6, -31.7], [49, -31.7], TOP, 6, 0.6),
   ...ivyWall([26.6, -5], [26.6, -14], TOP + 3.6, Math.PI / 2, 4, 3.6), ...ivyWall([-2.45, 44], [-2.45, 27], 5.4, Math.PI / 2, 6, 3.6),
-  ...plantRow(['fern', 'grass-tuft', 'flowers'], [-2.2, 44], [-2.2, 38.6], 0, 5, 0.5),
-  ...plantRow(['fern', 'flowers'], [-2.2, 24], [-2.2, 20.6], 6, 3, 0.5),
+  ...plantRow(['fern', 'grass-tuft', 'flowers'], [-2, 44], [-2, 38.6], 0, 5, 0.5),
+  ...plantRow(['fern', 'flowers'], [-2, 24], [-2, 21.3], 6, 3, 0.5),
 );
-p.blockers.push({ pos: [29.2, TOP + 1.2, -26], size: [0.5, 2.4, 0.5] }, { pos: [48, TOP + 1.2, -16.5], size: [0.5, 2.4, 0.5] });
+p.blockers.push({ pos: [29.8, TOP + 1.2, -26], size: [0.5, 2.4, 0.5] }, { pos: [48, TOP + 1.2, -16.5], size: [0.5, 2.4, 0.5] });
 
 const outer = (index: number, t: number, across = 0): [number, number, number] => spot(OUTER, WIDTH, index, t, across);
 

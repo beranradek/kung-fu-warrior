@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] Bugfix: trees and bushes grew through houses, roofs, walls and statues (Lantern Market and all other levels); plants
+  have new places and sizes, and a test checks the real crown size of each plant against all things in each level
 - [x] [DONE 100%] Bugfix: a level stood still for 2 to 5 s in its first seconds, because the GPU programs were prepared for the wrong
   target; now a loading text shows and the game starts smooth. A level loads about twice as fast (hands: 11 s -> 2.4 s of CPU time)
 - [x] [DONE 100%] Surface detail and quality: normal and roughness maps for all characters and level materials, six motion capture clips

@@ -4,7 +4,7 @@ import {
   WOOD,
 } from './kit.ts';
 import type { Solid } from './kit.ts';
-import { addFountain, addStatue, daySky, plant, plantRow, withGarden } from './garden.ts';
+import { addFountain, addStatue, daySky, plant, plantRow, trunk, withGarden } from './garden.ts';
 import { parts } from './rock.ts';
 
 /** Training hall at the north side: raised plank floor, back wall, pillars and a two-tier roof. */
@@ -60,16 +60,18 @@ addStatue(garden, 'statue-swordsman', [-16.6, 0, 3.6], 2.5, Math.PI / 2, 0.6);
 addStatue(garden, 'statue-dragon', [-16.4, 0, -7], 2.0, Math.PI / 2, 0.6);
 addStatue(garden, 'statue-monk', [16.6, 0, 8.6], 1.7, -Math.PI / 2, 0.45);
 addStatue(garden, 'statue-crane', [9.4, 0, -6.4], 1.7, -0.6, 0.35);
+for (const [x, z] of [[16.2, -9.2], [-16.2, 14], [16.2, 5.2]] as const) garden.blockers.push(trunk(x, 0, z));
 garden.models.push(
-  plant('green-tree', 17.4, -0.05, -9.5, 6.5), plant('maple', -17.2, -0.05, 14, 6), plant('maple', 16.8, -0.05, 5, 5.4),
-  ...plantRow(['hydrangea', 'bush', 'azalea', 'bush'], [18.9, -13], [18.9, 15], 0, 13, 0.95),
+  plant('green-tree', 16.2, -0.05, -9.2, 6.1), plant('maple', -16.2, -0.05, 14, 5.8), plant('maple', 16.2, -0.05, 5.2, 5.4),
+  ...plantRow(['hydrangea', 'bush', 'azalea', 'bush'], [18.9, -13], [18.9, 4], 0, 8, 0.95),
+  ...plantRow(['bush', 'hydrangea', 'azalea'], [18.9, 8], [18.9, 15], 0, 4, 0.95),
   ...plantRow(['bush', 'azalea', 'bush', 'fern', 'hydrangea'], [-18.9, -11], [-18.9, 13], 0, 12, 0.9),
   ...plantRow(['fern', 'hydrangea', 'bush'], [-16.5, -18.7], [-9.5, -18.7], 0, 6, 0.9),
   ...plantRow(['bush', 'hydrangea', 'fern'], [10.2, -18.7], [16, -18.7], 0, 5, 0.9),
   ...plantRow(['azalea', 'bush'], [6, 18.7], [15.5, 18.7], 0, 6, 0.85),
   ...plantRow(['azalea', 'bush'], [-14.5, 18.7], [-6, 18.7], 0, 6, 0.85),
-  ...plantRow(['grass-tuft', 'fern', 'reeds'], [10.6, -4.6], [15.4, -4.8], 0, 6, 0.55),
-  ...plantRow(['bamboo'], [-18.3, -14.5], [-15, -18.2], 0, 5, 5.4, 0.7),
+  ...plantRow(['grass-tuft', 'fern', 'reeds'], [10.6, -5], [15.4, -5.2], 0, 6, 0.55),
+  ...plantRow(['bamboo'], [-14.4, -14.6], [-13.4, -16.6], 0, 5, 4.8, 0.35),
 );
 for (const { blocker: { pos } } of SOLIDS.slice(0, LANTERNS.length)) {
   garden.models.push(plant('grass-tuft', pos[0] + 0.6, 0, pos[2] + 0.2, 0.32));

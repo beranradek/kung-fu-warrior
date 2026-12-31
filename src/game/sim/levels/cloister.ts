@@ -169,8 +169,8 @@ for (const sx of [-1, 1]) {
 p.models.push(
   ...ivyWall([EAST - 0.42, 3], [EAST - 0.42, -11], TOP + 2.2, -Math.PI / 2, 5, 2.4),
   ...ivyWall([-10, NORTH + 0.42], [10, NORTH + 0.42], TOP + 2.3, 0, 7, 2.4),
-  ...plantRow(['fern', 'camellia'], [EAST - 0.8, -1], [EAST - 0.8, -11], TOP, 5, 0.75),
-  ...plantRow(['camellia', 'fern'], [-9, NORTH + 0.8], [9, NORTH + 0.8], TOP, 6, 0.75),
+  ...plantRow(['fern', 'camellia'], [EAST - 0.95, -1], [EAST - 0.95, -11], TOP, 5, 0.75),
+  ...plantRow(['camellia', 'fern'], [-9, NORTH + 0.65], [9, NORTH + 0.65], TOP, 6, 0.75, 0.05, 0.45),
 );
 addStatue(p, 'statue-swordsman', [-5.5, 0, 38.6], 2.4, Math.PI / 2, 0.7);
 addStatue(p, 'statue-monk', [5.4, 0, 27], 1.7, -Math.PI / 2, 0.7);

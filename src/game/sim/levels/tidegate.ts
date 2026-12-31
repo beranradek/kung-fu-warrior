@@ -85,18 +85,18 @@ addStatue(p, 'statue-swordsman', [9.2, 0, -8.6], 2.4, -Math.PI / 2, 0.7);
 addStatue(p, 'statue-dragon', [-7.8, UPPER, -23.4], 1.9, 0.6, 0.5);
 p.models.push(
   ...plantRow(['grass-tuft', 'reeds', 'grass-tuft'], [-6, 58], [-7, 26], SAND, 14, 0.9, 1.8),
-  ...plantRow(['reeds', 'grass-tuft', 'grass-tuft'], [6, 57], [7, 25], SAND, 14, 0.9, 1.8),
-  ...plantRow(['bush', 'azalea', 'fern', 'hydrangea'], [-9.7, 16.8], [-9.7, 3.4], 0, 11, 0.8),
-  ...plantRow(['bush', 'fern', 'azalea'], [9.6, 1], [9.6, -3.6], 0, 4, 0.8),
-  ...plantRow(['lavender', 'bush', 'flowers'], [9.6, -17], [9.6, -24], UPPER, 6, 0.65),
-  ...plantRow(['flowers', 'fern'], [2.8, 3], [9, 3], 0, 5, 0.5),
+  ...plantRow(['reeds', 'grass-tuft', 'grass-tuft'], [6, 57], [7, 26.5], SAND, 14, 0.9, 1.8),
+  ...plantRow(['bush', 'azalea', 'fern', 'hydrangea'], [-9.5, 16.8], [-9.5, 3.4], 0, 11, 0.8),
+  ...plantRow(['bush', 'fern', 'azalea'], [9.4, 1], [9.4, -3.6], 0, 4, 0.8),
+  ...plantRow(['lavender', 'bush', 'flowers'], [9.4, -17], [9.4, -23.8], UPPER, 6, 0.65),
+  ...plantRow(['flowers', 'fern'], [3.7, 3.1], [9, 3.1], 0, 5, 0.5),
   ...ivyWall([-9.95, 16], [-9.95, 4], 3.2, Math.PI / 2, 6, 3.2), ...ivyWall([9.95, 0], [9.95, -14], 3.4, -Math.PI / 2, 6, 3.2),
   ...ivyWall([-9, 17.85], [-3.6, 17.85], 3.6, Math.PI, 3, 3), ...ivyWall([3.6, 20.15], [6, 20.15], 4, 0, 2, 3.4),
-  plant('green-tree', 8.2, 0, -5.4, 5.6), plant('green-tree', -17, -1, 8, 10), plant('green-tree', 17, -1, -8, 11),
+  plant('green-tree', 7.2, 0, -5.1, 5.1), plant('green-tree', -17, -1, 8, 10), plant('green-tree', 17, -1, -8, 10.4),
   plant('cedar', -17, -1, -18, 15),
   plant('cedar', 18, -1, 10, 14),
 );
-p.blockers.push({ pos: [8.2, 1.2, -5.4], size: [0.5, 2.4, 0.5] });
+p.blockers.push({ pos: [7.2, 1.2, -5.1], size: [0.5, 2.4, 0.5] });
 
 /**
  * Tide Rock 1: at low tide a footbridge goes over the sand to the walls of the island. Three gates, one behind the

@@ -83,18 +83,18 @@ addStatue(p, 'statue-swordsman', [27.4, BASTION, -17.6], 2.4, 0.8, 0.7);
 addStatue(p, 'guardian-statue', [32.2, BASTION, -17.8], 1.6, 0, 0.4);
 addStatue(p, 'guardian-statue', [37.8, BASTION, -17.8], 1.6, 0, 0.4);
 p.models.push(
-  ...plantRow(['bush', 'lavender', 'flowers', 'azalea'], [27, -1.7], [40, -1.7], BASTION, 11, 0.65),
+  ...plantRow(['bush', 'lavender', 'flowers', 'azalea'], [29.4, -1.7], [40, -1.7], BASTION, 9, 0.65),
   ...plantRow(['flowers', 'bush', 'lavender'], [43.4, -5], [43.4, -16], BASTION, 9, 0.65),
-  ...plantRow(['fern', 'flowers', 'grass-tuft'], [-1.55, 44], [-1.55, 37], 0, 6, 0.5),
+  ...plantRow(['fern', 'flowers', 'grass-tuft'], [-1.4, 44], [-1.4, 37], 0, 6, 0.5),
   ...ivyWall([-1.75, 44], [-1.75, 29], 3.4, Math.PI / 2, 6, 3.6),
   ...ivyWall([26.35, -2], [26.35, -7.6], BASTION + 3.2, Math.PI / 2, 3, 3.4),
   ...ivyWall([26.35, -12.6], [26.35, -18], BASTION + 3.2, Math.PI / 2, 3, 3.4),
-  plant('green-tree', 28.4, BASTION, -14.8, 5.4),
+  plant('green-tree', 29, BASTION, -14.8, 4.9),
   // Trees on the terraces of the rock below the wall.
-  plant('cedar', 12.4, -10.4, 38, 9), plant('green-tree', 13, -12.4, 27, 8), plant('cedar', 12.6, -12.4, 9, 10),
-  plant('green-tree', 14, -16, 2, 8),
+  plant('cedar', 12.4, -10.4, 38, 9), plant('green-tree', 13.2, -12.4, 27, 7.4), plant('cedar', 12.8, -12.4, 9, 10),
+  plant('green-tree', 16.1, -16, 3.2, 7.2),
 );
-p.blockers.push({ pos: [28.4, BASTION + 1.2, -14.8], size: [0.45, 2.4, 0.45] });
+p.blockers.push({ pos: [29, BASTION + 1.2, -14.8], size: [0.45, 2.4, 0.45] });
 
 const on = (index: number, t: number, across = 0): [number, number, number] => spot(WALK, WIDTH, index, t, across);
 

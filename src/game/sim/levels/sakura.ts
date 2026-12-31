@@ -168,16 +168,15 @@ const sakura = (x: number, z: number, height: number): void => {
   p.blockers.push({ pos: [x, 1.2, z], size: [0.55, 2.4, 0.55] });
 };
 for (const [x, z, h] of [
-  [-6.2, 49, 6.4], [7, 46.4, 7], [-6.6, 39.6, 6.6], [10.5, 38, 7.2], [-12.6, 47, 7.4], [13, 51, 6.6], [-13.2, 36.6, 6.8],
-    [-10.6, 18.6, 6.6],
-  [12.4, 18.2, 7], [-13, 7.4, 7.6], [13, 7.6, 7.4], [-14, -1.2, 6.8], [14, -1.6, 7], [-13.4, -21.4, 7.6], [13.4, -21.4, 7.4],
-    [-9.8, -24.2, 6.4],
-  [9.8, -24.2, 6.6],
+  [-6.6, 49.2, 6.2], [7, 46.4, 7], [-6, 40.2, 6.4], [10.5, 38, 7], [-11.4, 47.6, 6.6], [11.6, 50.6, 6.6], [-11.8, 36.4, 6],
+  [-10.4, 19.3, 6.2], [11.9, 19.6, 5.4], [-11.8, 8.7, 6.3], [11.8, 8.7, 6.3], [-11.6, -1.5, 6.6], [11.6, -1.6, 6.6],
+  [-11, -20.4, 5], [11, -20.4, 5], [-11.9, -24, 4.6], [11.9, -24, 4.6],
 ] as const) sakura(x, z, h);
 p.models.push(
   // Behind the walls: more blossoms, dark cedars and far towers.
-  plant('sakura', -21, 0, 30, 9), plant('sakura', 21.5, 0, 24, 9.5), plant('sakura', -21.5, 0, -6, 9.5), plant('sakura', 21, 0, -12, 9),
-  plant('sakura', -11, 0, 60.5, 9), plant('cedar', 23, 0, 6, 18), plant('cedar', -23.5, 0, 14, 19), plant('cedar', -22, 0, -22, 21),
+  plant('sakura', -22.8, 0, 30.4, 9), plant('sakura', 23.2, 0, 24, 9.5), plant('sakura', -23.2, 0, -6, 9.5),
+  plant('sakura', 22.8, 0, -12, 9),
+  plant('sakura', -10.5, 0, 61.8, 9), plant('cedar', 23, 0, 6, 18), plant('cedar', -23.5, 0, 14, 19), plant('cedar', -22.6, 0, -22, 21),
   plant('cedar', 23, 0, -28, 20), plant('cedar', -9, 0, -42, 20), plant('cedar', 8, 0, -43, 22), plant('cedar', 22, 0, 44, 18),
   plant('cedar', -23, 0, 47, 17),
   { model: 'pagoda', pos: [40, -2, -70], height: 44, yaw: 0.4 }, { model: 'pagoda', pos: [-58, -2, -44], height: 32, yaw: 1.1 },
@@ -189,10 +188,13 @@ for (const side of [-1, 1]) {
   p.models.push(
     ...plantRow(BED, [side * 15.9, 54], [side * 15.9, 35.4], 0, 17, 0.95),
     ...plantRow(BED, [side * 15.9, 20.5], [side * 15.9, 15], 0, 6, 0.95),
-    ...plantRow(BED, [side * 15.9, 12.6], [side * 15.9, -25], 0, 30, 0.95),
+    // With gaps for the swordsman and the lantern post.
+    ...plantRow(BED, [side * 15.8, 12.6], [side * 15.8, -5.6], 0, 15, 0.95),
+    ...plantRow(BED, [side * 15.8, -10.4], [side * 15.8, -19.6], 0, 8, 0.95),
+    ...plantRow(BED, [side * 15.8, -22.6], [side * 15.8, -25], 0, 3, 0.95),
     ...plantRow(['flowers', 'grass-tuft', 'lavender'], [side * 2.4, 54], [side * 2.4, 36.4], 0, 16, 0.42),
     ...plantRow(['azalea', 'bush'], [side * 4.2, 15.3], [side * 14, 15.3], 0, 9, 0.85),
-    ...plantRow(['flowers', 'azalea', 'grass-tuft'], [side * 3.4, 12.6], [side * 12, 12.6], 0, 8, 0.7),
+    ...plantRow(['flowers', 'azalea', 'grass-tuft'], [side * 4.4, 12.6], [side * 12, 12.6], 0, 7, 0.7),
     ...plantRow(['bush', 'azalea', 'fern'], [side * 11.4, -26.5], [side * 15.5, -26.5], 0, 5, 0.9),
     ...plantRow(['grass-tuft'], [side * 6, 53], [side * 13, 36.6], 0, 14, 0.45, 2.2),
     ...plantRow(['grass-tuft', 'flowers'], [side * 5, 20], [side * 13, 16.6], 0, 8, 0.42, 1),
