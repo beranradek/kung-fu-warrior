@@ -1,7 +1,7 @@
 /**
  * Surface maps from a colour texture: normal, roughness and metalness. Generated models have a colour texture only, but that
  * texture shows the weave, seams, folds and embossed plates as light and dark. The local contrast of it is used as a height.
- * Everything stays inside the UV islands (`mask`), or the border between two islands would become an edge on the model.
+ * Everything stays inside one UV island (`labelIslands`), or the border between two islands would become an edge on the model.
  */
 
 /** What the character wears. It selects the classes that the colours are sorted into. */
@@ -48,28 +48,54 @@ export function islandMask(uv: ArrayLike<number>, index: ArrayLike<number>, size
   return mask;
 }
 
-/** Mean of the texels of the same mask within `radius` (two passes of a box, which is near to a soft blur). */
-function blur(source: Float32Array, mask: Uint8Array, size: number, radius: number): Float32Array {
+/** Number of the UV island of each texel (from 1), 0 for empty space. */
+export function labelIslands(mask: Uint8Array, size: number): Int32Array {
+  const label = new Int32Array(mask.length);
+  const stack: number[] = [];
+  let count = 0;
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || label[start]) continue;
+    label[start] = ++count;
+    stack.push(start);
+    while (stack.length > 0) {
+      const i = stack.pop()!;
+      const x = i % size;
+      for (const n of [x > 0 ? i - 1 : -1, x < size - 1 ? i + 1 : -1, i - size, i + size]) {
+        if (n < 0 || n >= mask.length || !mask[n] || label[n]) continue;
+        label[n] = count;
+        stack.push(n);
+      }
+    }
+  }
+  return label;
+}
+
+/** Mean of the texels of the same island within `radius` (two passes of a box, which is near to a soft blur). */
+function blur(source: Float32Array, island: Int32Array, size: number, radius: number): Float32Array {
   let values = source;
+  // One running sum for each island: a line can cross many of them.
+  const islands = island.reduce((a, b) => Math.max(a, b), 0) + 1;
+  const sum = new Float64Array(islands);
+  const count = new Int32Array(islands);
   for (let pass = 0; pass < 2; pass++) {
     for (const [along, across] of [[1, size], [size, 1]] as const) {
       const out = new Float32Array(values.length);
       for (let line = 0; line < size; line++) {
-        let sum = 0;
-        let count = 0;
+        sum.fill(0);
+        count.fill(0);
         const at = (i: number): number => line * across + i * along;
         for (let i = -radius; i < size; i++) {
           const next = i + radius;
-          if (next < size && mask[at(next)]) {
-            sum += values[at(next)]!;
-            count++;
+          if (next < size) {
+            sum[island[at(next)]!]! += values[at(next)]!;
+            count[island[at(next)]!]!++;
           }
           const old = i - radius - 1;
-          if (old >= 0 && mask[at(old)]) {
-            sum -= values[at(old)]!;
-            count--;
+          if (old >= 0) {
+            sum[island[at(old)]!]! -= values[at(old)]!;
+            count[island[at(old)]!]!--;
           }
-          if (i >= 0 && mask[at(i)]) out[at(i)] = count > 0 ? sum / count : 0;
+          if (i >= 0 && island[at(i)]) out[at(i)] = sum[island[at(i)]!]! / count[island[at(i)]!]!;
         }
       }
       values = out;
@@ -105,10 +131,11 @@ export function classify(r: number, g: number, b: number, outfit: Outfit): [roug
 /** `rgb` has three bytes for each texel of a square image. */
 export function surfaceMaps(rgb: Uint8Array, mask: Uint8Array, size: number, options: SurfaceOptions): SurfaceMaps {
   const count = size * size;
+  const island = labelIslands(mask, size);
   const [red, green, blue] = [0, 1, 2].map((k) => Float32Array.from({ length: count }, (_, i) => rgb[i * 3 + k]! / 255)) as
     [Float32Array, Float32Array, Float32Array];
   const light = Float32Array.from({ length: count }, (_, i) => 0.3 * red[i]! + 0.59 * green[i]! + 0.11 * blue[i]!);
-  const [near, mid, wide] = [1, 4, 14].map((r) => blur(light, mask, size, r)) as [Float32Array, Float32Array, Float32Array];
+  const [near, mid, wide] = [1, 4, 14].map((r) => blur(light, island, size, r)) as [Float32Array, Float32Array, Float32Array];
   // Contrast against the surroundings: dark cloth has the same relief as light cloth.
   const height = new Float32Array(count);
   for (let i = 0; i < count; i++) {
@@ -118,7 +145,7 @@ export function surfaceMaps(rgb: Uint8Array, mask: Uint8Array, size: number, opt
   }
 
   const relief = (options.relief ?? 1) * 3.2;
-  const smooth = [red, green, blue].map((c) => blur(c, mask, size, 2)) as [Float32Array, Float32Array, Float32Array];
+  const smooth = [red, green, blue].map((c) => blur(c, island, size, 2)) as [Float32Array, Float32Array, Float32Array];
   const rough = new Float32Array(count);
   const metal = new Float32Array(count);
   const normal = new Uint8Array(count * 3);
@@ -129,7 +156,7 @@ export function surfaceMaps(rgb: Uint8Array, mask: Uint8Array, size: number, opt
       if (!mask[i]) continue;
       const at = (nx: number, ny: number): number => {
         const j = ny * size + nx;
-        return nx >= 0 && ny >= 0 && nx < size && ny < size && mask[j] ? height[j]! : height[i]!;
+        return nx >= 0 && ny >= 0 && nx < size && ny < size && island[j] === island[i] ? height[j]! : height[i]!;
       };
       const dx = clamp((at(x + 1, y) - at(x - 1, y)) * relief, -0.9, 0.9);
       const dy = clamp((at(x, y + 1) - at(x, y - 1)) * relief, -0.9, 0.9);
@@ -141,7 +168,7 @@ export function surfaceMaps(rgb: Uint8Array, mask: Uint8Array, size: number, opt
       metal[i] = m * (1 - step(0.05, 0.4, -height[i]!));
     }
   }
-  const [softRough, softMetal] = [blur(rough, mask, size, 1), blur(metal, mask, size, 1)];
+  const [softRough, softMetal] = [blur(rough, island, size, 1), blur(metal, island, size, 1)];
   const surface = new Uint8Array(count * 3);
   for (let i = 0; i < count; i++) {
     surface.set(mask[i] ? [255, Math.round(softRough[i]! * 255), Math.round(softMetal[i]! * 255)] : [255, 220, 0], i * 3);

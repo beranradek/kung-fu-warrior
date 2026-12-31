@@ -33,11 +33,10 @@ describe('surface maps', () => {
   });
 
   it('makes no edge between two islands of different colour', () => {
+    // One empty column between a dark and a light island.
     const mask = Uint8Array.from({ length: SIZE * SIZE }, (_, i) => (i % SIZE === 16 ? 0 : 1));
-    // The islands do not know each other when the empty column between them is wider than a blur can see.
-    const left = mask.map((v, i) => (i % SIZE < 16 ? v : 0));
-    const { normal } = surfaceMaps(image((x) => (x < 16 ? 40 : 220)), left, SIZE, { outfit: 'cloth' });
-    expect(texel(normal, 15, 16)).toEqual([128, 128, 255]);
+    const { normal } = surfaceMaps(image((x) => (x < 16 ? 40 : 220)), mask, SIZE, { outfit: 'cloth' });
+    for (const x of [8, 15, 17, 24]) expect(texel(normal, x, 16)).toEqual([128, 128, 255]);
   });
 
   it('knows skin, leather, cloth and armour', () => {
