@@ -70,3 +70,21 @@ new build take turns in one browser.
   1.49 -> 0.58 million, sakura 1.43 -> 0.92, courtyard 1.00 -> 0.61. Draw calls 262 -> 212, 285 -> 242, 171 -> 151.
 - Not done: shadow map at half rate (saves 1-1.5 ms, but the shadow of a runner lags by 10 cm); smaller bodies for the shadow map
   (about 0.2 ms); render bundles of three.js (all objects of a bundle are drawn, also behind the camera).
+
+## 7. Trial: a villager from MPFB2
+
+- Add-on MPFB2 2.0.18 (extension platform of Blender, user folder only), Blender 5.3.1 without a window. Script: `tools/mpfb/villager.py`.
+- From the CC0 pack "makehuman_system_assets": skin, eyes, brows, lashes, hair. The clothes (tunic, trousers, sash) are made in the
+  script, because the CC0 packs that we looked at have only modern clothes. Note: in the pack "shirts01" one file says AGPL3; not used.
+- The rig "mixamo" of MPFB2 has our bone names but other bone axes. The script gives it our axes: all clips of the villagers fit.
+- Traps: the skin material has the alpha mode "blend" (faces in the wrong order); `--factory-startup` hides the add-on.
+- Result: better hands (five separate fingers with nails), a clean face with real eyes and a mouth that could move. Weaker: plain
+  clothes, hair and brows with hard edges, less character than the Meshy worker. 34 800 triangles and 8 materials (Meshy: about 15 000
+  and 1), 1.3 MB. For use in a level it needs fewer triangles, one material and better clothes.
+- Not in the game: Radek decides. To see it: run the script, then add an entry to `ASSETS` and to `characters`, as for `villager-worker`.
+
+## 8. Meshy API
+
+- `tools/meshy.ts` already uses v2 for all calls. Read on 2026-12-31: v1 stops on 2027-03-15, all our paths and fields are the
+  current ones, and no model that we name (`meshy-t2.5`, texture models `meshy-n1` and `meshy-7`) has an end date as a texture or 3D model.
+- Proof: balance (free), then one rig check of an old model through `createApi` (create, poll, result): 1 credit, 278 -> 277.

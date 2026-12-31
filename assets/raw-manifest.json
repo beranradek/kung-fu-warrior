@@ -730,6 +730,16 @@
    "path": "meshy/villager-worker/tasks.json",
    "bytes": 7676,
    "sha256": "154a46a6d051e1feb03d5a3e2401c3529460187a13bf3bc57fb053854a25a6f4"
+  },
+  {
+   "path": "mpfb/makehuman_system_assets_cc0.zip",
+   "bytes": 280737770,
+   "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107"
+  },
+  {
+   "path": "mpfb/villager.glb",
+   "bytes": 11330068,
+   "sha256": "3f93d93974f85dd10975f72df3464622ca799805390c38ae371f2814484b7a75"
   }
  ]
 }

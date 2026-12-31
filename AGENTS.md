@@ -62,6 +62,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
 | `tools/surface.ts` | Normal, roughness and metalness maps of a character from its colour texture |
 | `tools/mocap.ts` | Motion capture (BVH) -> clips for the rigs of the game |
+| `tools/mpfb/villager.py` | Trial: villager from the MPFB2 base mesh (Blender without a window) with our bones; not in the game |
 | `tools/backup.ts` | Backup of raw assets: manifest with checksums, push, verify, pull |
 | `public/` | Runtime assets served as they are (`/characters/<name>.glb`) |
 | `docs/research` | Research reports that the architecture is based on |

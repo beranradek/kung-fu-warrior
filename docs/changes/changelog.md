@@ -11,13 +11,15 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] Trial of a villager from MPFB2 beside the Meshy villager; Meshy tool proven on the current API v2
+  ([plan](completed/2026-12-31-look-and-moves/plan.md))
 - [x] [DONE 100%] Help in the boss level: four chests with potions, four barrels with stars at random places, three ninjas with potions
   before the boss ([plan](completed/2026-12-31-boss-help/plan.md))
 - [x] [DONE 100%] Less GPU work: 6-8 % shorter frames, up to 60 % fewer triangles (hands without needless triangles), fewer draw
-  calls (each weapon is one) ([plan](2026-12-31-look-and-moves/plan.md))
+  calls (each weapon is one) ([plan](completed/2026-12-31-look-and-moves/plan.md))
 - [x] [DONE 100%] More moves with the weapons: heavy fourth cut of the katana, full turn of the staff, far strike out of a run, strike
   down from a jump; block with each weapon (key `.` or Insert) with a parry at the right moment
-  ([plan](2026-12-31-look-and-moves/plan.md))
+  ([plan](completed/2026-12-31-look-and-moves/plan.md))
 - [x] [DONE 100%] Dead enemies and villagers fall without muscles: direction and force of the strike, stairs and walls count, weapons
   fall out of the hands; blades leave marks on wood, plaster and stone; dust (spray on wet ground) for strikes, falls and landings
 - [x] [DONE 100%] 16 more motion capture clips: hook, uppercut, crescent, axe and back kick of the hero; brawlers block in three ways and
