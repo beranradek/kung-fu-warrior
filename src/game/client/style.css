@@ -81,6 +81,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 .help-label { font-size: 14px; }
 .help-key { padding: 4px 4px; color: #f6e7c8; background: #2f1f15; border: 1px solid #6b4a30; border-bottom-width: 3px; border-radius: 4px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.help-quality { grid-template-columns: 1fr 60px 84px 60px; }
+.help-key.selected { color: #1a0f08; background: #d9a441; border-color: #ffd27a; }
 .help-key:hover { border-color: #d9a441; }
 .help-key.empty { color: #8a7560; }
 .help-key.waiting { color: #1a0f08; background: #d9a441; border-color: #ffd27a; font-size: 11px; }
@@ -89,6 +91,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 .help-tips { font-size: 13px; }
 .help-credits { font-size: 12px; opacity: 0.75; }
 .help-credits a { color: inherit; }
-.help-footer { display: flex; justify-content: space-between; margin-top: 6px; }
+.help-footer { position: sticky; bottom: -12px; display: flex; justify-content: space-between; margin: 6px -26px -12px; padding: 8px 26px 12px;
+  background: #180f0a; border-top: 1px solid #4a2f1c; }
 .help-action { padding: 9px 16px; color: #f6e7c8; background: #3a2114; border: 1px solid #6b4a30; }
 .help-action:hover { background: #c8452c; border-color: #c8452c; }

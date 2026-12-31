@@ -1,5 +1,7 @@
 import { COMMANDS, keyLabel, RESERVED_KEYS } from './bindings.ts';
 import type { Bindings, Command } from './bindings.ts';
+import { QUALITY_NAMES } from './quality.ts';
+import type { QualityName } from './quality.ts';
 
 const LICENSE = 'https://creativecommons.org/licenses/by/3.0/';
 
@@ -18,17 +20,21 @@ function link(text: string, url: string): HTMLAnchorElement {
  */
 export class HelpPanel {
   onToggle: (open: boolean) => void = () => undefined;
+  /** The player selected a picture quality. */
+  onQuality: (name: QualityName) => void = () => undefined;
 
   private readonly button = document.createElement('button');
   private readonly panel = document.createElement('div');
   private readonly rows = document.createElement('div');
   private readonly status = document.createElement('div');
   private readonly bindings: Bindings;
+  private quality: QualityName;
   private waiting: { command: Command; slot: 0 | 1 } | undefined;
   private isOpen = false;
 
-  constructor(parent: HTMLElement, bindings: Bindings) {
+  constructor(parent: HTMLElement, bindings: Bindings, quality: QualityName) {
     this.bindings = bindings;
+    this.quality = quality;
     this.button.className = 'help-button';
     this.button.type = 'button';
     this.button.addEventListener('click', () => this.toggle());
@@ -64,7 +70,8 @@ export class HelpPanel {
       + 'is a spin that hits all around. Shurikens: Attack throws. Staff (take it from a guard): long reach, the third strike '
       + 'is a thrust. Dead enemies leave '
       + 'health and stars - walk over them. Bare hands: hold Attack for a row - left fist, right fist, '
-      + 'two palms, elbow. Kick (with each weapon): front, roundhouse and side kick in turn; from a crouch a sweep; in the air a flying kick. '
+      + 'two palms, elbow. Kick (with each weapon): front, roundhouse and side kick in turn; from a crouch a sweep; in the air a '
+      + 'flying kick. '
       + 'Crouch to crawl below low beams. Hide: no enemy sees you for 15 seconds; you can do it again after 5 minutes. '
       + 'Brawlers block bare hands - kick them or use a weapon. Ninjas step aside: a spin, a thrust or a sweep catches them. '
       + 'Score: a kill gives more points when it takes fewer hits. Villagers are peaceful: each hit on them costs points, a dead '
@@ -108,6 +115,33 @@ export class HelpPanel {
     b.textContent = text;
     b.addEventListener('click', run);
     return b;
+  }
+
+  /** Last row of the group "game": one button for each picture quality. */
+  private qualityRow(): HTMLDivElement {
+    const row = document.createElement('div');
+    row.className = 'help-row help-quality';
+    const label = document.createElement('span');
+    label.className = 'help-label';
+    label.textContent = 'Picture quality';
+    row.append(label);
+    for (const name of QUALITY_NAMES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'help-key';
+      b.dataset.quality = name;
+      b.classList.toggle('selected', name === this.quality);
+      b.setAttribute('aria-pressed', String(name === this.quality));
+      b.textContent = name[0]!.toUpperCase() + name.slice(1);
+      b.addEventListener('click', () => {
+        if (name === this.quality) return;
+        this.quality = name;
+        this.render();
+        this.onQuality(name);
+      });
+      row.append(b);
+    }
+    return row;
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -166,6 +200,7 @@ export class HelpPanel {
       }
       this.rows.append(row);
     }
+    this.rows.append(this.qualityRow());
     const missing = COMMANDS.filter((c) => this.bindings.keys(c.id).every((k) => k === ''));
     this.status.textContent = this.waiting
       ? 'Press the new key. Escape = no change, Backspace = remove the key.'

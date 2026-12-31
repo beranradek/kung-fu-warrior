@@ -1,10 +1,31 @@
 import * as THREE from 'three/webgpu';
 import {
-  metalness, mix, mrt, normalView, output, packNormalToRGB, pass, roughness, sample, unpackRGBToNormal, vec2, vec4,
+  metalness, mix, mrt, normalView, output, packNormalToRGB, pass, renderOutput, roughness, sample, unpackRGBToNormal, vec2, vec4,
+  velocity,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+
+/**
+ * Smooth edges: `fxaa` = cheapest, a little soft; `smaa` = sharp; `traa` = over several frames, also smooths leaves and fine
+ * patterns. None of them uses multisampling: with three render targets it costs more, and the edge pixels of the averaged
+ * normals give light sparks in the reflections.
+ */
+export type Antialias = 'fxaa' | 'smaa' | 'traa';
+
+/** What the machine can do. The other options are the look of the level. */
+export interface PipelineQuality {
+  antialias: Antialias;
+  /** Screen-space reflections, if the level has them, and their quality 0..1 (length of the steps). */
+  reflections: boolean;
+  reflectionQuality: number;
+  /** Samples per pixel of the ambient occlusion; 0 = off. */
+  occlusionSamples: number;
+}
 
 export interface PipelineOptions {
   /** Bloom strength; 0 turns the effect off. */
@@ -22,29 +43,29 @@ export interface PipelineOptions {
 }
 
 /**
- * Frame pipeline: scene pass + ambient occlusion + screen-space reflections + bloom. All post-processing lives here,
- * so that game code calls only `render()`. With all effects off it is a direct render.
+ * Frame pipeline: scene pass + ambient occlusion + screen-space reflections + bloom + anti-aliasing. All post-processing lives here,
+ * so that game code calls only `render()`. The renderer itself needs no anti-aliasing.
  * The pipeline keeps the scene and camera objects; change their content, not the references.
  */
 export class FramePipeline {
-  private readonly pipeline: THREE.RenderPipeline | undefined;
-  private readonly renderer: THREE.WebGPURenderer;
-  private readonly scene: THREE.Scene;
-  private readonly camera: THREE.Camera;
+  private readonly pipeline: THREE.RenderPipeline;
+  /** Nodes with render targets of their own. */
+  private readonly parts: { dispose(): void }[] = [];
 
-  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, options: PipelineOptions) {
-    this.renderer = renderer;
-    this.scene = scene;
-    this.camera = camera;
-    if (options.bloomStrength <= 0 && options.reflections <= 0 && options.occlusion <= 0) return;
-
-    const scenePass = pass(scene, camera);
+  constructor(
+    renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, options: PipelineOptions, quality: PipelineQuality,
+  ) {
+    const reflections = quality.reflections ? options.reflections : 0;
+    const shade = quality.occlusionSamples > 0 ? options.occlusion : 0;
+    const temporal = quality.antialias === 'traa';
+    const scenePass = this.keep(pass(scene, camera, { samples: 0 }));
     const base = scenePass.getTextureNode('output');
     // `add(0)` gives both branches the same node type.
     let color = base.add(0);
-    if (options.reflections > 0 || options.occlusion > 0) {
-      // Extra render targets: view-space normal and (metalness, roughness) per pixel.
-      const targets = mrt({ output, normal: packNormalToRGB(normalView), surface: vec2(metalness, roughness) });
+    if (reflections > 0 || shade > 0) {
+      // Extra render targets: view-space normal and (metalness, roughness) per pixel, and the motion on the screen.
+      const surfaces = { output, normal: packNormalToRGB(normalView), surface: vec2(metalness, roughness) };
+      const targets = mrt(temporal ? { ...surfaces, velocity } : surfaces);
       // Blended materials blend also in the extra targets. Thus an additive effect that writes zero there changes nothing.
       targets.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
       targets.setBlendMode('surface', new THREE.BlendMode(THREE.MaterialBlending));
@@ -54,40 +75,55 @@ export class FramePipeline {
       const packedNormal = scenePass.getTextureNode('normal');
       const normal = sample((uv) => unpackRGBToNormal(packedNormal.sample(uv)));
       const surface = scenePass.getTextureNode('surface');
-      if (options.occlusion > 0) {
-        const occlusion = ao(depth, normal, camera);
+      if (shade > 0) {
+        const occlusion = this.keep(ao(depth, normal, camera));
         occlusion.resolutionScale = 0.5;
         occlusion.radius.value = 0.6;
-        occlusion.samples.value = 8;
-        color = base.mul(mix(1, occlusion.getTextureNode().r, options.occlusion));
+        occlusion.samples.value = quality.occlusionSamples;
+        color = base.mul(mix(1, occlusion.getTextureNode().r, shade));
       }
-      if (options.reflections > 0) {
-        const reflection = ssr(base, depth, normal, {
+      if (reflections > 0) {
+        const reflection = this.keep(ssr(base, depth, normal, {
           metalnessNode: surface.r, roughnessNode: surface.g, reflectNonMetals: true, camera,
-        });
+        }));
         reflection.resolutionScale = 0.5;
         reflection.maxDistance.value = 14;
         reflection.thickness.value = 0.25;
-        reflection.quality.value = 0.4;
+        reflection.quality.value = quality.reflectionQuality;
         // Smooth surfaces reflect more. The reflection adds to the lit colour.
         const gloss = surface.g.oneMinus().pow(2);
-        color = color.add(reflection.rgb.mul(gloss).mul(options.reflections));
+        color = color.add(reflection.rgb.mul(gloss).mul(reflections));
       }
+    } else if (temporal) scenePass.setMRT(mrt({ output, velocity }));
+    if (temporal) {
+      color = this.keep(traa(color, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), camera)).add(0);
     }
     const result = options.bloomStrength > 0
-      ? color.add(bloom(color, options.bloomStrength, options.bloomRadius, options.bloomThreshold))
+      ? color.add(this.keep(bloom(color, options.bloomStrength, options.bloomRadius, options.bloomThreshold)))
       : color;
     this.pipeline = new THREE.RenderPipeline(renderer);
-    this.pipeline.outputNode = result;
+    if (temporal) {
+      this.pipeline.outputNode = result;
+      return;
+    }
+    // These two look for edges in the colours that the player sees: tone mapping comes before them.
+    this.pipeline.outputColorTransform = false;
+    const seen = renderOutput(result);
+    this.pipeline.outputNode = this.keep(quality.antialias === 'fxaa' ? fxaa(seen) : smaa(seen));
+  }
+
+  private keep<T extends { dispose(): void }>(part: T): T {
+    this.parts.push(part);
+    return part;
   }
 
   render(): void {
-    if (this.pipeline) this.pipeline.render();
-    else this.renderer.render(this.scene, this.camera);
+    this.pipeline.render();
   }
 
   dispose(): void {
-    this.pipeline?.dispose();
+    this.pipeline.dispose();
+    for (const part of this.parts) part.dispose();
   }
 }
 

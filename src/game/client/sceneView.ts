@@ -23,6 +23,7 @@ import { PlayerBody } from './playerBody.ts';
 import { enemyGear } from './characters.ts';
 import { HAND_POSES } from './hand.ts';
 import { fitHands } from './handRig.ts';
+import type { Quality } from './quality.ts';
 import { newAttackState } from './strikes.ts';
 import { animatePickup, createPickup } from './pickups.ts';
 import { createArrow, createWeapon, hold } from './weapons.ts';
@@ -76,7 +77,6 @@ const MOVE_CLIPS: ClipName[] = ['attack', 'attack2', 'attack3'];
 /** The shadow map covers this half size around a point in front of the camera, in metres. */
 const SHADOW_HALF = 30;
 const SHADOW_AHEAD = 14;
-const SHADOW_MAP = 2048;
 /** Time of the exit door to slide open, in seconds. */
 const DOOR_SECONDS = 1.6;
 const FORWARD = new THREE.Vector3(0, 0, -1);
@@ -123,7 +123,8 @@ export class SceneView {
   private readonly chaseDir = { x: 0, y: 0, z: 0 };
   private readonly chasePivot = { x: 0, y: 0, z: 0 };
   private readonly chaseBack = { x: 0, y: 0, z: 0 };
-  private readonly pipeline: FramePipeline;
+  private pipeline: FramePipeline;
+  private quality: Quality;
   private readonly lights: { light: THREE.PointLight; base: number; flicker: number; phase: number }[] = [];
   private viewTime = 0;
   /** The two leaves of the exit door, the progress of their opening (-1 = shut) and the light behind them. */
@@ -159,8 +160,11 @@ export class SceneView {
 
   private readonly models: Map<string, ModelTemplate>;
 
-  constructor(handle: RendererHandle, game: Game, characters: Map<string, CharacterTemplate>, models: Map<string, ModelTemplate>) {
+  constructor(
+    handle: RendererHandle, game: Game, characters: Map<string, CharacterTemplate>, models: Map<string, ModelTemplate>, quality: Quality,
+  ) {
     this.handle = handle;
+    this.quality = quality;
     this.models = models;
     this.game = game;
     this.characters = characters;
@@ -191,13 +195,33 @@ export class SceneView {
       this.petals = new Petals(env.petals);
       this.scene.add(this.petals.object);
     }
-    this.pipeline = new FramePipeline(handle.renderer, this.scene, this.camera, {
+    this.pipeline = this.createPipeline();
+    this.applyQuality();
+    this.afterStep();
+    for (const v of this.views.values()) copyTransform(v.prev, v.curr);
+  }
+
+  private createPipeline(): FramePipeline {
+    const env = this.game.level.environment;
+    return new FramePipeline(this.handle.renderer, this.scene, this.camera, {
       bloomStrength: env.bloom.strength, bloomRadius: env.bloom.radius, bloomThreshold: env.bloom.threshold,
       reflections: env.screenReflections,
       occlusion: env.ambientOcclusion,
-    });
-    this.afterStep();
-    for (const v of this.views.values()) copyTransform(v.prev, v.curr);
+    }, this.quality);
+  }
+
+  /** Changes the picture quality while the game runs. The caller sets the size of the picture again (`resize`). */
+  setQuality(quality: Quality): void {
+    this.quality = quality;
+    this.pipeline.dispose();
+    this.pipeline = this.createPipeline();
+    this.applyQuality();
+  }
+
+  private applyQuality(): void {
+    this.key.shadow.mapSize.set(this.quality.shadowMap, this.quality.shadowMap);
+    this.rain.setAmount(this.quality.particles);
+    if (this.petals) this.petals.object.count = Math.round(this.game.level.environment.petals!.count * this.quality.particles);
   }
 
   /** Keeps the state before a simulation step, for interpolation. */
@@ -357,7 +381,7 @@ export class SceneView {
     this.camera.getWorldDirection(c);
     c.y = 0;
     c.multiplyScalar(SHADOW_AHEAD / Math.max(0.2, c.length())).add(this.camera.position);
-    const step = (SHADOW_HALF * 2) / SHADOW_MAP;
+    const step = (SHADOW_HALF * 2) / this.quality.shadowMap;
     const across = Math.round(c.dot(right) / step) * step;
     const along = Math.round(c.dot(up) / step) * step;
     const depth = c.dot(dir);
@@ -366,7 +390,9 @@ export class SceneView {
     this.key.position.copy(c).addScaledVector(dir, 60);
   }
 
-  resize(width: number, height: number): void {
+  /** Size of the canvas in CSS pixels, and device pixels per CSS pixel. */
+  resize(width: number, height: number, ratio: number): void {
+    this.handle.renderer.setPixelRatio(ratio);
     this.handle.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
@@ -834,7 +860,6 @@ export class SceneView {
     right.crossVectors(UP_AXIS, dir).normalize();
     up.crossVectors(dir, right);
     key.castShadow = true;
-    key.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     const cam = key.shadow.camera;
     cam.left = cam.bottom = -SHADOW_HALF;
     cam.right = cam.top = SHADOW_HALF;

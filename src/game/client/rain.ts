@@ -36,6 +36,11 @@ export class Rain {
     this.object.visible = count > 0;
   }
 
+  /** Part of the streaks that is drawn, 0..1. */
+  setAmount(part: number): void {
+    this.object.geometry.setDrawRange(0, Math.round((this.base.length / 3) * part) * 2);
+  }
+
   advance(dt: number): void {
     this.fall = (this.fall + dt * SPEED) % HEIGHT;
   }

@@ -38,6 +38,7 @@ Common options
   --action "moveZ=1,attack=1,weapon=nunchaku"   held input for --steps (weapon: fists, katana, nunchaku, shuriken, staff)
   --action "stealth=1"  hide from the enemies (15 s)
   --staff             the player has the staff from the start (the weapon "staff" needs it)
+  --quality low|medium|high   picture quality (default medium)
   --gl        use the WebGL2 backend      --software   no GPU (SwiftShader, slow)
 Write --cam=... with "=" when the first number is negative.
 Output: one JSON object. "shots[].blank" must be false. "consoleErrors" must be empty.`;
@@ -114,6 +115,7 @@ function parse(argv: string[]) {
       prop: { type: 'boolean', default: false },
       script: { type: 'string' },
       gl: { type: 'boolean', default: false },
+      quality: { type: 'string' },
       staff: { type: 'boolean', default: false },
       software: { type: 'boolean', default: false },
       'no-hud': { type: 'boolean', default: false },
@@ -151,6 +153,7 @@ async function openSession(
   });
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
   const params = new URLSearchParams({ ...(harness ? { harness: '1' } : {}), ...query, ...(o.gl ? { gl: '1' } : {}),
+    ...(o.quality ? { quality: o.quality } : {}),
     ...(o.staff ? { staff: '1' } : {}),
   });
   await page.goto(`${baseUrl}/?${params}`);
@@ -458,6 +461,16 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       await s.page.locator('.help-key[data-command="jump"][data-slot="1"]').click();
       await s.page.keyboard.press('KeyJ');
       const rebound = (await s.page.locator('.help-key[data-command="jump"][data-slot="1"]').textContent()) === 'J';
+      // Picture quality: a click changes it while the game is open, and the browser keeps the choice.
+      const canvasWidth = (): Promise<number> => s.page.evaluate(() => (document.getElementById('game') as HTMLCanvasElement).width);
+      const widthBefore = await canvasWidth();
+      await s.page.locator('.help-key[data-quality="low"]').click();
+      await s.page.waitForTimeout(300);
+      const qualityChanges = (await canvasWidth()) < widthBefore
+        && (await s.page.evaluate(() => localStorage.getItem('kung-fu-warrior.quality'))) === 'low';
+      await s.page.locator('.help-key[data-quality="high"]').click();
+      await s.page.waitForTimeout(300);
+      const qualityBack = (await canvasWidth()) >= widthBefore;
       const helpShot = await capture(s, `${o.out ?? 'smoke'}-help`);
       await s.page.keyboard.press('Escape');
       const helpCloses = !(await panel.isVisible());
@@ -485,7 +498,8 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
         stealthKeyHides: hidden.player.stealth > 0 && hidden.player.stealthCooldown > hidden.player.stealth,
         hudShowsStealth: readyState === 'ready' && hiddenState === 'on',
         hudShowsScore: (await s.page.locator('.hud-score').textContent())?.startsWith('SCORE') ?? false,
-        helpOpens, helpPausesGame: stillPaused.tick === paused.tick, rebound, helpCloses, newKeyWorks: jumped, buttonOpens, resets,
+        helpOpens, helpPausesGame: stillPaused.tick === paused.tick, rebound,
+        qualityChanges, qualityBack, helpCloses, newKeyWorks: jumped, buttonOpens, resets,
       };
       const consoleErrors = [...s.consoleErrors];
       if (!checks.loopRuns) consoleErrors.push('smoke: the real-time loop did not advance');

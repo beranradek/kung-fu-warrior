@@ -10,6 +10,7 @@ export interface RendererHandle {
 export interface RendererOptions {
   /** Use the WebGL2 backend also when WebGPU is available. */
   forceWebGL?: boolean;
+  /** Multisampling of the canvas. Leave it off when `FramePipeline` draws the picture: it smooths the edges itself. */
   antialias?: boolean;
   /** Fixed pixel ratio. The test harness uses 1 for repeatable images. */
   pixelRatio?: number;

@@ -11,6 +11,7 @@ import { HelpPanel } from './help.ts';
 import { Hud } from './hud.ts';
 import type { HudTexts } from './hud.ts';
 import { PlayerInput } from './input.ts';
+import { pixelRatio, QUALITIES, readQuality, saveQuality } from './quality.ts';
 import { SceneView } from './sceneView.ts';
 import { startViewer } from './viewer.ts';
 import type { ViewerBridge } from './viewer.ts';
@@ -38,6 +39,7 @@ declare global {
  * - `hp`, `stars`, `weapon`, `staff`, `score`, `hide` - state that the player brings from the level before (`hide`: ticks until
  *   the player can hide again)
  * - `harness=1` - no real-time loop; the simulation moves only through `window.__game` (deterministic)
+ * - `quality=low|medium|high` - picture quality (without it: the choice of the player in the help panel, else medium)
  * - `gl=1` - force the WebGL2 backend
  * - `scene=viewer&character=guard` - asset viewer in place of the game
  * - `scene=hands` - hand viewer in place of the game
@@ -78,7 +80,9 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const harness = params.get('harness') === '1';
-  const handle = await createRenderer(canvas, { forceWebGL: params.get('gl') === '1', pixelRatio: harness ? 1 : undefined });
+  const handle = await createRenderer(canvas, {
+    forceWebGL: params.get('gl') === '1', pixelRatio: harness ? 1 : undefined, antialias: params.has('scene'),
+  });
 
   if (params.get('scene') === 'hands') {
     window.__hands = startHandViewer(handle, canvas);
@@ -103,7 +107,9 @@ async function boot(): Promise<void> {
   };
   const people = [...game.level.enemies, ...(game.level.villagers ?? [])].map((c) => c.kind);
   const [models] = await Promise.all([loadModels(game.level), ...[...new Set(['hero', ...people])].map(loadTemplate)]);
-  const view = new SceneView(handle, game, templates, models);
+  const store = harness ? undefined : window.localStorage;
+  let quality = readQuality(params.get('quality'), store);
+  const view = new SceneView(handle, game, templates, models, QUALITIES[quality]);
   const hud = new Hud(document.body);
   view.onPlayerDamage = () => hud.damageFlash();
   const hasStaff = (): boolean => game.world.need(game.player, CPlayer).staff;
@@ -120,13 +126,15 @@ async function boot(): Promise<void> {
   view.onScore = (amount, reason, hits) => hud.points(amount, SCORE_TEXTS[reason](hits));
   view.onStealthReady = () => hud.toast('YOU CAN HIDE AGAIN', 'stealth');
   view.onRage = () => hud.toast('THE SHOGUN RAGES', 'rage');
-  const resize = (): void => view.resize(canvas.clientWidth, canvas.clientHeight);
+  const resize = (): void => view.resize(
+    canvas.clientWidth, canvas.clientHeight, pixelRatio(QUALITIES[quality], harness ? 1 : window.devicePixelRatio),
+  );
   window.addEventListener('resize', resize);
   resize();
   view.trackPlayer();
   await view.precompile();
 
-  const bindings = new Bindings(harness ? undefined : window.localStorage);
+  const bindings = new Bindings(store);
   const next = game.level.exit?.next;
   const texts = (): HudTexts => ({
     level: game.level.name,
@@ -139,7 +147,17 @@ async function boot(): Promise<void> {
       shuriken: bindings.hint('shuriken'), staff: bindings.hint('staff'),
     },
   });
-  const help = new HelpPanel(document.body, bindings);
+  const help = new HelpPanel(document.body, bindings, quality);
+  help.onQuality = (name) => {
+    quality = name;
+    saveQuality(name, store);
+    // The new choice counts, not the one in the page address: it must also hold after a restart and in the next level.
+    const query = new URLSearchParams(location.search);
+    query.delete('quality');
+    window.history.replaceState(null, '', `?${query}`);
+    view.setQuality(QUALITIES[name]);
+    resize();
+  };
 
   const bridge = createBridge(game, view, handle.backend, {
     setVisible: (visible) => {
