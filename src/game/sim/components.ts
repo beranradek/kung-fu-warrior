@@ -35,7 +35,7 @@ export interface Player {
   combo: number;
   /** Ticks since the last hand strike started; a long pause ends the row. */
   comboTicks: number;
-  /** Number of kicks made; front kick and roundhouse kick alternate. */
+  /** Number of kicks made; front kick, roundhouse kick and side kick come in turn. */
   kicks: number;
   throwCooldown: number;
   shurikens: number;
@@ -53,14 +53,15 @@ export interface Player {
 
 /**
  * Strikes of the player. Hand strikes of a row: `jab` (left), `cross` (right), `palms` (push with two hands),
- * then the finisher `elbow` (thrust elbow with a step in).
- * Kicks: `front`; `roundhouse` each second time; `sweep` from a crouch; `flying` in the air.
+ * then the finisher `elbow` (thrust elbow with a step in). Each second row starts with a `backfist` in place of the jab.
+ * Kicks: `front`, `roundhouse` and `side` in turn; `sweep` from a crouch; `flying` in the air.
  * Staff: `staff` (wide strikes from the two sides), then the finisher `thrust`.
  */
 export type StrikeKind =
-  | 'katana' | 'nunchaku' | 'spin' | 'staff' | 'thrust' | 'jab' | 'cross' | 'elbow' | 'palms' | 'front' | 'roundhouse' | 'sweep' | 'flying';
+  | 'katana' | 'nunchaku' | 'spin' | 'staff' | 'thrust' | 'jab' | 'cross' | 'elbow' | 'palms' | 'backfist'
+  | 'front' | 'roundhouse' | 'side' | 'sweep' | 'flying';
 
-export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'search' | 'dead';
+export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'guard' | 'search' | 'dead';
 
 export interface Enemy {
   kind: string;
@@ -79,6 +80,8 @@ export interface Enemy {
   attacks: number;
   /** Number of hits that the enemy took. Fewer hits give more points. */
   hits: number;
+  /** Number of strikes that the enemy could stop with its guard. It stops each `EnemyDefence.every`-th one. */
+  threats: number;
   /** Index in `EnemyKindDef.moves` of the attack that runs now. */
   move: number;
   /** True after a kind with `rage` fell below its health limit. */

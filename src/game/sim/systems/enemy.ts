@@ -13,6 +13,7 @@ import { applyDamage, losePlayer, setEnemyState } from './damage.ts';
  * Enemy state machine:
  * idle or patrol (walks its waypoints) -> chase (sees the player) -> windup (in range) -> recover -> chase.
  * Damage gives stagger; zero health gives dead. The numbers of each kind are in `EnemyKinds`.
+ * Kinds with a `defence` go from chase or recover to guard when the player strikes (`systems/defence.ts`), then back to chase.
  * An archer stops at its range and shoots when it sees the player.
  * An enemy that knows the player loses them when they hide (`Player.stealth`): it goes to the last place that it knows and
  * looks around (search), then it is idle or walks its waypoints again.
@@ -107,6 +108,11 @@ export const enemySystem: System = (ctx) => {
       }
       case 'recover':
         if (enemy.stateTicks >= Math.round((kind.moves?.[enemy.move]?.recover ?? kind.recover) * time)) setEnemyState(ctx, entity, 'chase');
+        break;
+      case 'guard':
+        if (hidden) losePlayer(ctx, entity, enemy);
+        else if (enemy.stateTicks >= (kind.defence?.ticks ?? 0)) setEnemyState(ctx, entity, 'chase');
+        else t.yaw = yawTowards(t, pt);
         break;
       case 'stagger':
         if (enemy.stateTicks < kind.stagger) break;

@@ -40,22 +40,25 @@ function feelHit(ctx: GameContext, entity: Entity, enemy: Enemy): void {
   setEnemyState(ctx, entity, 'windup');
 }
 
-/** Applies damage and handles the result (stagger, death, game over). Does nothing for dead or absent targets. */
-export function applyDamage(ctx: GameContext, target: Entity, source: Entity, amount: number, point: Vec3): void {
+/**
+ * Applies damage and handles the result (stagger, death, game over). Does nothing for dead or absent targets.
+ * `blocked`: the guard of the target took the strike. It does not stop the target and does not count as a hit for the score.
+ */
+export function applyDamage(ctx: GameContext, target: Entity, source: Entity, amount: number, point: Vec3, blocked = false): void {
   const health = ctx.world.get(target, CHealth);
   if (!health || health.hp <= 0) return;
   health.hp = Math.max(0, health.hp - amount);
-  ctx.events.push({ type: 'damage', target, source, amount, point: { x: point.x, y: point.y, z: point.z } });
+  ctx.events.push({ type: 'damage', target, source, amount, point: { x: point.x, y: point.y, z: point.z }, blocked });
 
   const enemy = ctx.world.get(target, CEnemy);
   const byPlayer = source === ctx.player;
-  if (enemy && byPlayer) enemy.hits++;
+  if (enemy && byPlayer && !blocked) enemy.hits++;
   if (ctx.world.has(target, CVillager)) {
     if (byPlayer) scoreVillager(ctx, health.hp <= 0);
     setVillagerState(ctx, target, health.hp > 0 ? 'hurt' : 'dead');
   }
   if (health.hp > 0) {
-    if (!enemy) return;
+    if (!enemy || blocked) return;
     const kind = enemyKind(enemy.kind);
     if (kind.rage && !enemy.raged && health.hp < health.max * kind.rage.below) {
       enemy.raged = true;

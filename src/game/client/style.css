@@ -87,6 +87,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 .help-status { min-height: 16px; margin: 3px 0 2px; font-size: 14px; color: #ffd27a; }
 .help-status.warn { color: #ff8a6a; }
 .help-tips { font-size: 13px; }
+.help-credits { font-size: 12px; opacity: 0.75; }
+.help-credits a { color: inherit; }
 .help-footer { display: flex; justify-content: space-between; margin-top: 6px; }
 .help-action { padding: 9px 16px; color: #f6e7c8; background: #3a2114; border: 1px solid #6b4a30; }
 .help-action:hover { background: #c8452c; border-color: #c8452c; }

@@ -20,6 +20,8 @@ const CLIPS = {
   idle: { source: 'idle', root: { horizontal: 'centre', face: true } },
   run: { source: 'run', root: { horizontal: 'centre' } },
   back: { source: 'back', root: { horizontal: 'centre' } },
+  // Stance with bare hands, light on the feet.
+  ready: { source: 'ready', root: { horizontal: 'centre' } },
   crouch: { source: 'crouch', root: { horizontal: 'treadmill', face: true } },
   jump: { source: 'jump', root: { horizontal: 'centre', ground: true, face: true } },
   cutDown: { source: 'attack', root: { horizontal: 'start', face: true } },
@@ -31,6 +33,8 @@ const CLIPS = {
   cross: { source: 'cross', root: { horizontal: 'start', anchor: 0.47, face: true } },
   palms: { source: 'palms', root: { horizontal: 'start', anchor: 0.77, face: true } },
   elbow: { source: 'elbow', root: { horizontal: 'start', anchor: 0.95, face: true } },
+  backfist: { source: 'backfist', root: { horizontal: 'start', anchor: 0.15, face: true } },
+  kickSide: { source: 'kickSide', root: { horizontal: 'start', anchor: 0.25, face: true } },
   kickFront: { source: 'kickFront', root: { horizontal: 'start', anchor: 0.48, face: true } },
   kickRound: { source: 'kickRound', root: { horizontal: 'start', anchor: 1.18, face: true } },
   kickSweep: { source: 'kickSweep', root: { horizontal: 'start', anchor: 0.42, face: true } },
@@ -87,6 +91,8 @@ const STRIKES: Record<Exclude<StrikeKind, 'katana' | 'nunchaku' | 'staff'>, Stri
   cross: { clip: 'cross', start: 0.47, speed: 1.6, hold: 0.22, aim: { bone: 'RightHand', time: 0.6 } },
   palms: { clip: 'palms', start: 0.77, speed: 1.6, hold: 0.3, aim: { bone: 'RightHand', time: 0.9 } },
   elbow: { clip: 'elbow', start: 0.95, speed: 1.5, hold: 0.5, aim: { bone: 'RightForeArm', time: 1.25 } },
+  backfist: { clip: 'backfist', start: 0.15, speed: 1.7, hold: 0.24, aim: { bone: 'LeftHand', time: 0.3 } },
+  side: { clip: 'kickSide', start: 0.25, speed: 1.5, hold: 0.52, legs: true, aim: { bone: 'RightFoot', time: 0.5 } },
   front: { clip: 'kickFront', start: 0.48, speed: 1.5, hold: 0.46, legs: true, aim: { bone: 'RightFoot', time: 0.73 } },
   roundhouse: { clip: 'kickRound', start: 1.18, speed: 1.5, hold: 0.5, legs: true, aim: { bone: 'RightFoot', time: 1.43 } },
   sweep: { clip: 'kickSweep', start: 0.42, speed: 1.5, hold: 0.5, legs: true, aim: { bone: 'RightFoot', time: 0.67 } },
@@ -208,6 +214,8 @@ export class HeroView {
   private readonly staff = createWeapon('staff');
   /** 1 = the staff is in the hands. */
   private staffBlend = 0;
+  /** 1 = bare hands in the fighting stance. */
+  private readyBlend = 0;
   /** Place of the left hand on the staff, in metres from the right hand (negative = to the long end). */
   private staffHand = -STAFF_HANDS;
   private readonly star: THREE.Mesh;
@@ -414,6 +422,7 @@ export class HeroView {
     this.hipYaw += (wantedYaw - this.hipYaw) * Math.min(1, dt * 9);
 
     L.idle.time += dt;
+    L.ready.time += dt;
     this.backBlend += ((this.runDir < 0 ? 1 : 0) - this.backBlend) * Math.min(1, dt * 10);
     L.run.time += dt * THREE.MathUtils.clamp(speed / this.runGroundSpeed, 0.55, 1.5);
     L.back.time += dt * THREE.MathUtils.clamp(speed / this.backGroundSpeed, 0.55, 1.8);
@@ -456,6 +465,7 @@ export class HeroView {
     const left = attack.shown === 'nunchaku' && attack.holder < 0 ? 1 : 0;
     this.leftSide += (left - this.leftSide) * Math.min(1, dt * 25);
     this.staffBlend += ((attack.shown === 'staff' ? 1 : 0) - this.staffBlend) * Math.min(1, dt * 12);
+    this.readyBlend += ((attack.shown === 'fists' ? 1 : 0) - this.readyBlend) * Math.min(1, dt * 8);
     L.staffGuard.time = STAFF_GUARD_TIME;
 
     this.pending += dt;
@@ -497,6 +507,7 @@ export class HeroView {
     lower('crouch', crouch);
     lower('back', stride * this.backBlend);
     lower('run', stride);
+    lower('ready', this.readyBlend);
     lower('idle', 1);
 
     rest = 1;
@@ -514,6 +525,7 @@ export class HeroView {
     upper('crouch', crouch);
     upper('back', stride * this.backBlend);
     upper('run', stride);
+    upper('ready', this.readyBlend);
     upper('idle', 1);
   }
 

@@ -63,7 +63,7 @@ interface EntityView {
 }
 
 const STATE_CLIP: Record<EnemyState, ClipName> = {
-  idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', search: 'walk',
+  idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', guard: 'idle', search: 'walk',
   dead: 'death',
 };
 const VILLAGER_CLIP: Record<VillagerState, ClipName> = {
@@ -71,7 +71,7 @@ const VILLAGER_CLIP: Record<VillagerState, ClipName> = {
 };
 /** A villager talks to the player who is nearer than this. */
 const TALK_DISTANCE = 4;
-/** Clips of the moves of a boss, in the order of `EnemyKindDef.moves`. */
+/** Attack clips: of the moves of a boss, in the order of `EnemyKindDef.moves`, or of the one attack of another enemy, in turn. */
 const MOVE_CLIPS: ClipName[] = ['attack', 'attack2', 'attack3'];
 /** The shadow map covers this half size around a point in front of the camera, in metres. */
 const SHADOW_HALF = 30;
@@ -240,14 +240,17 @@ export class SceneView {
 
   private animateEnemy(enemy: Enemy, animator: Animator): void {
     const kind = enemyKind(enemy.kind);
+    // In a fight some kinds have a stance of their own.
+    const rest: ClipName = animator.has('ready') ? 'ready' : 'idle';
     let clip = STATE_CLIP[enemy.state];
+    if (enemy.state === 'guard') clip = kind.defence?.act ?? rest;
     animator.rate = 1;
-    // Two attack clips in turn, for the kinds that have a second one. The follow-through plays on in `recover`.
+    // The attack clips of a kind come in turn. The follow-through plays on in `recover`.
     if (enemy.state === 'windup' || enemy.state === 'recover') {
       const move = kind.moves?.[enemy.move];
-      const second = enemy.attacks % 2 === 0 && animator.has('attack2');
-      const attack: ClipName = move ? MOVE_CLIPS[enemy.move]! : second ? 'attack2' : 'attack';
-      clip = enemy.state === 'windup' || (animator.clip === attack && !animator.finished) ? attack : 'idle';
+      const count = MOVE_CLIPS.filter((name) => animator.has(name)).length;
+      const attack = MOVE_CLIPS[move ? enemy.move : (enemy.attacks + count - 1) % count]!;
+      clip = enemy.state === 'windup' || (animator.clip === attack && !animator.finished) ? attack : rest;
       const time = enemy.raged ? (kind.rage?.time ?? 1) : 1;
       animator.rate = 1 / time;
       // Before a charge the knight crouches and holds the pose: the player gets a sign.
@@ -256,7 +259,7 @@ export class SceneView {
     } else if (enemy.raged && enemy.state === 'chase') animator.rate = kind.rage?.speed ?? 1;
     animator.play(clip, enemy.state === 'dead' ? 0.08 : 0.15);
     // An enemy that knows about the player keeps its eyes on the player.
-    const aware = enemy.state === 'chase' || enemy.state === 'windup' || enemy.state === 'recover';
+    const aware = enemy.state === 'chase' || enemy.state === 'windup' || enemy.state === 'recover' || enemy.state === 'guard';
     animator.lookAt(aware ? this.playerHead() : null);
   }
 
@@ -419,7 +422,7 @@ export class SceneView {
           this.motion.hit();
           this.hero?.hit();
           this.onPlayerDamage?.();
-        } else this.bleed(event.target, event.source, event.amount, event.point);
+        } else if (!event.blocked) this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
         const staggers = this.game.world.get(event.target, CEnemy)?.state === 'stagger'
           || this.game.world.get(event.target, CVillager)?.state === 'hurt';
@@ -438,6 +441,15 @@ export class SceneView {
         if (event.broken && event.material === 'vase') this.effects.potBreak(event.centre, event.size, dx, dz, floorY);
         else if (event.broken) this.effects.woodBreak(event.centre.x, event.centre.y, event.centre.z, event.size, dx, dz, floorY);
         else this.effects.woodChips(event.point.x, event.point.y, event.point.z, dx, dz, floorY);
+        break;
+      }
+      case 'blocked': {
+        // A dodge leaves nothing in the way of the strike.
+        const enemy = this.game.world.get(event.entity, CEnemy);
+        if (!enemy || enemyKind(enemy.kind).defence?.act !== 'block') break;
+        const t = this.game.world.need(this.game.player, CTransform);
+        const flat = Math.hypot(t.x - event.point.x, t.z - event.point.z) || 1;
+        this.effects.guardHit(event.point.x, event.point.y, event.point.z, (t.x - event.point.x) / flat, (t.z - event.point.z) / flat);
         break;
       }
       case 'slam': {

@@ -137,6 +137,8 @@ const LEFT_OUT: Pose = [-0.2, -0.16, -0.62, 0.15, 0.25, 0.7];
 const GUARD_LEAD: Pose = [-0.17, -0.21, -0.47, 0.95, -0.15, 1.45];
 const GUARD_REAR: Pose = [-0.21, -0.25, -0.4, 1.0, -0.2, 1.5];
 const PUNCH_OUT: Pose = [-0.035, -0.1, -0.84, 0.1, 0.1, 1.5];
+const BACKFIST_WIND: Pose = [0.02, -0.14, -0.36, 0.5, -1.0, 1.4];
+const BACKFIST_OUT: Pose = [-0.1, -0.06, -0.72, 0.75, 0.5, 1.75];
 const PALM_WIND: Pose = [-0.16, -0.22, -0.36, 1.15, 0, 0.5];
 const PALM_OUT: Pose = [-0.115, -0.1, -0.74, 1.32, 0, 0.22];
 const ELBOW_WIND: Pose = [-0.34, -0.2, -0.3, 0.55, -0.4, 1.1];
@@ -854,6 +856,12 @@ export class ViewModel {
         u < start ? 0 : u < hit ? easeOut((u - start) / (hit - start)) : u < hold ? 1 : 1 - smooth(clamp01((u - hold) / (1 - hold)));
       if (strike === 'jab') {
         mix(GUARD_LEAD, PUNCH_OUT, out(0, 0.32, 0.5), left);
+      } else if (strike === 'backfist') {
+        // The fist comes from the other shoulder and whips out with its back to the target.
+        const wind = smooth(clamp01(u / 0.14)) * (1 - smooth(clamp01((u - 0.14) / 0.12)));
+        mix(GUARD_LEAD, BACKFIST_WIND, wind, left);
+        const k = out(0.12, 0.3, 0.5);
+        if (k > 0) mix(left, BACKFIST_OUT, k, left);
       } else if (strike === 'cross') {
         mix(GUARD_REAR, PUNCH_OUT, out(0, 0.32, 0.5), right);
         // The lead hand comes back to cover the chin.

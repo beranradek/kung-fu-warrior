@@ -487,6 +487,11 @@ export class HitEffects {
     p.floorY = floorY;
   }
 
+  /** A guard takes a strike: a little dust from the sleeves, no blood. (dx, dz) goes from the enemy to the player. */
+  guardHit(x: number, y: number, z: number, dx: number, dz: number): void {
+    this.puff(x + dx * 0.4, y + 0.2, z + dz * 0.4, 0xb8b0a0, 0.5, 0.45);
+  }
+
   /** Short soft cloud (blood mist, wood dust). */
   private puff(x: number, y: number, z: number, color: number, size: number, opacity: number): void {
     const mist = this.mists[this.nextMist]!;

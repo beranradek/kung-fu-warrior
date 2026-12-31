@@ -43,6 +43,8 @@ export const characters: Record<string, CharacterDef> = {
       attack3: 'Charged_Slash', attack4: 'Charged_Upward_Slash', attack5: 'Weapon_Combo_2',
       jab: 'Left_Jab_from_Guard', cross: 'Right_Jab_from_Guard', palms: 'Punch_Forward_with_Both_Fists', elbow: 'Elbow_Strike',
       kickFront: 'Boxing_Guard_Right_Straight_Kick', kickRound: 'Roundhouse_Kick', kickSweep: 'Leg_Sweep', kickFly: 'Lunge_Spin_Kick',
+      // Motion capture (`MOCAP` in tools/assets.ts).
+      kickSide: 'Mocap_Side_Kick', backfist: 'Mocap_Backfist', ready: 'Mocap_Footwork',
       // Nunchaku: parts of two weapon combos and a spin in a jump.
       swing1: 'Double_Combo_Attack', swing2: 'Triple_Combo_Attack', swingSpin: 'Double_Blade_Spin',
       // Staff: clips for a weapon in two hands.
@@ -70,10 +72,11 @@ export const characters: Record<string, CharacterDef> = {
     id: 'ninja', source: 'glb', url: '/characters/ninja.glb',
     clips: {
       idle: 'Combat_Stance', walk: 'Sneaky_Walk', run: 'RunFast', attack: 'Right_Hand_Sword_Slash', attack2: 'Roundhouse_Kick',
-      hit: 'Hit_Reaction_1', death: 'Shot_and_Fall_Forward',
+      hit: 'Hit_Reaction_1', death: 'Shot_and_Fall_Forward', dodge: 'Mocap_Dodge',
     },
     tuning: {
       walk: { speed: 1.83 }, run: { speed: 0.88 }, attack: { start: 0.55, speed: 1.6 }, attack2: { start: 1.04, speed: 1.8 },
+      dodge: { start: 0.2, speed: 2.4 },
       hit: { speed: 1.6 }, death: { speed: 1.3 },
     },
     lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
@@ -97,9 +100,11 @@ export const characters: Record<string, CharacterDef> = {
     clips: {
       idle: 'Combat_Stance', walk: 'Walk_Fight_Forward', run: 'Run_02', attack: 'Left_Hook_from_Guard',
       attack2: 'Right_Uppercut_from_Guard', hit: 'Face_Punch_Reaction_1', death: 'Knock_Down_1',
+      attack3: 'Mocap_Push_Kick', block: 'Mocap_Block', ready: 'Mocap_Footwork',
     },
     tuning: {
       walk: { speed: 1.27 }, run: { speed: 1 }, attack: { start: 0, speed: 1.4 }, attack2: { start: 0.33, speed: 1.6 },
+      attack3: { start: 0.5, speed: 1.7 }, block: { start: 0.12, speed: 1.5 },
       // The reaction clip is long: the game plays the part where the head goes back.
       hit: { start: 2.4, speed: 2.2 }, death: { speed: 1.3 },
     },

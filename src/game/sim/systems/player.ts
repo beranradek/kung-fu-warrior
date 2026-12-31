@@ -7,6 +7,7 @@ import type { GameContext, System } from '../context.ts';
 import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts';
 import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
 import { applyDamage } from './damage.ts';
+import { raiseGuards, throughGuard } from './defence.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.05;
 
@@ -116,6 +117,7 @@ function strikeDef(kind: StrikeKind): StrikeDef {
       return { ...fists, knock: fists.pushKnock };
     case 'jab':
     case 'cross':
+    case 'backfist':
       return { ...fists, knock: 0 };
     case 'flying':
       return { ...kick, damage: kick.damage * kick.flyingFactor };
@@ -125,6 +127,7 @@ function strikeDef(kind: StrikeKind): StrikeDef {
 }
 
 const HAND_ROW: StrikeKind[] = ['jab', 'cross', 'palms'];
+const KICK_ROW: StrikeKind[] = ['front', 'roundhouse', 'side'];
 
 /** Place of the next strike in a row of `length` strikes. A pause longer than `pause` ticks starts the row again. */
 function nextInRow(p: Player, length: number, pause: number): number {
@@ -156,11 +159,13 @@ export const meleeSystem: System = (ctx, action) => {
   if (p.meleeCooldown === 0 && (action.kick || attack)) {
     let kind: StrikeKind = 'katana';
     if (action.kick) {
-      kind = !p.grounded ? 'flying' : p.crouch > 0.5 ? 'sweep' : p.kicks % 2 === 0 ? 'front' : 'roundhouse';
+      kind = !p.grounded ? 'flying' : p.crouch > 0.5 ? 'sweep' : KICK_ROW[p.kicks % KICK_ROW.length]!;
       p.kicks++;
     } else if (p.weapon === 'fists') {
       const place = nextInRow(p, Tuning.fists.finisher, Tuning.fists.comboTicks);
       kind = place === Tuning.fists.finisher - 1 ? 'elbow' : HAND_ROW[place % HAND_ROW.length]!;
+      // Each second row of a fight without a pause starts with a backfist.
+      if (place === 0 && p.combo % (Tuning.fists.finisher * 2) > 1) kind = 'backfist';
     } else if (p.weapon === 'nunchaku') {
       const place = nextInRow(p, Tuning.nunchaku.finisher, Tuning.nunchaku.comboTicks);
       kind = place === Tuning.nunchaku.finisher - 1 ? 'spin' : 'nunchaku';
@@ -173,6 +178,7 @@ export const meleeSystem: System = (ctx, action) => {
     p.meleeCooldown = def.cooldown;
     p.meleeHitIn = def.windup;
     ctx.events.push({ type: 'melee-swing', entity: ctx.player, strike: kind });
+    raiseGuards(ctx, kind, def.range);
   }
   if (p.meleeHitIn > 0 && --p.meleeHitIn === 0) {
     p.meleeHitIn = -1;
@@ -236,12 +242,16 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     // Walls and crates between the strike and the target stop the hit.
     const block = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (block) continue;
-    if (cfg.knock > 0) {
+    const point = { x: et.x, y: et.y + (kind === 'sweep' ? 0.4 : 1.2), z: et.z };
+    const through = throughGuard(ctx, entity, kind);
+    if (through < 1) ctx.events.push({ type: 'blocked', entity, point });
+    if (through === 0) continue;
+    if (cfg.knock > 0 && through === 1) {
       const flat = Math.hypot(to.x, to.z) || 1;
       body.knockX = (to.x / flat) * cfg.knock * target.knock;
       body.knockZ = (to.z / flat) * cfg.knock * target.knock;
     }
-    applyDamage(ctx, entity, ctx.player, cfg.damage, { x: et.x, y: et.y + (kind === 'sweep' ? 0.4 : 1.2), z: et.z });
+    applyDamage(ctx, entity, ctx.player, Math.round(cfg.damage * through), point, through < 1);
   }
 
   // Wooden props in the arc of the strike take damage and break at zero hit points.

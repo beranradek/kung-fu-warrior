@@ -400,7 +400,11 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       const state = (): Promise<GameSummary> => s.page.evaluate(() => window.__game!.state());
       const hold = async (key: string, ms: number): Promise<void> => {
         await s.page.keyboard.down(key);
+        const from = (await state()).tick;
         await s.page.waitForTimeout(ms);
+        // A slow machine runs fewer ticks in the same time: wait until the game had most of the time.
+        await s.page.waitForFunction((tick) => window.__game!.state().tick >= tick, from + Math.floor(ms * 0.045), { timeout: 8000 })
+          .catch(() => undefined);
         await s.page.keyboard.up(key);
       };
       const before = await state();
@@ -411,6 +415,16 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       const turned = await state();
       await hold('PageUp', 500);
       const stepped = await state();
+      // X hides the player: the HUD shows the time that is left, and the pause starts to run.
+      // This comes before the attacks: no enemy hurts the player in the rest of the check.
+      const stealthBox = s.page.locator('.hud-stealth');
+      const readyState = await stealthBox.getAttribute('data-state');
+      await hold('KeyX', 120);
+      await s.page.waitForTimeout(400);
+      const hidden = await state();
+      const hiddenState = await stealthBox.getAttribute('data-state');
+      const hiddenShot = await capture(s, `${o.out ?? 'smoke'}-hidden`);
+
       // Weapons: a number key selects one, Tab goes to the next one. The bar at the bottom shows the selected weapon.
       const selectedSlot = (): Promise<string | null> =>
         s.page.locator('.hud-slot.selected').first().getAttribute('data-weapon', { timeout: 2000 }).catch(() => null);
@@ -433,15 +447,6 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       await hold('Enter', 300);
       await hold('KeyG', 200);
       const fought = await state();
-
-      // X hides the player: the HUD shows the time that is left, and the pause starts to run.
-      const stealthBox = s.page.locator('.hud-stealth');
-      const readyState = await stealthBox.getAttribute('data-state');
-      await hold('KeyX', 120);
-      await s.page.waitForTimeout(400);
-      const hidden = await state();
-      const hiddenState = await stealthBox.getAttribute('data-state');
-      const hiddenShot = await capture(s, `${o.out ?? 'smoke'}-hidden`);
 
       // Help: H opens it and stops the game; a click on a key cap and a key press change the key; Escape closes it.
       await s.page.keyboard.press('KeyH');
@@ -517,7 +522,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
         cleared: cleared.status === 'won', from: first.level, to: next.level, nextLevelLoaded: next.level !== first.level,
         healthCarried: next.player.hp === cleared.player.hp,
         scoreCarried: cleared.player.score !== 0 && next.player.score === cleared.player.score, score: next.player.score,
-          hp: next.player.hp, shurikens: next.player.shurikens,
+        hp: next.player.hp, shurikens: next.player.shurikens,
       };
       const consoleErrors = [...s.consoleErrors];
       for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`travel: check "${name}" failed`);

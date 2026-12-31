@@ -1,3 +1,5 @@
+import type { StrikeKind } from './components.ts';
+
 /** Gameplay numbers in one place. Times are in ticks (60 per second), distances in metres. */
 export const Tuning = {
   player: {
@@ -66,6 +68,10 @@ export const Tuning = {
     gravity: 22,
     /** Part of the push speed that stays after one tick. */
     knockFade: 0.86,
+    /** An enemy raises its guard this much outside the range of a strike, and in this arc in front of the player (cosine). */
+    guardMargin: 0.3, guardArc: 0.5,
+    /** Speed of the step to the side in a dodge. */
+    dodgeSpeed: 4,
   },
   /** The player blends with the background: no enemy sees them. `cooldown` runs from the moment of use (5 minutes). */
   stealth: {
@@ -114,6 +120,19 @@ export interface AttackMove {
   ground?: boolean;
 }
 
+/** Guard of an enemy against strikes of the player. */
+export interface EnemyDefence {
+  act: 'block' | 'dodge';
+  /** It stops each N-th strike that it could stop. */
+  every: number;
+  /** Time that the guard is up. */
+  ticks: number;
+  /** Part of the damage that gets through. */
+  through: number;
+  /** Strikes that it stops. All others land as usual. */
+  stops: StrikeKind[];
+}
+
 export interface EnemyKindDef {
   radius: number;
   height: number;
@@ -141,6 +160,7 @@ export interface EnemyKindDef {
   moves?: AttackMove[];
   /** Below this part of its health the enemy gets faster: times are multiplied by `time`, speed by `speed`. */
   rage?: { below: number; time: number; speed: number };
+  defence?: EnemyDefence;
   /** Part of the damage of a thrown star that goes through the armour. */
   starDamage?: number;
 }
@@ -158,6 +178,9 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
   ninja: {
     radius: 0.32, height: 1.72, hp: 60, speed: 5.2, patrolSpeed: 0.75, attackRange: 1.6, hitRange: 2.0, damage: 9,
     windup: 13, recover: 26, stagger: 22, staggerFrom: 1, knock: 1.3, points: 120,
+    // Quick on its feet: only wide or far strikes catch it.
+    defence: { act: 'dodge', every: 2, ticks: 28, through: 0,
+      stops: ['katana', 'nunchaku', 'staff', 'jab', 'cross', 'backfist', 'palms', 'elbow', 'front', 'side'] },
   },
   brute: {
     radius: 0.48, height: 2.05, hp: 240, speed: 2.8, patrolSpeed: 0.5, attackRange: 2.0, hitRange: 2.6, damage: 28,
@@ -166,6 +189,8 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
   brawler: {
     radius: 0.35, height: 1.85, hp: 90, speed: 3.9, patrolSpeed: 1.0, attackRange: 1.25, hitRange: 1.65, damage: 8,
     windup: 14, recover: 16, stagger: 16, staggerFrom: 1, knock: 1, points: 90,
+    // Bare forearms stop bare hands, not a weapon or a kick.
+    defence: { act: 'block', every: 2, ticks: 26, through: 0.25, stops: ['jab', 'cross', 'backfist', 'palms'] },
   },
   archer: {
     radius: 0.35, height: 1.8, hp: 70, speed: 3.0, patrolSpeed: 0.9, attackRange: 15, hitRange: 30, damage: 10,

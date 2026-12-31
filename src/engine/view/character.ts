@@ -12,7 +12,8 @@ import type { HumanoidPalette } from './humanoid.ts';
 export type ClipName =
   | 'idle' | 'walk' | 'run' | 'back' | 'crouch' | 'jump'
   | 'attack' | 'attack2' | 'attack3' | 'attack4' | 'attack5' | 'throw' | 'hit' | 'death'
-  | 'jab' | 'cross' | 'palms' | 'elbow' | 'kickFront' | 'kickRound' | 'kickSweep' | 'kickFly'
+  | 'jab' | 'cross' | 'palms' | 'elbow' | 'backfist' | 'kickFront' | 'kickRound' | 'kickSide' | 'kickSweep' | 'kickFly'
+  | 'ready' | 'block' | 'dodge'
   | 'swing1' | 'swing2' | 'swingSpin'
   | 'staffGuard' | 'staffSwing' | 'staffSlam' | 'staffThrust'
   | 'talk' | 'cower';
@@ -179,7 +180,7 @@ export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipNa
 }
 
 export const ONE_SHOT: ReadonlySet<ClipName> = new Set([
-  'attack', 'attack2', 'attack3', 'attack4', 'attack5', 'throw', 'jump', 'hit', 'death',
+  'attack', 'attack2', 'attack3', 'attack4', 'attack5', 'throw', 'jump', 'hit', 'death', 'block', 'dodge',
 ]);
 
 /** Plays named clips on one character instance, with cross-fades. */

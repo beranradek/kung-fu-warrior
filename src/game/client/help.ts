@@ -1,6 +1,17 @@
 import { COMMANDS, keyLabel, RESERVED_KEYS } from './bindings.ts';
 import type { Bindings, Command } from './bindings.ts';
 
+const LICENSE = 'https://creativecommons.org/licenses/by/3.0/';
+
+function link(text: string, url: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.textContent = text;
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+
 /**
  * Help: a button in the top left corner and a panel with all keys. A click on a key cap, then a key press, changes the key.
  * The game calls `toggle()` for the help key. While the panel is open, the game is paused (`onToggle`).
@@ -53,11 +64,15 @@ export class HelpPanel {
       + 'is a spin that hits all around. Shurikens: Attack throws. Staff (take it from a guard): long reach, the third strike '
       + 'is a thrust. Dead enemies leave '
       + 'health and stars - walk over them. Bare hands: hold Attack for a row - left fist, right fist, '
-      + 'two palms, elbow. Kick (with each weapon): front and roundhouse in turn; from a crouch a sweep; in the air a flying kick. '
+      + 'two palms, elbow. Kick (with each weapon): front, roundhouse and side kick in turn; from a crouch a sweep; in the air a flying kick. '
       + 'Crouch to crawl below low beams. Hide: no enemy sees you for 15 seconds; you can do it again after 5 minutes. '
+      + 'Brawlers block bare hands - kick them or use a weapon. Ninjas step aside: a spin, a thrust or a sweep catches them. '
       + 'Score: a kill gives more points when it takes fewer hits. Villagers are peaceful: each hit on them costs points, a dead '
       + 'villager costs many. When all enemies are down, a door opens - go through it to the next place.';
-    box.append(title, intro, this.rows, this.status, tips, footer);
+    const credits = document.createElement('p');
+    credits.className = 'help-credits';
+    credits.append('Motion data: Open Motion Project by ACCAD/The Ohio State University, ', link('CC BY 3.0', LICENSE), ', modified.');
+    box.append(title, intro, this.rows, this.status, tips, credits, footer);
     this.panel.append(box);
     this.panel.addEventListener('mousedown', (e) => {
       if (e.target === this.panel) this.toggle(false);
