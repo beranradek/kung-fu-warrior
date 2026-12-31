@@ -67,6 +67,19 @@ describe('Key bindings', () => {
     expect(b.keys('stealth')).toEqual(['', 'Numpad0']);
   });
 
+  it('gives the new camera key to saved settings that still have the old defaults, but keeps a choice of the player', () => {
+    const load = (change: Record<string, [string, string]>): Bindings => {
+      const store = memoryStore();
+      store.setItem('kung-fu-warrior.bindings.v2', JSON.stringify({ ...structuredClone(DEFAULT_BINDINGS), ...change }));
+      return new Bindings(store);
+    };
+    const old = load({ crouch: ['ControlLeft', 'KeyC'], view: ['KeyV', ''], jump: ['KeyJ', ''] });
+    expect([old.commandOf('KeyC'), old.commandOf('Comma'), old.commandOf('KeyV'), old.commandOf('KeyJ')])
+      .toEqual(['view', 'crouch', undefined, 'jump']);
+    const chosen = load({ view: ['KeyV', ''] });
+    expect([chosen.commandOf('KeyV'), chosen.commandOf('KeyC')]).toEqual(['view', undefined]);
+  });
+
   it('gives readable key names', () => {
     expect(keyLabel('KeyW')).toBe('W');
     expect(keyLabel('PageUp')).toBe('Page Up');

@@ -52,7 +52,7 @@ export const DEFAULT_BINDINGS: BindingMap = {
   lookDown: ['End', ''],
   lookCentre: ['Delete', ''],
   jump: ['Space', ''],
-  crouch: ['ControlLeft', 'KeyC'],
+  crouch: ['ControlLeft', 'Comma'],
   attack: ['Enter', 'KeyF'],
   kick: ['ShiftRight', 'KeyG'],
   weapon: ['Tab', 'KeyQ'],
@@ -63,10 +63,13 @@ export const DEFAULT_BINDINGS: BindingMap = {
   shuriken: ['Digit4', 'Numpad4'],
   staff: ['Digit5', 'Numpad5'],
   stealth: ['KeyX', 'Numpad0'],
-  view: ['KeyV', ''],
+  view: ['KeyC', ''],
   restart: ['KeyR', ''],
   help: ['KeyH', 'F1'],
 };
+
+/** Defaults of the past. Saved settings that still have all of them get the new ones: V belongs to a common browser extension. */
+const OLD_DEFAULTS: Partial<BindingMap> = { crouch: ['ControlLeft', 'KeyC'], view: ['KeyV', ''] };
 
 const STORAGE_KEY = 'kung-fu-warrior.bindings.v2';
 
@@ -76,7 +79,7 @@ export const RESERVED_KEYS = ['Escape'];
 const KEY_NAMES: Record<string, string> = {
   ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', PageUp: 'Page Up', PageDown: 'Page Down',
   ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', AltLeft: 'Left Alt',
-  AltRight: 'Right Alt', Backslash: '\\', Slash: '/', Period: '.', Comma: ',', Semicolon: ';', Quote: '\'', BracketLeft: '[',
+  AltRight: 'Right Alt', Backslash: '\\', Slash: '/', Period: '.', Comma: 'Comma', Semicolon: ';', Quote: '\'', BracketLeft: '[',
   BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', NumpadEnter: 'Num Enter', Insert: 'Insert', Delete: 'Delete',
 };
 
@@ -107,6 +110,10 @@ export class Bindings {
     this.store = store;
     try {
       const saved = JSON.parse(store?.getItem(STORAGE_KEY) ?? 'null') as Partial<Record<Command, unknown>> | null;
+      const old = Object.entries(OLD_DEFAULTS) as [Command, [string, string]][];
+      if (saved && old.every(([id, keys]) => JSON.stringify(saved[id]) === JSON.stringify(keys))) {
+        for (const [id] of old) delete saved[id];
+      }
       const known = new Set<Command>();
       for (const { id } of COMMANDS) {
         const keys = saved?.[id];

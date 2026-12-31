@@ -24,6 +24,7 @@ export interface GameBridge {
   hud(visible: boolean): void;
   /** `third` = camera behind the player, `first` = first person. */
   view(mode: 'first' | 'third'): void;
+  viewMode(): 'first' | 'third';
   /** Measures `frames` simulation steps and renders. Times are in milliseconds per frame. */
   /** `poseMs` is the part of `stepMs` that puts characters and the camera in their place (feet on the ground, hero pose). */
   perf(frames: number): Promise<{ stepMs: number; poseMs: number; renderMs: number; stats: RenderStats; backend: Backend }>;
@@ -98,6 +99,7 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, clie
     debug: (flags) => view.setDebug(flags),
     hud: (visible) => client.setVisible(visible),
     view: (mode) => view.setThirdPerson(mode === 'third'),
+    viewMode: () => (view.isThirdPerson ? 'third' : 'first'),
     async perf(frames) {
       let stepMs = 0;
       let renderMs = 0;

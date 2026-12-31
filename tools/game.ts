@@ -428,6 +428,16 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       const hiddenState = await stealthBox.getAttribute('data-state');
       const hiddenShot = await capture(s, `${o.out ?? 'smoke'}-hidden`);
 
+      // C puts the camera behind the player and back.
+      const viewMode = (): Promise<string> => s.page.evaluate(() => window.__game!.viewMode());
+      const views = [await viewMode()];
+      await s.page.keyboard.press('KeyC');
+      views.push(await viewMode());
+      await s.page.waitForTimeout(300);
+      const behindShot = await capture(s, `${o.out ?? 'smoke'}-behind`);
+      await s.page.keyboard.press('KeyC');
+      views.push(await viewMode());
+
       // Weapons: a number key selects one, Tab goes to the next one. The bar at the bottom shows the selected weapon.
       const selectedSlot = (): Promise<string | null> =>
         s.page.locator('.hud-slot.selected').first().getAttribute('data-weapon', { timeout: 2000 }).catch(() => null);
@@ -496,6 +506,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
         tabSelectsNextWeapon: stars.player.weapon === 'shuriken' && starsSlot === 'shuriken',
         attackThrowsStar: thrown.player.shurikens < stars.player.shurikens, bareHands: fought.player.weapon === 'fists',
         stealthKeyHides: hidden.player.stealth > 0 && hidden.player.stealthCooldown > hidden.player.stealth,
+        cameraKeySwitchesView: views.join() === 'first,third,first',
         hudShowsStealth: readyState === 'ready' && hiddenState === 'on',
         hudShowsScore: (await s.page.locator('.hud-score').textContent())?.startsWith('SCORE') ?? false,
         helpOpens, helpPausesGame: stillPaused.tick === paused.tick, rebound,
@@ -505,7 +516,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       if (!checks.loopRuns) consoleErrors.push('smoke: the real-time loop did not advance');
       if (!checks.inputWorks) consoleErrors.push('smoke: keyboard input did not move the player');
       for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`smoke: check "${name}" failed`);
-      const shots = [shot, hiddenShot, helpShot];
+      const shots = [shot, hiddenShot, behindShot, helpShot];
       return { backend: await s.page.evaluate(() => window.__game!.backend), checks, state: after, shots, consoleErrors };
     } finally {
       await closeSession(s);

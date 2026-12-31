@@ -128,6 +128,12 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - The bot does not crouch and cannot go around low walls: it clears courtyard, shrine, stairs and ramparts. Each level has a test
   that walks the way to its exit with scripted input.
 
+## Browser extensions with keys (2026-12-31)
+
+- Vimium listens on `window` before the page exists, so the game cannot stop its keys. With the default keys of Vimium these game
+  keys collide: X (closes the tab), R (loads the page again), F, G, H, D, the digits, and W together with Shift (moves the tab).
+  Cure for the player: add the address of the game to the excluded URLs of Vimium. Keys that do not collide: C, Q, E, S, A, comma, arrows, Enter, Tab.
+
 ## Slopes, stairs and the rock levels (2026-12-28)
 
 - Stairs are a `StairsDef`, not boxes: the physics has one smooth slope, the view draws the steps. `from` is the lower end; the

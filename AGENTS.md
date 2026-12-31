@@ -113,8 +113,9 @@ flowchart LR
 ### Build & test commands
 
 - `npm run dev` - play in the browser with the keyboard only (H = help with all keys and key settings; arrows move and turn,
-  Page Up / Page Down step aside, Enter or F attack, G kick, 1-5 weapon (bare hands, katana, nunchaku, shurikens, staff after you take one), Q or Tab next
-  weapon, Space jump, Ctrl or C crouch, V camera behind the player, X hide from the enemies for 15 s, R restart). The mouse is optional (click the canvas: look, LMB attack, RMB kick, wheel weapon)
+  Page Up / Page Down step aside, Enter or F attack, G kick, 1-5 weapon (bare hands, katana, nunchaku, shurikens, staff after you
+  take one), Q or Tab next weapon, Space jump, Ctrl or comma crouch, C camera behind the player, X hide from the enemies for 15 s,
+  R restart). The mouse is optional (click the canvas: look, LMB attack, RMB kick, wheel weapon)
 - `npm run check` - type-check + lint + tests (run before each hand-over)
 - `npm run build` - production build
 - `npm run game -- help` - agent control CLI
