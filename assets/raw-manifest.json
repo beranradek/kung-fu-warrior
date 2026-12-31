@@ -137,6 +137,16 @@
    "sha256": "d0f60579dbc2ebc260d75e1b14c22c1fe8a53b88e39d0e82c0fde93446f9d999"
   },
   {
+   "path": "meshy/hero-elder/rig.glb",
+   "bytes": 6071936,
+   "sha256": "5c0e574f8e84d4c45c189c4e5137aff4d80effcb381071dde4081e3e776c7dd8"
+  },
+  {
+   "path": "meshy/hero-elder/tasks.json",
+   "bytes": 7905,
+   "sha256": "451da4b86b99e2decbd90daae0921ad6aacf2f2ad17072cf3c4c365f916ab8ca"
+  },
+  {
    "path": "meshy/hero-kungfu/anim.glb",
    "bytes": 5782508,
    "sha256": "493cfec539dc870f71f4918fab1dcfef7d8eb9da9ef72a98d3caa41671b027bd"
@@ -277,6 +287,16 @@
    "sha256": "b30b505fd219449a84c3ecea9ef31c448760e63f719273a90353a445304ca529"
   },
   {
+   "path": "meshy/props/dragon-fountain/model.glb",
+   "bytes": 6249416,
+   "sha256": "049dfdafc0e9826120337202156bb518cfface1d96da0c70e68538a5da47df9b"
+  },
+  {
+   "path": "meshy/props/dragon-fountain/tasks.json",
+   "bytes": 2644,
+   "sha256": "3ee05180a939724d7b2ca278d68be2b256f10cc1ee99ad8dc4b6c6a72ef2e7ae"
+  },
+  {
    "path": "meshy/props/guardian-statue/model.glb",
    "bytes": 6738048,
    "sha256": "feca7652077c9bd58a0a56f05b3255aa94e0169dea3495551eaddc99db14b070"
@@ -347,6 +367,56 @@
    "sha256": "d51fb9839aa1d3e9ab552a8e6b665e23f7f1df554ea6e5c9ae39e6926707fbab"
   },
   {
+   "path": "meshy/props/statue-crane/model.glb",
+   "bytes": 5522820,
+   "sha256": "19cab32dcefd5f9e79d2332af70c00df91e99e43335c5509e0e279dc819adb80"
+  },
+  {
+   "path": "meshy/props/statue-crane/tasks.json",
+   "bytes": 2545,
+   "sha256": "ef3a540dee02d23078dd0d803dc02764e4e7abb577d9e5509f503061680029df"
+  },
+  {
+   "path": "meshy/props/statue-dragon/model.glb",
+   "bytes": 6332524,
+   "sha256": "b08b4b04e6cf402f6653ae7190257d03acff77b3760b8a288b52ef5f223fe1df"
+  },
+  {
+   "path": "meshy/props/statue-dragon/tasks.json",
+   "bytes": 2604,
+   "sha256": "4285eaa13736d5cbb7dbed9c3ee301d14c60f62742996d8984f2d00c8741928a"
+  },
+  {
+   "path": "meshy/props/statue-fox/model.glb",
+   "bytes": 5347200,
+   "sha256": "7f0dd34ab5a14db491e9dcb6f90931acf720d44125463aab257303d772ad6816"
+  },
+  {
+   "path": "meshy/props/statue-fox/tasks.json",
+   "bytes": 2597,
+   "sha256": "681e3ce497dafee909c0bfb1be0ae203ebf35b00859d8e346107e26da085e53f"
+  },
+  {
+   "path": "meshy/props/statue-monk/model.glb",
+   "bytes": 5725524,
+   "sha256": "9fe0b7c5169f7e1180fc7b9c5278750823cf430f1cacf8bfb327c3d87275b160"
+  },
+  {
+   "path": "meshy/props/statue-monk/tasks.json",
+   "bytes": 2590,
+   "sha256": "30443e82630ac7ee74a3b6ba65b2caa56fc508df280ab9448f204ac2e33c890e"
+  },
+  {
+   "path": "meshy/props/statue-swordsman/model.glb",
+   "bytes": 5769920,
+   "sha256": "f78eab0ebcc47f51bb0dcbe1e85b8d03f9393567fddbe0b6433fb18c4e315f11"
+  },
+  {
+   "path": "meshy/props/statue-swordsman/tasks.json",
+   "bytes": 2622,
+   "sha256": "e38d05a573bf433b0f1add2aeb363439845578bd91a655c0826b04e9831df6a7"
+  },
+  {
    "path": "meshy/props/stone-blocks/model.glb",
    "bytes": 6018932,
    "sha256": "3a5a53a911a996bb82e791ac195b5bca57e77e0ccb9b29694b2cc5dafb4e3ee5"
@@ -375,6 +445,76 @@
    "path": "meshy/props/training-dummy/tasks.json",
    "bytes": 2545,
    "sha256": "45e1d170fa1888223ee693168aa20ae8b61bd555a6d38c34ccf0e741b4289265"
+  },
+  {
+   "path": "meshy/shogun/anim.glb",
+   "bytes": 5818668,
+   "sha256": "c1979d0e7d1961231fb6344c59e3217f193f22b130b7549ce6f32fae3e1aea76"
+  },
+  {
+   "path": "meshy/shogun/rig.glb",
+   "bytes": 5906076,
+   "sha256": "ac0c050cfad8ca4559d28a8d641e9b9e7934d1b52a383789511f6cdb452366e4"
+  },
+  {
+   "path": "meshy/shogun/tasks.json",
+   "bytes": 9159,
+   "sha256": "d3b2cdfe37556511ca6e75b59ac96f9f93aed41994a0d16eb2d7234cf864cfee"
+  },
+  {
+   "path": "meshy/villager-elder/anim.glb",
+   "bytes": 5462448,
+   "sha256": "7921869304265ca7ad181e13c24628c8809894b2700eb9170708f853f63d7860"
+  },
+  {
+   "path": "meshy/villager-elder/rig.glb",
+   "bytes": 5505488,
+   "sha256": "0393e20e322c2477180ed6072d8490a901089e97b563d4182fe75bd76a7ba4ca"
+  },
+  {
+   "path": "meshy/villager-elder/tasks.json",
+   "bytes": 8987,
+   "sha256": "5d510150c2a4184af8e2e2b7eb5134041128b6a8a8c8df2fb491fa49f4ce5f4b"
+  },
+  {
+   "path": "meshy/villager-farmer/anim.glb",
+   "bytes": 5875176,
+   "sha256": "1fea30120dc410e635dfa872b44baa10b6e67edaa96a1fddac25db454174d503"
+  },
+  {
+   "path": "meshy/villager-farmer/rig.glb",
+   "bytes": 5858572,
+   "sha256": "5bda793bc7858c09077af5cbbcd526fc8cceacae984738381f63b5c6476725ff"
+  },
+  {
+   "path": "meshy/villager-farmer/tasks.json",
+   "bytes": 8981,
+   "sha256": "e1fbf5c28e6ea138f75edde7d4c3df46a17d9f25f57a2173e889996b9f3b04e5"
+  },
+  {
+   "path": "meshy/villager-woman/anim.glb",
+   "bytes": 5689332,
+   "sha256": "cb1b62b5cc440956093c4ca66678909672f223cb4ebabd235552948d0ee8ff98"
+  },
+  {
+   "path": "meshy/villager-woman/rig.glb",
+   "bytes": 5688024,
+   "sha256": "7065a4b3b9b1341145d8930fe5b9133709e6df9510ec29f718b277b14b4f9d50"
+  },
+  {
+   "path": "meshy/villager-woman/tasks.json",
+   "bytes": 8997,
+   "sha256": "a4876b1187ab019076a78349115d49eab637c79d1c0a81c3e2ed193655955a1b"
+  },
+  {
+   "path": "meshy/villager-worker/rig.glb",
+   "bytes": 5667936,
+   "sha256": "570859cb3e16965d9f23288a6c66c9e1be6ea1ea81acf46f6640de3d47d84541"
+  },
+  {
+   "path": "meshy/villager-worker/tasks.json",
+   "bytes": 7676,
+   "sha256": "154a46a6d051e1feb03d5a3e2401c3529460187a13bf3bc57fb053854a25a6f4"
   }
  ]
 }

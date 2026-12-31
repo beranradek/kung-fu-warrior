@@ -326,6 +326,29 @@ describe("cli", () => {
   });
 });
 
+describe("task limit", () => {
+  it("sends a create call again when the plan allows no more tasks (429): the refused call cost nothing", async () => {
+    const outRoot = mkdtempSync(join(tmpdir(), "meshy-limit-"));
+    try {
+      const calls: Call[] = [];
+      const sleeps: number[] = [];
+      const inner = fakeMeshy(calls);
+      let refused = 0;
+      const deps: Deps = {
+        fetch: async (url, init) => (init?.method === "POST" && refused++ < 2
+          ? jsonResponse(429, { code: "pending_task_limit_reached", message: "NoMorePendingTasks" }) : inner(url, init)),
+        env: { MESHY_API_KEY: KEY }, outRoot, log: () => undefined, sleep: async (ms) => void sleeps.push(ms), now: () => 0,
+      };
+      const result = await runCli(["prop", "--name", "pot", "--prompt", "a pot", "--no-pbr", "--yes"], deps);
+      expect(result.exitCode).toBe(0);
+      expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+      expect(sleeps.slice(0, 2)).toEqual([15_000, 15_000]);
+    } finally {
+      rmSync(outRoot, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("prop", () => {
   const propDir = (): string => join(outRoot, "props", "katana");
 
@@ -343,7 +366,7 @@ describe("prop", () => {
         body: {
           prompt: "katana sword, stylized game prop",
           ai_model: "meshy-t2.5",
-          texture_model: "meshy-n1",
+          texture_model: "meshy-7",
           enable_pbr: true,
           target_polycount: 8000,
           target_formats: ["glb"],

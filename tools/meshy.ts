@@ -16,6 +16,8 @@ const DEFAULT_RETRY_AFTER_S = 5;
 const MAX_RETRY_AFTER_S = 60;
 const API_TIMEOUT_MS = 60_000;
 const DOWNLOAD_TIMEOUT_MS = 600_000;
+/** The plan allows a small number of tasks at the same time (HTTP 429). A refused create call costs nothing, so it is sent again. */
+const TASK_LIMIT_WAIT_S = 15;
 const MAX_CLIPS = 10;
 const MAX_PROMPT_CHARS = 800;
 const FINAL_STATUSES: readonly string[] = ["SUCCEEDED", "FAILED", "CANCELED"];
@@ -265,8 +267,11 @@ export function imageToDataUri(image: string): string {
 function modelBody(input: CharacterInput, resolveImage: (image: string) => string): JsonObject {
   const source: JsonObject = input.image !== undefined ? { image_url: resolveImage(input.image) } : { prompt: input.prompt ?? "" };
   const body: JsonObject = { ...source, ai_model: "meshy-t2.5", texture_model: "meshy-n1" };
-  if (input.kind === "prop") body.enable_pbr = input.pbr ?? true;
-  else body.pose_mode = "a-pose";
+  if (input.kind === "prop") {
+    body.enable_pbr = input.pbr ?? true;
+    // meshy-n1 makes colour textures only; it refuses `enable_pbr`.
+    if (body.enable_pbr) body.texture_model = "meshy-7";
+  } else body.pose_mode = "a-pose";
   body.target_polycount = input.polycount;
   body.target_formats = ["glb"];
   return body;
@@ -460,11 +465,14 @@ async function createStep(ctx: RunContext, step: StepName): Promise<void> {
   } catch (err) {
     if (!(err instanceof MeshyHttpError) || err.status >= 500) throw new CreateUnknownError(step, endpoint, errorMessage(err));
     delete state.steps[step];
-    throw err;
+    if (err.status !== 429 || deps.now() + TASK_LIMIT_WAIT_S * 1000 > ctx.deadline) throw err;
+    deps.log(`[${step}] too many tasks run now, will try again in ${TASK_LIMIT_WAIT_S} s`);
   } finally {
     saveState(deps.outRoot, state);
   }
-  deps.log(`[${step}] task ${state.steps[step]?.id ?? ""} stored in tasks.json`);
+  const id = state.steps[step]?.id;
+  if (id) deps.log(`[${step}] task ${id} stored in tasks.json`);
+  else await deps.sleep(TASK_LIMIT_WAIT_S * 1000);
 }
 
 function isTransient(err: unknown): boolean {
