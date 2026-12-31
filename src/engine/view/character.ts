@@ -18,6 +18,7 @@ export type ClipName =
   | 'look' | 'taunt' | 'bow'
   | 'swing1' | 'swing2' | 'swingSpin'
   | 'staffGuard' | 'staffSwing' | 'staffSlam' | 'staffThrust'
+  | 'cleave' | 'whirl' | 'rise'
   | 'talk' | 'cower';
 
 /**

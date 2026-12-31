@@ -66,15 +66,19 @@ export class HelpPanel {
     footer.append(reset, close);
     const tips = document.createElement('p');
     tips.className = 'help-tips';
-    tips.textContent = 'One weapon at a time (bar at the bottom). Katana: strong cuts. Nunchaku: fast, wide strikes, each fourth '
-      + 'is a spin that hits all around. Shurikens: Attack throws. Staff (take it from a guard): long reach, the third strike '
-      + 'is a thrust. Dead enemies leave '
+    tips.textContent = 'One weapon at a time (bar at the bottom). Katana: strong cuts, each fourth is a heavy one in two hands. '
+      + 'Nunchaku: fast, wide strikes, each fourth is a spin that hits all around. Shurikens: Attack throws. Staff (take it from a '
+      + 'guard): long reach, the third strike is a thrust, the sixth a full turn that hits all around. Attack out of a run (katana, '
+      + 'staff): a strike that reaches far. Attack in a jump: a strong strike down. '
+      + 'Block (hold): it takes a part of the damage from the front - most of it with the staff and the katana, less with bare hands. '
+      + 'Block just before the strike lands: no damage, and a light enemy loses its balance. '
+      + 'Only the katana, nunchaku and staff stop arrows. Dead enemies leave '
       + 'health and stars - walk over them. Bare hands: hold Attack for a row - left fist, right fist, '
       + 'two palms, elbow; then backfist, right fist, hook, uppercut. Kick (with each weapon): front, roundhouse, side, crescent, axe '
       + 'and back kick in turn; from a crouch a sweep; in the air a flying kick. '
       + 'Crouch to crawl below low beams. Hide: no enemy sees you for 15 seconds; you can do it again after 5 minutes. '
       + 'Brawlers block bare hands and some straight kicks - use round kicks or a weapon. Ninjas step aside and duck: a spin, a '
-      + 'thrust, a sweep, an uppercut or a back kick catches them. '
+      + 'thrust, a strike out of a run, a sweep, an uppercut or a back kick catches them. '
       + 'Score: a kill gives more points when it takes fewer hits. Villagers are peaceful: each hit on them costs points, a dead '
       + 'villager costs many. When all enemies are down, a door opens - go through it to the next place.';
     const credits = document.createElement('p');

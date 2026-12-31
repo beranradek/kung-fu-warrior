@@ -9,6 +9,7 @@ import type { GameEvent } from './events.ts';
 import type { BlockerDef, LevelDef, StairsDef } from './level.ts';
 import { stairsColliders, stairsShape } from './stairs.ts';
 import { applyDamage } from './systems/damage.ts';
+import { blockSystem } from './systems/block.ts';
 import { allEnemiesDead, enemySystem } from './systems/enemy.ts';
 import { createPickup, pickupSystem } from './systems/pickup.ts';
 import { meleeSystem, playerMoveSystem, projectileSystem, throwSystem } from './systems/player.ts';
@@ -33,7 +34,7 @@ export interface GameSummary {
   /** True when the door to the next level is open. */
   exitOpen: boolean;
   player: { x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shurikens: number; grounded: boolean; crouch: number;
-    weapon: string; staff: boolean; score: number;
+    weapon: string; staff: boolean; block: number; score: number;
     /** Ticks that the player stays hidden, and ticks until the player can hide again. */
     stealth: number; stealthCooldown: number;
   };
@@ -48,7 +49,7 @@ export interface GameSummary {
 }
 
 const SYSTEMS: readonly System[] = [
-  stealthSystem, playerMoveSystem, meleeSystem, throwSystem, enemySystem, projectileSystem, villagerSystem, pickupSystem,
+  stealthSystem, blockSystem, playerMoveSystem, meleeSystem, throwSystem, enemySystem, projectileSystem, villagerSystem, pickupSystem,
 ];
 
 /**
@@ -205,7 +206,7 @@ export class Game implements GameContext {
       player: {
         x: round(t.x), y: round(t.y), z: round(t.z), yaw: round(t.yaw), pitch: round(t.pitch),
         hp: this.world.need(this.player, CHealth).hp, shurikens: p.shurikens, grounded: p.grounded, crouch: round(p.crouch),
-        weapon: p.weapon, staff: p.staff, score: p.score, stealth: p.stealth, stealthCooldown: p.stealthCooldown,
+        weapon: p.weapon, staff: p.staff, block: p.block, score: p.score, stealth: p.stealth, stealthCooldown: p.stealthCooldown,
       },
       boss,
       villagers,
@@ -231,7 +232,8 @@ export class Game implements GameContext {
     this.world.add(e, CPlayer, {
       velY: 0, grounded: false, meleeCooldown: 0, meleeHitIn: -1, throwCooldown: 0, crouch: 0,
       shurikens: carried.shurikens ?? Tuning.player.shurikens, staff: carried.staff ?? false,
-      strike: 'katana', weapon: 'katana', combo: 0, comboTicks: 10000, kicks: 0,
+      strike: 'katana', strikeWeapon: 'katana', block: 0, parryRest: 0, air: 0, run: 0,
+      weapon: 'katana', combo: 0, comboTicks: 10000, kicks: 0,
       score: carried.score ?? 0, stealth: 0, stealthCooldown: carried.stealthCooldown ?? 0,
     });
     this.world.add(e, CHealth, { hp: Math.min(Tuning.player.hp, carried.hp ?? Tuning.player.hp), max: Tuning.player.hp });

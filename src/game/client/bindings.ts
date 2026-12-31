@@ -1,7 +1,7 @@
 /** Things the player can do with a key. */
 export type Command =
   | 'forward' | 'back' | 'turnLeft' | 'turnRight' | 'strafeLeft' | 'strafeRight' | 'lookUp' | 'lookDown' | 'lookCentre'
-  | 'jump' | 'crouch' | 'attack' | 'kick' | 'weapon' | 'weaponBack' | 'fists' | 'katana' | 'nunchaku' | 'shuriken' | 'staff'
+  | 'jump' | 'crouch' | 'attack' | 'kick' | 'block' | 'weapon' | 'weaponBack' | 'fists' | 'katana' | 'nunchaku' | 'shuriken' | 'staff'
   | 'stealth' | 'view' | 'restart' | 'help';
 
 export interface CommandInfo {
@@ -25,6 +25,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: 'lookCentre', label: 'Look straight', group: 'Move' },
   { id: 'attack', label: 'Attack / throw', group: 'Fight' },
   { id: 'kick', label: 'Kick', group: 'Fight' },
+  { id: 'block', label: 'Block (hold)', group: 'Fight' },
   { id: 'weapon', label: 'Next weapon', group: 'Fight' },
   { id: 'weaponBack', label: 'Weapon before', group: 'Fight' },
   { id: 'fists', label: 'Bare hands', group: 'Fight' },
@@ -55,6 +56,7 @@ export const DEFAULT_BINDINGS: BindingMap = {
   crouch: ['ControlLeft', 'Comma'],
   attack: ['Enter', 'KeyF'],
   kick: ['ShiftRight', 'KeyG'],
+  block: ['Period', 'Insert'],
   weapon: ['Tab', 'KeyQ'],
   weaponBack: ['Backslash', 'KeyE'],
   fists: ['Digit1', 'Numpad1'],

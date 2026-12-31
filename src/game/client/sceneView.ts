@@ -399,6 +399,7 @@ export class SceneView {
       this.doorLeaves.forEach((leaf, i) => (leaf.position.x = leaf.userData.shut + (i === 0 ? -1 : 1) * leaf.userData.width * 0.96 * k));
     }
     this.viewModel.setWeapon(pv.weapon);
+    this.viewModel.setBlock(pv.block > 0);
     this.attack.weapon = pv.weapon;
     this.motion.advance(dt, this.game.status === 'dead');
     this.viewModel.advance(dt, pv.shurikens);
@@ -527,7 +528,7 @@ export class SceneView {
   private onEvent(event: GameEvent): void {
     switch (event.type) {
       case 'melee-swing':
-        this.viewModel.swing(event.strike);
+        this.viewModel.swing(event.strike, event.weapon);
         if (event.strike === 'sweep') this.dustAt(this.game.player, 0.8);
         break;
       case 'enemy-state': {
@@ -547,8 +548,11 @@ export class SceneView {
         break;
       case 'damage': {
         if (event.target === this.game.player) {
-          this.motion.hit();
-          this.hero?.hit();
+          // A block takes the push.
+          if (!event.blocked) {
+            this.motion.hit();
+            this.hero?.hit();
+          }
           this.onPlayerDamage?.();
         } else if (!event.blocked) this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
@@ -578,6 +582,19 @@ export class SceneView {
         const t = this.game.world.need(this.game.player, CTransform);
         const flat = Math.hypot(t.x - event.point.x, t.z - event.point.z) || 1;
         this.effects.guardHit(event.point.x, event.point.y, event.point.z, (t.x - event.point.x) / flat, (t.z - event.point.z) / flat);
+        break;
+      }
+      case 'player-blocked': {
+        this.viewModel.joltBlock();
+        const t = this.game.world.need(this.game.player, CTransform);
+        const from = this.game.world.get(event.source, CTransform) ?? t;
+        const flat = Math.hypot(from.x - t.x, from.z - t.z) || 1;
+        const [dx, dz] = [(from.x - t.x) / flat, (from.z - t.z) / flat];
+        const [x, y, z] = [t.x + dx * 0.62, t.y + 1.42 - 0.6 * this.motion.crouch, t.z + dz * 0.62];
+        // Steel gives sparks, a parry more of them; wood and arms give a puff.
+        if (event.weapon === 'katana' || event.parry) this.effects.sparkBurst(x, y, z, -dx, 0.3, -dz);
+        if (event.parry) this.effects.sparkBurst(x, y, z, dx, 0.6, dz);
+        else this.effects.guardHit(t.x, y - 0.2, t.z, dx, dz);
         break;
       }
       case 'slam': {
@@ -889,7 +906,8 @@ export class SceneView {
     this.attack.seconds = this.viewModel.strikeSeconds;
     this.attack.shown = this.viewModel.shownWeapon;
     this.attack.holder = this.viewModel.nunchakuHolder;
-    this.attack.both = this.viewModel.nunchakuBoth;
+    this.attack.both = this.viewModel.bothHands;
+    this.attack.block = this.viewModel.block;
     this.attack.throw = this.viewModel.throwProgress;
     this.attack.ammo = ammo;
   }

@@ -11,6 +11,9 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] More moves with the weapons: heavy fourth cut of the katana, full turn of the staff, far strike out of a run, strike
+  down from a jump; block with each weapon (key `.` or Insert) with a parry at the right moment
+  ([plan](2026-12-31-look-and-moves/plan.md))
 - [x] [DONE 100%] Dead enemies and villagers fall without muscles: direction and force of the strike, stairs and walls count, weapons
   fall out of the hands; blades leave marks on wood, plaster and stone; dust (spray on wet ground) for strikes, falls and landings
 - [x] [DONE 100%] 16 more motion capture clips: hook, uppercut, crescent, axe and back kick of the hero; brawlers block in three ways and

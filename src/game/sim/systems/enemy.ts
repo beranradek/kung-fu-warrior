@@ -7,7 +7,8 @@ import type { GameContext, System } from '../context.ts';
 import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts';
 import { enemyKind, Tuning } from '../tuning.ts';
 import type { AttackMove, EnemyKindDef } from '../tuning.ts';
-import { applyDamage, losePlayer, setEnemyState } from './damage.ts';
+import { hurtPlayer } from './block.ts';
+import { losePlayer, setEnemyState } from './damage.ts';
 
 /**
  * Enemy state machine:
@@ -96,14 +97,15 @@ export const enemySystem: System = (ctx) => {
         if (move?.lunge && enemy.stateTicks > windup - move.lunge.ticks) speed = move.lunge.speed;
         else if (!hidden) t.yaw = yawTowards(t, pt);
         if (enemy.stateTicks >= windup) {
+          // First the state: a parry of the player changes it to a stagger.
+          setEnemyState(ctx, entity, 'recover');
           if (kind.arrowSpeed !== undefined) {
             if (playerAlive) shootArrow(ctx, entity, t, pt, kind.arrowSpeed, kind.damage, crouch);
           } else if (move) {
             landMove(ctx, entity, t, pt, move, playerAlive && !(move.ground && !grounded));
           } else if (playerAlive && dist <= kind.hitRange && Math.abs(pt.y - t.y) < 1.5) {
-            applyDamage(ctx, ctx.player, entity, kind.damage, { x: pt.x, y: pt.y + 1.3, z: pt.z });
+            hurtPlayer(ctx, entity, kind.damage, { x: pt.x, y: pt.y + 1.3, z: pt.z }, 'strike');
           }
-          setEnemyState(ctx, entity, 'recover');
         }
         break;
       }
@@ -158,7 +160,7 @@ function landMove(ctx: GameContext, entity: Entity, t: Transform, player: Transf
   if (!canHit || dist > move.hitRange || Math.abs(player.y - t.y) >= 1.5) return;
   const facing = dist < 0.5 ? 1 : (-Math.sin(t.yaw) * dx - Math.cos(t.yaw) * dz) / dist;
   if (!move.ground && facing < MOVE_ARC) return;
-  applyDamage(ctx, ctx.player, entity, move.damage, { x: player.x, y: player.y + 1.3, z: player.z });
+  hurtPlayer(ctx, entity, move.damage, { x: player.x, y: player.y + 1.3, z: player.z }, move.ground ? 'ground' : 'strike');
 }
 
 /** Arrow from the bow of an enemy to the chest of the player. The aim goes up a little to make up for the fall. */

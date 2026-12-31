@@ -119,6 +119,7 @@ export function botAction(game: Game): ActionFrame {
     pitch,
     jump: dodge || (!inRange && game.tick % 70 === 0),
     crouch: false,
+    block: false,
     stealth: false,
     attack: stars ? game.tick % 30 === 0 : inRange,
     kick: false,

@@ -21,6 +21,8 @@ export interface ActionFrame {
   attack: boolean;
   /** Kick. It works with each weapon. */
   kick: boolean;
+  /** Held: the player holds the weapon (or the forearms) in the way of a strike. No attack is possible at the same time. */
+  block: boolean;
   /** Hide from the enemies for some seconds (`Tuning.stealth`). */
   stealth: boolean;
   /** Selected weapon. Absolute like the look angles. */
@@ -28,5 +30,6 @@ export interface ActionFrame {
 }
 
 export const idleAction = (yaw = 0, pitch = 0): ActionFrame => ({
-  moveX: 0, moveZ: 0, yaw, pitch, jump: false, crouch: false, attack: false, kick: false, stealth: false, weapon: 'katana',
+  moveX: 0, moveZ: 0, yaw, pitch, jump: false, crouch: false, attack: false, kick: false, block: false, stealth: false,
+  weapon: 'katana',
 });

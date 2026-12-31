@@ -1,15 +1,19 @@
-import type { Entity, RayHit } from '../../../engine/sim/index.ts';
+import type { Entity, RayHit, Vec3 } from '../../../engine/sim/index.ts';
 import { clamp, Layer, lookDirection, TICK_DT } from '../../../engine/sim/index.ts';
 import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, transform } from '../components.ts';
 import type { Player, StrikeKind, Transform } from '../components.ts';
 import { scratch } from '../context.ts';
+import type { ActionFrame, Weapon } from '../actions.ts';
 import type { GameContext, System } from '../context.ts';
 import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts';
 import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
+import { hurtPlayer } from './block.ts';
 import { applyDamage } from './damage.ts';
 import { activeGuard, raiseGuards, throughGuard } from './defence.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.05;
+/** Direction of the end of the strike down from a jump. */
+const PLUNGE_PITCH = -0.75;
 
 /** Walk, jump and gravity of the player through the kinematic character controller. */
 export const playerMoveSystem: System = (ctx, action) => {
@@ -50,13 +54,20 @@ export const playerMoveSystem: System = (ctx, action) => {
   // A slope or stairs slow the player down, uphill more than downhill.
   const ground = updateGround(ctx.world, ctx.physics, ctx.player, t.x, t.y, t.z);
   const slope = p.grounded ? slopeSpeed(gradeAlong(ground, wishX, wishZ)) : 1;
-  const speed = cfg.speed * (1 + (cfg.crouchSpeed - 1) * p.crouch) * slope;
+  p.air = p.grounded ? 0 : p.air + 1;
+  const speed = (p.block > 0 ? Tuning.block.speed : 1) * cfg.speed * (1 + (cfg.crouchSpeed - 1) * p.crouch) * slope;
 
   const delta = scratch.a;
   delta.x = wishX * speed * TICK_DT;
   delta.y = verticalStep(ground, t.y, cfg.radius, p.grounded, p.velY, TICK_DT);
   delta.z = wishZ * speed * TICK_DT;
+  const { x, z } = t;
+  const way = Math.hypot(delta.x, delta.z);
   p.grounded = ctx.physics.moveCharacter(ctx.player, delta, t);
+  // A run into a wall or into an enemy is no run.
+  const runs = alive && p.block === 0 && p.air < Tuning.plunge.air && p.crouch < 0.5 && action.moveZ > Tuning.dash.speed
+    && Math.hypot(t.x - x, t.z - z) > way * 0.6;
+  p.run = runs ? p.run + 1 : 0;
   if (p.grounded && p.velY < 0) p.velY = 0;
 };
 
@@ -90,11 +101,23 @@ interface StrikeDef {
   knock: number;
 }
 
-function strikeDef(kind: StrikeKind): StrikeDef {
-  const { katana, fists, kick, nunchaku, staff } = Tuning;
+function strikeDef(kind: StrikeKind, weapon: Weapon): StrikeDef {
+  const { katana, fists, kick, nunchaku, staff, dash, plunge } = Tuning;
   switch (kind) {
     case 'katana':
-      return { ...katana, knock: 0 };
+      return katana;
+    case 'cleave':
+      return Tuning.cleave;
+    case 'dash': {
+      const own = weapon === 'staff' ? staff : katana;
+      return { ...dash, damage: weapon === 'staff' ? dash.staffDamage : dash.damage, range: own.range + dash.extraRange };
+    }
+    case 'plunge': {
+      const own = weapon === 'staff' || weapon === 'nunchaku' ? weapon : 'katana';
+      return { ...plunge, damage: plunge.damage[own], range: Tuning[own].range + plunge.extraRange };
+    }
+    case 'whirl':
+      return { ...staff, ...Tuning.whirl, halfAngleCos: -1 };
     case 'nunchaku':
       return nunchaku;
     case 'spin':
@@ -130,19 +153,39 @@ function strikeDef(kind: StrikeKind): StrikeDef {
 
 /** Rows of hand strikes, used in turn in a fight without a pause. The last strike of a row is its finisher. */
 const HAND_ROWS: StrikeKind[][] = [['jab', 'cross', 'palms', 'elbow'], ['backfist', 'cross', 'hook', 'uppercut']];
+const CUT_ROW: StrikeKind[] = ['katana', 'katana', 'katana', 'cleave'];
+const NUNCHAKU_ROW: StrikeKind[] = ['nunchaku', 'nunchaku', 'nunchaku', 'spin'];
+const STAFF_ROW: StrikeKind[] = ['staff', 'staff', 'thrust', 'staff', 'staff', 'whirl'];
 const KICK_ROW: StrikeKind[] = ['front', 'roundhouse', 'side', 'crescent', 'axe', 'back'];
 
-/** Place of the next strike in a row of `length` strikes. A pause longer than `pause` ticks starts the row again. */
-function nextInRow(p: Player, length: number, pause: number): number {
+/** Next strike of a row. A pause longer than `pause` ticks starts the row again. */
+function nextInRow(p: Player, row: readonly StrikeKind[], pause: number): StrikeKind {
   if (p.comboTicks > pause) p.combo = 0;
   p.combo++;
   p.comboTicks = 0;
-  return (p.combo - 1) % length;
+  return row[(p.combo - 1) % row.length]!;
+}
+
+/** The strike of the selected weapon: a strike down from a jump, a far strike out of a run, or the next one of the row. */
+function weaponStrike(p: Player, action: ActionFrame): StrikeKind {
+  if (p.weapon === 'fists') return nextInRow(p, HAND_ROWS.flat(), Tuning.fists.comboTicks);
+  if (p.air >= Tuning.plunge.air) {
+    p.combo = 0;
+    return 'plunge';
+  }
+  if (p.weapon === 'nunchaku') return nextInRow(p, NUNCHAKU_ROW, Tuning.nunchaku.comboTicks);
+  const pause = p.weapon === 'staff' ? Tuning.staff.comboTicks : Tuning.katana.comboTicks;
+  if (p.comboTicks > pause && p.run >= Tuning.dash.run && action.moveZ > Tuning.dash.speed) {
+    p.combo = 0;
+    p.comboTicks = 0;
+    return 'dash';
+  }
+  return nextInRow(p, p.weapon === 'staff' ? STAFF_ROW : CUT_ROW, pause);
 }
 
 /**
- * Close attacks of the player with the selected weapon: hand strikes in a row with a finisher, katana cut, nunchaku strikes
- * with a spin, staff strikes with a thrust, and kicks (with each weapon). A strike hits after its wind-up.
+ * Close attacks of the player with the selected weapon (`weaponStrike`), and kicks (with each weapon). A strike hits after
+ * its wind-up. While the block is up there is no attack.
  * With `shuriken` the attack is a throw (`throwSystem`).
  */
 export const meleeSystem: System = (ctx, action) => {
@@ -159,31 +202,25 @@ export const meleeSystem: System = (ctx, action) => {
   }
   const attack = action.attack && p.weapon !== 'shuriken';
 
-  if (p.meleeCooldown === 0 && (action.kick || attack)) {
-    let kind: StrikeKind = 'katana';
+  if (p.meleeCooldown === 0 && p.block === 0 && (action.kick || attack)) {
+    let kind: StrikeKind;
     if (action.kick) {
       kind = !p.grounded ? 'flying' : p.crouch > 0.5 ? 'sweep' : KICK_ROW[p.kicks % KICK_ROW.length]!;
       p.kicks++;
-    } else if (p.weapon === 'fists') {
-      const strikes = HAND_ROWS.flat();
-      kind = strikes[nextInRow(p, strikes.length, Tuning.fists.comboTicks)]!;
-    } else if (p.weapon === 'nunchaku') {
-      const place = nextInRow(p, Tuning.nunchaku.finisher, Tuning.nunchaku.comboTicks);
-      kind = place === Tuning.nunchaku.finisher - 1 ? 'spin' : 'nunchaku';
-    } else if (p.weapon === 'staff') {
-      const place = nextInRow(p, Tuning.staff.finisher, Tuning.staff.comboTicks);
-      kind = place === Tuning.staff.finisher - 1 ? 'thrust' : 'staff';
+    } else {
+      kind = weaponStrike(p, action);
     }
-    const def = strikeDef(kind);
+    const def = strikeDef(kind, p.weapon);
     p.strike = kind;
+    p.strikeWeapon = p.weapon;
     p.meleeCooldown = def.cooldown;
     p.meleeHitIn = def.windup;
-    ctx.events.push({ type: 'melee-swing', entity: ctx.player, strike: kind });
+    ctx.events.push({ type: 'melee-swing', entity: ctx.player, strike: kind, weapon: p.weapon });
     raiseGuards(ctx, kind, def.range);
   }
   if (p.meleeHitIn > 0 && --p.meleeHitIn === 0) {
     p.meleeHitIn = -1;
-    resolveStrike(ctx, p.strike);
+    resolveStrike(ctx, p.strike, p.strikeWeapon);
   }
 };
 
@@ -213,16 +250,18 @@ function strikeTargets(ctx: GameContext): StrikeTarget[] {
   return out;
 }
 
-function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
-  const cfg = strikeDef(kind);
-  const blade = kind === 'katana';
+function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void {
+  const cfg = strikeDef(kind, weapon);
+  const blade = kind === 'katana' || kind === 'cleave' || (weapon === 'katana' && (kind === 'dash' || kind === 'plunge'));
+  // A strike down from a jump finds its target below: only the direction over the ground counts.
+  const down = kind === 'plunge';
   const t = ctx.world.need(ctx.player, CTransform);
   const eye = scratch.a;
   eye.x = t.x;
   eye.y = t.y + eyeHeight(ctx.world.need(ctx.player, CPlayer).crouch);
   eye.z = t.z;
   // A sweep goes flat along the ground, where the player looks or not.
-  const dir = lookDirection(t.yaw, kind === 'sweep' ? 0 : t.pitch, scratch.b);
+  const dir = lookDirection(t.yaw, kind === 'sweep' || down ? 0 : t.pitch, scratch.b);
   const to = scratch.c;
 
   for (const target of strikeTargets(ctx)) {
@@ -234,12 +273,14 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     if (kind !== 'sweep' && height > Tuning.player.height) to.y = Math.min(to.y, 0.2);
     to.z = et.z - eye.z;
     const dist = Math.hypot(to.x, to.y, to.z);
+    const flat = Math.hypot(to.x, to.z);
+    if (down && Math.abs(to.y) > Tuning.plunge.drop) continue;
     // The range is to the surface of the body, so a wide enemy is not harder to reach.
-    if (dist > cfg.range + radius - 0.35 || dist < 1e-4) continue;
+    if ((down ? flat : dist) > cfg.range + radius - 0.35 || dist < 1e-4) continue;
     to.x /= dist;
     to.y /= dist;
     to.z /= dist;
-    if (to.x * dir.x + to.y * dir.y + to.z * dir.z < cfg.halfAngleCos) continue;
+    if (facingOf(to, dir, down) < cfg.halfAngleCos) continue;
     // Walls and crates between the strike and the target stop the hit.
     const block = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (block) continue;
@@ -249,9 +290,9 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     if (guard && through < 1) ctx.events.push({ type: 'blocked', entity, point, act: guard.act });
     if (through === 0) continue;
     if (cfg.knock > 0 && through === 1) {
-      const flat = Math.hypot(to.x, to.z) || 1;
-      body.knockX = (to.x / flat) * cfg.knock * target.knock;
-      body.knockZ = (to.z / flat) * cfg.knock * target.knock;
+      const push = (cfg.knock * target.knock) / (Math.hypot(to.x, to.z) || 1);
+      body.knockX = to.x * push;
+      body.knockZ = to.z * push;
     }
     applyDamage(ctx, entity, ctx.player, Math.round(cfg.damage * through), point, through < 1);
   }
@@ -265,11 +306,13 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     const dist = Math.hypot(to.x, to.y, to.z);
     // The range is to the surface of the prop, not to its centre.
     const reach = cfg.range + Math.max(breakable.size[0], breakable.size[2]) * 0.5;
-    if (dist > reach || dist < 1e-4) continue;
+    const flat = Math.hypot(to.x, to.z);
+    if (down && Math.abs(to.y) > Tuning.plunge.drop) continue;
+    if ((down ? flat : dist) > reach || dist < 1e-4) continue;
     to.x /= dist;
     to.y /= dist;
     to.z /= dist;
-    if (to.x * dir.x + to.y * dir.y + to.z * dir.z < cfg.halfAngleCos) continue;
+    if (facingOf(to, dir, down) < cfg.halfAngleCos) continue;
     to.y = (bt.y - eye.y) / dist;
     const first = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (first && first.entity !== entity) continue;
@@ -282,6 +325,8 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
     if (broken) ctx.world.destroy(entity);
   }
 
+  // The strike down from a jump ends on low things and on the ground.
+  if (down) lookDirection(t.yaw, PLUNGE_PITCH, dir);
   const hit = ctx.physics.raycast(eye, dir, cfg.range, ctx.player, Layer.World | Layer.Prop);
   if (!hit) return;
   // A breakable prop has its own event (`prop-hit`).
@@ -289,6 +334,14 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
   if (ctx.world.get(hit.entity, CProp)?.dynamic) {
     ctx.physics.applyImpulse(hit.entity, { x: dir.x * cfg.pushImpulse, y: cfg.pushImpulse * 0.3, z: dir.z * cfg.pushImpulse }, hit.point);
   }
+}
+
+/** Cosine of the angle between a target and the strike; `down` counts only the direction over the ground. */
+function facingOf(to: Vec3, dir: Vec3, down: boolean): number {
+  const dot = to.x * dir.x + to.z * dir.z;
+  if (!down) return dot + to.y * dir.y;
+  const flat = Math.hypot(to.x, to.z);
+  return flat < 0.05 ? 1 : dot / flat;
 }
 
 function pushImpact(ctx: GameContext, hit: RayHit, by: 'blade' | 'point' | 'blunt'): void {
@@ -303,7 +356,8 @@ export const throwSystem: System = (ctx, action) => {
   const p = ctx.world.need(ctx.player, CPlayer);
   const cfg = Tuning.shuriken;
   if (p.throwCooldown > 0) p.throwCooldown--;
-  if (ctx.status === 'dead' || !action.attack || action.weapon !== 'shuriken' || p.throwCooldown > 0 || p.shurikens <= 0) return;
+  if (ctx.status === 'dead' || !action.attack || p.block > 0) return;
+  if (action.weapon !== 'shuriken' || p.throwCooldown > 0 || p.shurikens <= 0) return;
 
   p.throwCooldown = cfg.cooldown;
   p.shurikens--;
@@ -352,7 +406,8 @@ export const projectileSystem: System = (ctx) => {
       const friendly = proj.owner !== ctx.player && hit.entity !== ctx.player;
       const struck = ctx.world.get(hit.entity, CEnemy);
       const armour = struck ? (enemyKind(struck.kind).starDamage ?? 1) : 1;
-      if (!friendly) applyDamage(ctx, hit.entity, proj.owner, proj.damage * armour, hit.point);
+      if (hit.entity === ctx.player) hurtPlayer(ctx, proj.owner, proj.damage, hit.point, 'arrow');
+      else if (!friendly) applyDamage(ctx, hit.entity, proj.owner, proj.damage * armour, hit.point);
       ctx.world.destroy(entity);
     } else if (ctx.world.get(hit.entity, CProp)?.dynamic) {
       const push = Tuning.shuriken.pushImpulse;

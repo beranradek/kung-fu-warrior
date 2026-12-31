@@ -57,6 +57,8 @@ export const characters: Record<string, CharacterDef> = {
       swing1: 'Double_Combo_Attack', swing2: 'Triple_Combo_Attack', swingSpin: 'Double_Blade_Spin',
       // Staff: clips for a weapon in two hands.
       staffGuard: 'Two_Handed_Parry', staffSwing: 'Reaping_Swing', staffSlam: 'Heavy_Hammer_Swing', staffThrust: 'Thrust_Slash',
+      // Heavy cut from above the head, full turn, strike upward; forearms in front of the face.
+      cleave: 'Attack', whirl: 'Axe_Spin_Attack', rise: 'Weapon_Combo', block: 'Mocap_Block',
     },
   },
   guard: {

@@ -121,7 +121,7 @@ export const ASSETS: Record<string, AssetEntry> = {
   hero: {
     source: 'meshy/hero-elder/rig.glb', target: 'characters/hero.glb', textureSize: 1024, textureQuality: 86, surface: { outfit: 'cloth' },
     mocap: ['Mocap_Side_Kick', 'Mocap_Backfist', 'Mocap_Footwork', 'Mocap_Hook', 'Mocap_Uppercut', 'Mocap_Crescent', 'Mocap_Axe_Kick',
-      'Mocap_Back_Kick'],
+      'Mocap_Back_Kick', 'Mocap_Block'],
     borrowedClips: ['meshy/hero/anim.glb', 'meshy/hero-moves/anim.glb', 'meshy/hero-kungfu/anim.glb', 'meshy/hero-nunchaku/anim.glb',
       'meshy/hero-staff/anim.glb'],
     clips: [
@@ -131,6 +131,7 @@ export const ASSETS: Record<string, AssetEntry> = {
       'Boxing_Guard_Right_Straight_Kick', 'Roundhouse_Kick', 'Leg_Sweep', 'High_Kick', 'Lunge_Spin_Kick', 'Kung_Fu_Punch',
       'Double_Blade_Spin', 'Double_Combo_Attack', 'Triple_Combo_Attack',
       'Reaping_Swing', 'Heavy_Hammer_Swing', 'Two_Handed_Parry', 'Thrust_Slash',
+      'Attack', 'Axe_Spin_Attack', 'Weapon_Combo',
     ],
   },
   shogun: {

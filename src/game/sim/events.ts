@@ -1,11 +1,12 @@
 import type { Entity, Vec3 } from '../../engine/sim/index.ts';
+import type { Weapon } from './actions.ts';
 import type { PickupKind, StrikeKind } from './components.ts';
 import type { Guard } from './tuning.ts';
 import type { ScoreReason } from './score.ts';
 
 /** Facts that happened in one tick. The view turns them into animation, effects and sound. */
 export type GameEvent =
-  | { type: 'melee-swing'; entity: Entity; strike: StrikeKind }
+  | { type: 'melee-swing'; entity: Entity; strike: StrikeKind; weapon: Weapon }
   | { type: 'shuriken-thrown'; entity: Entity; projectile: Entity }
   /** An enemy shot an arrow. */
   | { type: 'arrow-shot'; entity: Entity; projectile: Entity }
@@ -14,6 +15,8 @@ export type GameEvent =
   | { type: 'damage'; target: Entity; source: Entity; amount: number; point: Vec3; blocked: boolean }
   /** The guard of an enemy stopped a strike of the player. */
   | { type: 'blocked'; entity: Entity; point: Vec3; act: Guard['act'] }
+  /** The player stopped a strike or an arrow of `source`. `parry`: at the right moment, so nothing got through. */
+  | { type: 'player-blocked'; source: Entity; point: Vec3; parry: boolean; weapon: Weapon }
   | { type: 'died'; entity: Entity }
   /**
    * A strike or a projectile hit something hard: `blade` = the katana, `point` = a star or an arrow, `blunt` = a hand, a foot or a

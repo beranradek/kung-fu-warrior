@@ -212,7 +212,7 @@ function parseAction(text: string | undefined): Record<string, number | boolean 
   for (const pair of (text ?? '').split(',').filter(Boolean)) {
     const [key, value = '1'] = pair.split('=');
     const name = key!.trim();
-    const boolKeys = ['jump', 'crouch', 'attack', 'kick', 'stealth'];
+    const boolKeys = ['jump', 'crouch', 'attack', 'kick', 'block', 'stealth'];
     out[name] = name === 'weapon' ? value : boolKeys.includes(name) ? value !== '0' : Number(value);
   }
   return out;
@@ -494,6 +494,13 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       await s.page.locator('.help-action[data-action="reset"]').click();
       const resets = (await s.page.locator('.help-key[data-command="jump"][data-slot="1"]').textContent()) === '-';
       await s.page.locator('.help-action[data-action="close"]').click();
+      // The block is up while its key is down.
+      await s.page.keyboard.down('Period');
+      await s.page.waitForTimeout(200);
+      const blockUp = (await state()).player.block > 0;
+      await s.page.keyboard.up('Period');
+      await s.page.waitForTimeout(150);
+      const blockDown = (await state()).player.block === 0;
 
       const after = await state();
       const moved = round(before.player.z - walked.player.z);
@@ -511,6 +518,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
         hudShowsScore: (await s.page.locator('.hud-score').textContent())?.startsWith('SCORE') ?? false,
         helpOpens, helpPausesGame: stillPaused.tick === paused.tick, rebound,
         qualityChanges, qualityBack, helpCloses, newKeyWorks: jumped, buttonOpens, resets,
+        blockKey: blockUp && blockDown,
       };
       const consoleErrors = [...s.consoleErrors];
       if (!checks.loopRuns) consoleErrors.push('smoke: the real-time loop did not advance');

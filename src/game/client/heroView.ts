@@ -12,7 +12,8 @@ import type { Hand } from './hand.ts';
 import { fitHands } from './handRig.ts';
 import { Nunchaku, OTHER_STICK } from './nunchaku.ts';
 import type { HandSide } from './nunchakuHands.ts';
-import { createKatana, NUNCHAKU_BOTH, STAFF_HANDS } from './viewModel.ts';
+import { createKatana, KATANA_BLOCK, KATANA_HANDS, NUNCHAKU_BOTH, STAFF_BLOCK, STAFF_HANDS } from './viewModel.ts';
+import type { Grip } from './viewModel.ts';
 import { createWeapon } from './weapons.ts';
 
 /** Layers of the hero. Each plays a clip of the character (`source`); two layers can use one clip at different moments. */
@@ -53,6 +54,13 @@ const CLIPS = {
   staffSwing: { source: 'staffSwing', root: { horizontal: 'start', anchor: 2.03, face: true } },
   staffSlam: { source: 'staffSlam', root: { horizontal: 'start', anchor: 0.86, face: true } },
   staffThrust: { source: 'staffThrust', root: { horizontal: 'start', anchor: 1.72, face: true } },
+  // Heavy cut from above the head, the same strike from a jump, full turn, strike upward.
+  cleave: { source: 'cleave', root: { horizontal: 'start', anchor: 0.74, face: true } },
+  plunge: { source: 'cleave', root: { horizontal: 'start', anchor: 0.8, face: true } },
+  whirl: { source: 'whirl', root: { horizontal: 'start', anchor: 0.4, face: true } },
+  rise: { source: 'rise', root: { horizontal: 'start', anchor: 0.44, face: true } },
+  // Block with the forearms.
+  block: { source: 'block', root: { horizontal: 'centre', face: true } },
   hit: { source: 'hit', root: { horizontal: 'treadmill' } },
   death: { source: 'death', root: { horizontal: 'start' } },
 } satisfies Record<string, { source: ClipName; root: RootMotionOptions }>;
@@ -110,16 +118,25 @@ const STRIKES: Record<Exclude<StrikeKind, 'katana' | 'nunchaku' | 'staff'>, Stri
   // Spin of the nunchaku: a turn of the whole body in a jump, with the arms out.
   spin: { clip: 'swingSpin', start: 1.03, speed: 1.5, hold: 0.5, legs: true },
   thrust: { clip: 'staffThrust', start: 1.72, speed: 1.5, hold: 0.45 },
+  // The legs run on in the stab.
+  dash: { clip: 'staffThrust', start: 1.93, speed: 1.5, hold: 0.36 },
+  cleave: { clip: 'cleave', start: 0.74, speed: 1.5, hold: 0.5 },
+  // The legs stay in the jump until the landing.
+  plunge: { clip: 'plunge', start: 0.8, speed: 1.5, hold: 0.46 },
+  whirl: { clip: 'whirl', start: 0.4, speed: 1.9, hold: 0.44, legs: true },
 };
-/** Strikes of the staff, used in turn (the first-person view has two strikes in the same order). */
+/** Strikes of the staff, used in turn (the first-person view has the strikes in the same order). */
 const STAFFS: StrikeClip[] = [
   { clip: 'staffSlam', start: 0.86, speed: 1.6, hold: 0.36 },
   { clip: 'staffSwing', start: 2.03, speed: 1.6, hold: 0.36 },
+  { clip: 'rise', start: 0.44, speed: 1.6, hold: 0.34 },
 ];
 /** The left hand holds the staff at least this far from the right hand, and at most this far to the long and to the short end. */
 const STAFF_HANDS_MIN = 0.22;
 const STAFF_HANDS_FRONT = 0.75;
 const STAFF_HANDS_BACK = 0.5;
+/** Moment of the block clip with the forearms in front of the face. */
+const BLOCK_TIME = 0.6;
 /** Moment of the guard clip that is the pose of the body with the staff at rest. */
 const STAFF_GUARD_TIME = 0.6;
 /** Strikes of the nunchaku, in the order of the first-person view (`NUNCHAKU_STRIKES` in viewModel.ts). */
@@ -127,6 +144,7 @@ const SWINGS: StrikeClip[] = [
   { clip: 'swingHigh', start: 1.48, speed: 1.6, hold: 0.28 },
   { clip: 'swingAcross', start: 0.46, speed: 1.6, hold: 0.28 },
   { clip: 'swingDown', start: 2.18, speed: 1.6, hold: 0.26 },
+  { clip: 'rise', start: 0.48, speed: 1.8, hold: 0.26 },
 ];
 const CUTS: StrikeClip[] = [
   { clip: 'cutDown', start: 0.33, speed: 1.5, hold: 0.3 },
@@ -155,7 +173,11 @@ const THROW_OUT_FORE = new THREE.Vector3(0.1, 0.02, 1).normalize();
  * The sticks have the same directions as in the first-person view: camera space is the character space turned by a half turn.
  */
 const BOTH_CENTRE = new THREE.Vector3(0, -0.04, 0.3);
-const BOTH_QUAT = new THREE.Quaternion(0, 1, 0, 0).multiply(NUNCHAKU_BOTH.quat);
+/** Camera space in the frame of the character. */
+const HALF_TURN = new THREE.Quaternion(0, 1, 0, 0);
+/** In a block the chain is this much higher (metres). */
+const BOTH_RAISE = 0.16;
+const BOTH_QUAT = HALF_TURN.clone().multiply(NUNCHAKU_BOTH.quat);
 /** Bones that take the mirror image of the pose when the left hand holds the nunchaku. `Left*` bones pair with `Right*`. */
 const MIRROR_BONES = [
   'Spine', 'Spine1', 'Spine2', 'Neck', 'Head',
@@ -252,6 +274,7 @@ export class HeroView {
   private backBlend = 0;
   private attackBlend = 0;
   private deathBlend = 0;
+  private block = 0;
   private deathTime = 0;
   private hitTime = -1;
   private jumpTime = JUMP_TAKEOFF;
@@ -460,7 +483,7 @@ export class HeroView {
 
     const cut = this.strikeClip(attack);
     const swingSeconds = attack.seconds;
-    const cutting = swingSeconds >= 0 && swingSeconds < cut.hold;
+    const cutting = swingSeconds >= 0 && swingSeconds < cut.hold && attack.block < 0.3;
     this.attackBlend += ((cutting ? 1 : 0) - this.attackBlend) * Math.min(1, dt * (cutting ? 30 : 9));
     if (swingSeconds >= 0) L[cut.clip].time = Math.min(L[cut.clip].duration - 0.01, cut.start + swingSeconds * cut.speed);
 
@@ -477,6 +500,8 @@ export class HeroView {
     this.staffBlend += ((attack.shown === 'staff' ? 1 : 0) - this.staffBlend) * Math.min(1, dt * 12);
     this.readyBlend += ((attack.shown === 'fists' ? 1 : 0) - this.readyBlend) * Math.min(1, dt * 8);
     L.staffGuard.time = STAFF_GUARD_TIME;
+    L.block.time = BLOCK_TIME;
+    this.block = attack.block;
 
     this.pending += dt;
     this.turn = (this.strikeTurn.get(cut.clip) ?? 0) * this.attackBlend;
@@ -517,7 +542,7 @@ export class HeroView {
     lower('crouch', crouch);
     lower('back', stride * this.backBlend);
     lower('run', stride);
-    lower('ready', this.readyBlend);
+    lower('ready', Math.max(this.readyBlend, this.block));
     lower('idle', 1);
 
     rest = 1;
@@ -528,6 +553,8 @@ export class HeroView {
     };
     upper('death', this.deathBlend);
     upper(cutClip, this.attackBlend);
+    // The arms with a weapon go to their place in `update()`.
+    upper('block', this.block);
     upper('jump', motion.air);
     upper('hit', hit);
     // With the staff the two hands stay in the guard, also in a run.
@@ -601,7 +628,7 @@ export class HeroView {
     const sticks = shown === 'nunchaku';
     // The nunchaku can be in the left hand; in a change of hands the two hands hold it.
     const side: HandSide = sticks ? attack.holder : 1;
-    const both = sticks ? attack.both : 0;
+    const both = armed ? attack.both : 0;
     if (side !== this.heldSide) {
       this.heldSide = side;
       (side > 0 ? this.rightArm : this.leftArm).grip.add(this.nunchaku.held);
@@ -616,10 +643,14 @@ export class HeroView {
     else if (side < 0) this.rightHand.pose(HAND_POSES.relaxed, HAND_POSES.grip, both);
     else this.rightHand.pose(HAND_POSES.grip);
     if (u >= 0) this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.open, open);
-    else if (shown === 'shuriken') this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.fist, smooth(clamp01(this.empty)));
-    else if (side < 0 || pole) this.leftHand.pose(HAND_POSES.grip);
+    else if (shown === 'shuriken') this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.fist, smooth(clamp01(Math.max(this.empty, this.block))));
+    else if (side < 0) this.leftHand.pose(HAND_POSES.grip);
     else if (armed) this.leftHand.pose(HAND_POSES.relaxed, HAND_POSES.grip, both);
     else this.leftHand.pose(HAND_POSES.fist, HAND_POSES.open, palms);
+    if (shown === 'katana' || pole) {
+      this.holdUp(pole ? STAFF_BLOCK : KATANA_BLOCK, this.block * alive, right);
+      if (pole) this.levelStaff((1 - both) * alive, right);
+    }
     if (pole) {
       // The left hand holds the staff in front of the right hand.
       const grip = this.rightArm.grip;
@@ -634,7 +665,14 @@ export class HeroView {
       const wanted = side * THREE.MathUtils.clamp(Math.abs(along), STAFF_HANDS_MIN, side > 0 ? STAFF_HANDS_BACK : STAFF_HANDS_FRONT);
       this.staffHand += (wanted - this.staffHand) * Math.min(1, dt * 14);
       p.addScaledVector(axis, this.staffHand * this.scale);
-      this.armToStick(this.leftArm, p, q, this.staffBlend * alive, right);
+      this.armToStick(this.leftArm, p, q, this.staffBlend * both * alive, right);
+    }
+    if (shown === 'katana' && both > 0) {
+      const grip = this.rightArm.grip;
+      grip.updateWorldMatrix(true, false);
+      const q = grip.getWorldQuaternion(this.q4);
+      const p = grip.getWorldPosition(this.v3).addScaledVector(this.v1.set(0, 0, 1).applyQuaternion(q), KATANA_HANDS * this.scale);
+      this.armToStick(this.leftArm, p, q, both * alive, right);
     }
     if (sticks) {
       this.holdInTwoHands(both * alive, right);
@@ -676,13 +714,34 @@ export class HeroView {
   private holdInTwoHands(weight: number, right: THREE.Vector3): void {
     if (weight <= 0) return;
     const q = this.q4.copy(this.root.quaternion).multiply(BOTH_QUAT);
-    const centre = this.spine[2]!.getWorldPosition(this.v3).add(this.v1.copy(BOTH_CENTRE).applyQuaternion(this.root.quaternion));
+    const offset = this.v1.copy(BOTH_CENTRE).setY(BOTH_CENTRE.y + BOTH_RAISE * this.block).applyQuaternion(this.root.quaternion);
+    const centre = this.spine[2]!.getWorldPosition(this.v3).add(offset);
     // Frame of the stick in the right hand: the middle of the chain is at `centre`.
     const p = centre.addScaledVector(this.v1.copy(OTHER_STICK.position).applyQuaternion(q), -0.5);
     this.armToStick(this.rightArm, p, q, weight, right);
     p.add(this.v1.copy(OTHER_STICK.position).applyQuaternion(q));
     q.multiply(OTHER_STICK.quaternion);
     this.armToStick(this.leftArm, p, q, weight, right);
+  }
+
+  /** Block: the right hand holds the weapon across the front, at the same place as in the first-person view (`hold`, camera space). */
+  private holdUp(hold: Grip, weight: number, right: THREE.Vector3): void {
+    if (weight <= 0) return;
+    const q = this.q4.copy(this.root.quaternion).multiply(HALF_TURN).multiply(hold.quat);
+    const p = this.v3.copy(hold.pos).applyQuaternion(HALF_TURN).multiplyScalar(this.scale).applyQuaternion(this.root.quaternion);
+    p.add(this.neck[1]!.getWorldPosition(this.v1));
+    this.armToStick(this.rightArm, p, q, weight, right);
+  }
+
+  /** Full turn: the staff is level and goes around with the hips. */
+  private levelStaff(weight: number, right: THREE.Vector3): void {
+    if (weight <= 0) return;
+    const grip = this.rightArm.grip;
+    grip.updateWorldMatrix(true, false);
+    const turn = this.hips.getWorldQuaternion(this.q4).multiply(this.q3.copy(this.hipsRest).invert());
+    const out = this.v1.set(-0.5, 0, 1).applyQuaternion(turn);
+    this.q4.setFromAxisAngle(UP, Math.atan2(-out.x, -out.z));
+    this.armToStick(this.rightArm, grip.getWorldPosition(this.v3), this.q4, weight, right);
   }
 
   /** Takes a hand to the place where its weapon frame is at `p` with the rotation `q` (world space). */

@@ -42,3 +42,18 @@ new build take turns in one browser.
 - `surfaces.ts`: dust, mark and sparks for each material. Rain keeps the dust down: spray in its place. Marks only on level boxes,
   because models have a different visible form than their collider.
 - GPU time against part 2: sakura +1 %, street +4 % with rounds from -2 to +14 % (noise).
+
+## 5. Moves of the weapons, block
+
+- Survey: the katana had five equal cuts, the staff two strikes and a thrust, no weapon had a strike for a run or a jump, and the
+  player could not block. New clips come from Meshy files that are already paid for (0 credits) and from ACCAD.
+  The CMU site did not answer, so its terms could not be read: no CMU data.
+- Rows: katana 3 cuts + `cleave` (85 damage, two hands). Staff 2 + `thrust`, 2 + `whirl` (42, all around). A third wide strike of
+  the staff and a fourth of the nunchaku (upward) change only the look.
+- `dash`: first strike after 20 ticks of a run (katana 60, staff 44, 0.8 m farther). `plunge`: attack in the air (75 / 52 / 42).
+  It counts only the direction over the ground. Five ticks in the air are necessary, so stairs do not start it.
+- Block (`systems/block.ts`): 120 degrees to the front, half speed, no attack. Part of the damage that gets through: staff 15 %,
+  katana 20 %, nunchaku 45 %, bare hands 50 %, stars 70 %; from 25 damage on at least 50 %. Not against the shock wave of the boss.
+  First 9 ticks = parry: no damage, a light enemy staggers longer than its pause after an attack.
+  A new block within 24 ticks gives no parry.
+- The hero holds the weapon in a block at the place of the first-person view (`KATANA_BLOCK`, `STAFF_BLOCK`), with IK for the arms.

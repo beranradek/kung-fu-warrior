@@ -30,10 +30,20 @@ export interface Player {
   meleeHitIn: number;
   /** The strike that is in progress or was last. */
   strike: StrikeKind;
+  /** The weapon that this strike is made with. */
+  strikeWeapon: Weapon;
+  /** Ticks that the block is up. 0 = no block. A hit in the first ticks is a parry. */
+  block: number;
+  /** Ticks until a new block can parry again. */
+  parryRest: number;
+  /** Ticks since the player left the ground. A step on stairs is only a few of them. */
+  air: number;
+  /** Ticks that the player runs forward without a stop. */
+  run: number;
   weapon: Weapon;
-  /** Number of strikes in the row that runs now (fists, nunchaku). Each `finisher`-th strike of the weapon is a finisher. */
+  /** Number of strikes in the row that runs now. The rows are in `systems/player.ts`. */
   combo: number;
-  /** Ticks since the last hand strike started; a long pause ends the row. */
+  /** Ticks since the last strike started; a long pause ends the row. */
   comboTicks: number;
   /** Number of kicks made; the kicks of `KICK_ROW` come in turn. */
   kicks: number;
@@ -55,10 +65,14 @@ export interface Player {
  * Strikes of the player. Hand strikes come in two rows in turn: `jab` (left), `cross` (right), `palms` (push with two hands),
  * then the finisher `elbow`; `backfist`, `cross`, `hook`, then the finisher `uppercut`.
  * Kicks: `front`, `roundhouse`, `side`, `crescent`, `axe` and `back` (with a turn) in turn; `sweep` from a crouch; `flying` in the air.
- * Staff: `staff` (wide strikes from the two sides), then the finisher `thrust`.
+ * Katana: `katana` (a cut), each fourth is `cleave` (from above the head, in two hands).
+ * Nunchaku: `nunchaku`, each fourth is `spin`.
+ * Staff: `staff` (wide strikes) with the finishers `thrust` and `whirl` (all around) in turn.
+ * `dash`: first strike out of a run (katana, staff). `plunge`: strike down from a jump (katana, nunchaku, staff).
  */
 export type StrikeKind =
-  | 'katana' | 'nunchaku' | 'spin' | 'staff' | 'thrust' | 'jab' | 'cross' | 'elbow' | 'palms' | 'backfist'
+  | 'katana' | 'cleave' | 'nunchaku' | 'spin' | 'staff' | 'thrust' | 'whirl' | 'dash' | 'plunge' 
+  | 'jab' | 'cross' | 'elbow' | 'palms' | 'backfist'
   | 'hook' | 'uppercut' | 'front' | 'roundhouse' | 'side' | 'crescent' | 'axe' | 'back' | 'sweep' | 'flying';
 
 export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'guard' | 'search' | 'dead';

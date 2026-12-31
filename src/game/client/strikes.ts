@@ -3,7 +3,8 @@ import type { HandSide } from './nunchakuHands.ts';
 
 /** Time that the view shows a strike, in seconds. The simulation decides the hit; this is only the motion. */
 export const STRIKE_SECONDS: Record<StrikeKind, number> = {
-  katana: 0.5, nunchaku: 0.4, spin: 0.62, staff: 0.46, thrust: 0.55, jab: 0.26, cross: 0.26, palms: 0.36, elbow: 0.58,
+  katana: 0.5, cleave: 0.72, dash: 0.56, plunge: 0.6, whirl: 0.7,
+  nunchaku: 0.4, spin: 0.62, staff: 0.46, thrust: 0.55, jab: 0.26, cross: 0.26, palms: 0.36, elbow: 0.58,
   backfist: 0.32, hook: 0.32, uppercut: 0.58, front: 0.55, roundhouse: 0.58, side: 0.6, crescent: 0.6, axe: 0.62, back: 0.6,
   sweep: 0.6, flying: 0.58,
 };
@@ -30,12 +31,22 @@ export interface AttackState {
   weapon: Weapon;
   /** The weapon that the hands show. It follows `weapon` after the hands went down and came back. */
   shown: Weapon;
-  /** The hand that holds the nunchaku, and 0..1 how much the other hand holds the free stick (`NunchakuHands`). */
+  /**
+   * The hand that holds the nunchaku, and 0..1 how much the other hand is on the weapon too: on the free stick
+   * (`NunchakuHands`), on the grip of the katana, or on the staff.
+   */
   holder: HandSide;
   both: number;
+  /** 0..1: the weapon or the forearms are up in a block. */
+  block: number;
 }
 
 export const newAttackState = (): AttackState => (
   { swing: -1, cut: 0, strike: 'katana', seconds: -1, throw: -1, ammo: 0, weapon: 'katana', shown: 'katana', holder: 1,
-    both: 0 }
+    both: 0, block: 0 }
 );
+
+/** Strikes that the katana can make. `dash` and `plunge` are also strikes of other weapons. */
+export function isCut(strike: StrikeKind, shown: Weapon): boolean {
+  return strike === 'katana' || strike === 'cleave' || (shown === 'katana' && (strike === 'dash' || strike === 'plunge'));
+}

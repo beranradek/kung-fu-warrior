@@ -113,7 +113,8 @@ flowchart LR
 ### Build & test commands
 
 - `npm run dev` - play in the browser with the keyboard only (H = help with all keys and key settings; arrows move and turn,
-  Page Up / Page Down step aside, Enter or F attack, G kick, 1-5 weapon (bare hands, katana, nunchaku, shurikens, staff after you
+  Page Up / Page Down step aside, Enter or F attack, G kick, dot or Insert (hold) block,
+  1-5 weapon (bare hands, katana, nunchaku, shurikens, staff after you
   take one), Q or Tab next weapon, Space jump, Ctrl or comma crouch, C camera behind the player, X hide from the enemies for 15 s,
   R restart). The mouse is optional (click the canvas: look, LMB attack, RMB kick, wheel weapon)
 - `npm run check` - type-check + lint + tests (run before each hand-over)
@@ -160,7 +161,9 @@ flowchart LR
   (`moves`, `rage` in `EnemyKinds`). Numbers of all rules: `tuning.ts`.
 - Score and stealth pause go to the next level in the page address (`score`, `hide`), like health and stars.
 - Guards of an enemy (block, low block, dodge, duck): `defence.guards` in `EnemyKinds`, rule in `systems/defence.ts`, clips in
-  `GUARD_CLIPS` (`sceneView.ts`). Rows of hand strikes and kicks: `HAND_ROWS`, `KICK_ROW` in `systems/player.ts`. The clip
+  `GUARD_CLIPS` (`sceneView.ts`). Rows of strikes of each weapon and kicks: `HAND_ROWS`,
+  `CUT_ROW`, `STAFF_ROW`, `KICK_ROW` ... in `systems/player.ts` (`weaponStrike` picks the strike). Block and parry of the player:
+  `systems/block.ts`, numbers in `Tuning.block`; every hit of an enemy on the player goes through `hurtPlayer`. The clip
   `ready` is the stance in a fight. `attack`, `attack2`, `attack3` of a kind come in turn.
 - Fall of a dead person: `Fall` (`fall.ts`) plays the start of the death clip, then `Ragdoll` (`src/engine/view/ragdoll.ts`, solver
   `limpBody.ts`) with the push of the last strike. The boss and the player keep their clip. Dust, marks and sparks of a material:
