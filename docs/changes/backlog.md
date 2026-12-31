@@ -17,8 +17,8 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-- [ ] [WIP 38%] Better look, more moves, less GPU work: surface maps for props (done), lantern shadows (done), more motion capture
-  (done), ragdolls, marks and dust, weapon moves, GPU optimisation, MPFB2 trial, Meshy API version
+- [ ] [WIP 50%] Better look, more moves, less GPU work: surface maps for props (done), lantern shadows (done), more motion capture
+  (done), ragdolls, marks and dust (done), weapon moves, GPU optimisation, MPFB2 trial, Meshy API version
   ([spec](2026-12-31-look-and-moves/spec.md), [plan](2026-12-31-look-and-moves/plan.md))
 
 ## Next: Characters and assets
@@ -27,7 +27,7 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
 - [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
 - [ ] [BACKLOG 0%] Skinned first-person forearms (now rigid cylinders); first-person view of the low sweep (the leg is below the view)
-- [ ] [BACKLOG 0%] Trial: a base mesh from MPFB2 (Blender) with a better face and hands; ragdolls for dead enemies
+- [ ] [BACKLOG 0%] Trial: a base mesh from MPFB2 (Blender) with a better face and hands
 - [ ] [BACKLOG 0%] `tools/meshy.ts`: check the API version before March 2027 (the v1 API ends then)
 - [ ] [BACKLOG 0%] Thrust attack (the Meshy thrust clip holds the blade up); mirrored backward run for the back-left direction
 

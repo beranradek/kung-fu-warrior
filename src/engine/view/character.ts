@@ -58,11 +58,17 @@ export type CharacterDef =
     rig?: RigBones;
   };
 
-/** Names of the bones that `Footing` moves. Each leg is thigh, shin, foot; the spine goes from the hips up. */
+/**
+ * Names of the bones that `Footing` and `Ragdoll` move. Each leg is thigh, shin, foot; each arm is upper arm, forearm, hand;
+ * the left one comes first. The spine goes from the hips up; `crown` is the top of the head.
+ */
 export interface RigBones {
   hips: string;
   legs: [string, string, string][];
   spine: string[];
+  arms: [string, string, string][];
+  neck: string;
+  crown: string;
 }
 
 export interface CharacterTemplate {

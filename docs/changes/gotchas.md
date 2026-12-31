@@ -212,6 +212,8 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - A strike clip that is longer than the fighting distance goes through the target: use `shift` in `MOCAP`.
 - An enemy is most of the time in wind-up or stagger. A guard that is possible only in `chase` almost never occurs: count such events
   in a simulated fight before you look at pictures.
+- The speed of a bone in the first moments of a clip is mostly the cross-fade, not motion. Scale and limit it before you give it to a ragdoll.
+- Sprites have no light: multiply their colour by the light of the level, or dust glows at night.
 
 ## Start-up and long-running programs (2026-12-31)
 

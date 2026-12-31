@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2026-12-31
 
+- [x] [DONE 100%] Dead enemies and villagers fall without muscles: direction and force of the strike, stairs and walls count, weapons
+  fall out of the hands; blades leave marks on wood, plaster and stone; dust (spray on wet ground) for strikes, falls and landings
 - [x] [DONE 100%] 16 more motion capture clips: hook, uppercut, crescent, axe and back kick of the hero; brawlers block in three ways and
   low against straight kicks; ninjas step to both sides and duck; enemies look around in a search and celebrate, villagers bow
 - [x] [DONE 100%] People cast shadows in the light of the nearest lanterns (one on medium, three on high); lanterns cost less GPU time

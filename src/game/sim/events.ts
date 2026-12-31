@@ -15,7 +15,11 @@ export type GameEvent =
   /** The guard of an enemy stopped a strike of the player. */
   | { type: 'blocked'; entity: Entity; point: Vec3; act: Guard['act'] }
   | { type: 'died'; entity: Entity }
-  | { type: 'impact'; point: Vec3; normal: Vec3 }
+  /**
+   * A strike or a projectile hit something hard: `blade` = the katana, `point` = a star or an arrow, `blunt` = a hand, a foot or a
+   * stick. `material` is known for boxes only. `fixed`: the thing does not move or break, so a mark on it can stay.
+   */
+  | { type: 'impact'; point: Vec3; normal: Vec3; by: 'blade' | 'point' | 'blunt'; material?: string; fixed: boolean }
   /** The katana hit a breakable prop. `broken` = the prop is gone; `centre` and `size` describe it for the debris. */
   | { type: 'prop-hit'; entity: Entity; point: Vec3; broken: boolean; centre: Vec3; size: [number, number, number]; material: string }
   /** A dead enemy (`from`) left a thing on the ground. */

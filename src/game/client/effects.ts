@@ -5,8 +5,12 @@ const GRAVITY = 9.8;
 const MAX_DROPS = 192;
 const MAX_SPARKS = 64;
 const MAX_STAINS = 256;
-const MAX_MISTS = 8;
+const MAX_MISTS = 24;
 const MIST_SECONDS = 0.28;
+const DUST_SECONDS = 0.85;
+const MAX_MARKS = 64;
+/** A mark lies this far in front of the surface (metres). */
+const MARK_GAP = 0.004;
 const BLOOD = 0x8a0d0a;
 const MAX_DEBRIS = 220;
 const DEBRIS_FADE_SECONDS = 0.7;
@@ -27,6 +31,16 @@ interface Stain {
   grow: number;
   growTotal: number;
   from: number;
+}
+
+/** Soft cloud: it grows and fades in `seconds`. */
+interface Mist {
+  sprite: THREE.Sprite;
+  life: number;
+  seconds: number;
+  size: number;
+  opacity: number;
+  vx: number; vy: number; vz: number;
 }
 
 /** Small repeatable random generator, so that screenshots of effects are the same each run (view-only). */
@@ -65,6 +79,27 @@ function createSplatTexture(rand: () => number): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
+}
+
+/** Alpha texture of the mark of a blade: a long thin cut with rough edges, along the X axis. */
+function createCutTexture(rand: () => number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 32;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  const edge = (side: 1 | -1, i: number): void => {
+    const u = i / 24;
+    const half = Math.sin(u * Math.PI) ** 0.7 * (3.2 + rand() * 2.6) * (1.15 - u * 0.5);
+    g.lineTo(2 + u * 124, 16 + side * half);
+  };
+  g.moveTo(2, 16);
+  for (let i = 1; i < 24; i++) edge(-1, i);
+  g.lineTo(126, 16);
+  for (let i = 23; i > 0; i--) edge(1, i);
+  g.fill();
+  return new THREE.CanvasTexture(canvas);
 }
 
 function createMistTexture(): THREE.CanvasTexture {
@@ -258,6 +293,7 @@ class Debris {
   }
 }
 
+const FACE = new THREE.Vector3(0, 0, 1);
 const WAVE_SECONDS = 0.55;
 
 /** Flat ring with a hot outer edge, 1 m in radius. */
@@ -293,7 +329,9 @@ export class HitEffects {
   private readonly stainData: Stain[] = [];
   private nextStain = 0;
   private stainsDirty = false;
-  private readonly mists: { sprite: THREE.Sprite; life: number; size: number; opacity: number }[] = [];
+  private readonly marks: THREE.InstancedMesh;
+  private nextMark = 0;
+  private readonly mists: Mist[] = [];
   private nextMist = 0;
   private readonly wave = { mesh: createWave(), life: 0, radius: 1 };
   private readonly rand = lcg(20261228);
@@ -302,8 +340,13 @@ export class HitEffects {
   private readonly euler = new THREE.Euler();
   private readonly pos = new THREE.Vector3();
   private readonly scale = new THREE.Vector3();
+  private readonly color = new THREE.Color();
+  private readonly turn = new THREE.Quaternion();
+  private readonly light: THREE.Color;
 
-  constructor() {
+  /** `light` is the light on a white surface of the level: soft clouds have no shading of their own. */
+  constructor(light: THREE.Color) {
+    this.light = light;
     // Fresh blood is dark and glossy; on the wet ground it takes the reflections of the lanterns.
     this.drops = new Burst(new THREE.MeshStandardMaterial({ color: BLOOD, roughness: 0.2, metalness: 0 }), MAX_DROPS, 0.1);
     const sparkMaterial = new THREE.MeshBasicMaterial({ color: 0xffc870 });
@@ -331,10 +374,21 @@ export class HitEffects {
       keepOutOfSurfaceBuffers(material);
       const sprite = new THREE.Sprite(material);
       sprite.visible = false;
-      this.mists.push({ sprite, life: 0, size: 0.3, opacity: 0.55 });
+      this.mists.push({ sprite, life: 0, seconds: MIST_SECONDS, size: 0.3, opacity: 0.55, vx: 0, vy: 0, vz: 0 });
       this.object.add(sprite);
     }
-    this.object.add(this.drops.mesh, this.sparks.mesh, this.stains, this.debris.mesh, this.wave.mesh);
+    const markMaterial = new THREE.MeshStandardMaterial({
+      roughness: 0.95, alphaMap: createCutTexture(this.rand), transparent: true, opacity: 0.9, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this.marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), markMaterial, MAX_MARKS);
+    this.marks.frustumCulled = false;
+    this.marks.receiveShadow = true;
+    for (let i = 0; i < MAX_MARKS; i++) {
+      this.marks.setMatrixAt(i, this.matrix.makeScale(0, 0, 0));
+      this.marks.setColorAt(i, this.color.setHex(0xffffff));
+    }
+    this.object.add(this.drops.mesh, this.sparks.mesh, this.stains, this.marks, this.debris.mesh, this.wave.mesh);
   }
 
   /**
@@ -492,11 +546,58 @@ export class HitEffects {
     this.puff(x + dx * 0.4, y + 0.2, z + dz * 0.4, 0xb8b0a0, 0.5, 0.45);
   }
 
+  /**
+   * Dust from the ground or from a wall: soft clouds that go out from (x, y, z), rise a little and thin out.
+   * (nx, ny, nz) is the normal of the surface, `amount` 0..1.5 the size and the density.
+   */
+  dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number, amount: number): void {
+    if (amount <= 0) return;
+    const rand = this.rand;
+    const count = 3 + Math.round(amount * 3);
+    const turn = rand() * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      const a = turn + (i / count) * Math.PI * 2;
+      // Two directions along the surface: for the ground X and Z, for a wall the level line and up.
+      const u = Math.cos(a);
+      const v = Math.sin(a);
+      const flat = ny > 0.5;
+      const ox = flat ? u : -nz * u;
+      const oy = flat ? 0 : v;
+      const oz = flat ? v : nx * u;
+      const mist = this.puff(x + ox * 0.12 + nx * 0.08, y + oy * 0.12 + ny * 0.08, z + oz * 0.12 + nz * 0.08, color,
+        (0.7 + rand() * 0.45) * (0.7 + amount * 0.5), 0.2 + amount * 0.22);
+      (mist.sprite.material as THREE.SpriteMaterial).color.multiply(this.light);
+      const speed = (0.35 + rand() * 0.5) * (0.6 + amount * 0.6);
+      mist.life = mist.seconds = DUST_SECONDS * (0.75 + rand() * 0.5);
+      mist.vx = ox * speed + nx * 0.25;
+      mist.vy = oy * speed + ny * 0.2 + 0.08;
+      mist.vz = oz * speed + nz * 0.25;
+    }
+  }
+
+  /** Mark of a blade on a wall, a post or the ground. It stays until `MAX_MARKS` newer ones exist. */
+  mark(point: { x: number; y: number; z: number }, normal: { x: number; y: number; z: number }, color: number, length: number): void {
+    const i = this.nextMark;
+    this.nextMark = (this.nextMark + 1) % MAX_MARKS;
+    this.pos.set(normal.x, normal.y, normal.z);
+    this.quat.setFromUnitVectors(FACE, this.pos);
+    // Cuts go down at an angle, to the left and to the right.
+    this.quat.multiply(this.turn.setFromAxisAngle(FACE, (0.35 + this.rand() * 0.6) * (i % 2 === 0 ? 1 : -1)));
+    this.pos.multiplyScalar(MARK_GAP).add(point as THREE.Vector3);
+    // Two strikes at one place do not leave one mark: a little to the side and up or down.
+    this.pos.add(this.scale.set(this.rand() - 0.5, (this.rand() - 0.5) * 0.7, 0).multiplyScalar(length).applyQuaternion(this.quat));
+    this.marks.setMatrixAt(i, this.matrix.compose(this.pos, this.quat, this.scale.set(length, length * 0.16, 1)));
+    this.marks.setColorAt(i, this.color.setHex(color));
+    this.marks.instanceMatrix.needsUpdate = true;
+    if (this.marks.instanceColor) this.marks.instanceColor.needsUpdate = true;
+  }
+
   /** Short soft cloud (blood mist, wood dust). */
-  private puff(x: number, y: number, z: number, color: number, size: number, opacity: number): void {
+  private puff(x: number, y: number, z: number, color: number, size: number, opacity: number): Mist {
     const mist = this.mists[this.nextMist]!;
     this.nextMist = (this.nextMist + 1) % this.mists.length;
-    mist.life = MIST_SECONDS;
+    mist.life = mist.seconds = MIST_SECONDS;
+    mist.vx = mist.vy = mist.vz = 0;
     mist.size = size;
     mist.opacity = opacity;
     mist.sprite.position.set(x, y, z);
@@ -505,6 +606,7 @@ export class HitEffects {
     material.color.setHex(color);
     material.opacity = opacity;
     mist.sprite.visible = true;
+    return mist;
   }
 
   /** Sparks where a blade or a star hits a hard surface. (nx, ny, nz) is the surface normal. */
@@ -548,7 +650,9 @@ export class HitEffects {
     for (const mist of this.mists) {
       if (mist.life <= 0) continue;
       mist.life -= dt;
-      const k = Math.max(0, mist.life / MIST_SECONDS);
+      const k = Math.max(0, mist.life / mist.seconds);
+      const { position } = mist.sprite;
+      position.set(position.x + mist.vx * dt * k, position.y + mist.vy * dt, position.z + mist.vz * dt * k);
       mist.sprite.scale.setScalar(mist.size * (0.4 + (1 - k) * 0.6));
       (mist.sprite.material as THREE.SpriteMaterial).opacity = k * mist.opacity;
       mist.sprite.visible = mist.life > 0;

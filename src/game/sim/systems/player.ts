@@ -1,4 +1,4 @@
-import type { Entity } from '../../../engine/sim/index.ts';
+import type { Entity, RayHit } from '../../../engine/sim/index.ts';
 import { clamp, Layer, lookDirection, TICK_DT } from '../../../engine/sim/index.ts';
 import { CBreakable, CEnemy, CHealth, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, transform } from '../components.ts';
 import type { Player, StrikeKind, Transform } from '../components.ts';
@@ -284,11 +284,18 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind): void {
 
   const hit = ctx.physics.raycast(eye, dir, cfg.range, ctx.player, Layer.World | Layer.Prop);
   if (!hit) return;
-  // Steel on stone gives sparks. Wood gives splinters (event `prop-hit`); a hand or a foot gives no sparks.
-  if (blade && !ctx.world.has(hit.entity, CBreakable)) ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
+  // A breakable prop has its own event (`prop-hit`).
+  if (!ctx.world.has(hit.entity, CBreakable)) pushImpact(ctx, hit, blade ? 'blade' : 'blunt');
   if (ctx.world.get(hit.entity, CProp)?.dynamic) {
     ctx.physics.applyImpulse(hit.entity, { x: dir.x * cfg.pushImpulse, y: cfg.pushImpulse * 0.3, z: dir.z * cfg.pushImpulse }, hit.point);
   }
+}
+
+function pushImpact(ctx: GameContext, hit: RayHit, by: 'blade' | 'point' | 'blunt'): void {
+  const look = ctx.world.get(hit.entity, CRenderable);
+  const material = look?.kind === 'box' ? look.material : undefined;
+  const fixed = !ctx.world.has(hit.entity, CBreakable) && !ctx.world.get(hit.entity, CProp)?.dynamic;
+  ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal, by, material, fixed });
 }
 
 /** Shuriken throw: the attack with the weapon `shuriken` makes a projectile entity at the eye position. */
@@ -338,7 +345,8 @@ export const projectileSystem: System = (ctx) => {
     t.x = hit.point.x;
     t.y = hit.point.y;
     t.z = hit.point.z;
-    ctx.events.push({ type: 'impact', point: hit.point, normal: hit.normal });
+    // A person bleeds (event `damage`).
+    if (!ctx.world.has(hit.entity, CHealth)) pushImpact(ctx, hit, 'point');
     if (ctx.world.has(hit.entity, CHealth)) {
       // An arrow of an enemy hurts the player only, not another enemy or a villager.
       const friendly = proj.owner !== ctx.player && hit.entity !== ctx.player;

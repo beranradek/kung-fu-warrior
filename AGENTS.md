@@ -162,6 +162,9 @@ flowchart LR
 - Guards of an enemy (block, low block, dodge, duck): `defence.guards` in `EnemyKinds`, rule in `systems/defence.ts`, clips in
   `GUARD_CLIPS` (`sceneView.ts`). Rows of hand strikes and kicks: `HAND_ROWS`, `KICK_ROW` in `systems/player.ts`. The clip
   `ready` is the stance in a fight. `attack`, `attack2`, `attack3` of a kind come in turn.
+- Fall of a dead person: `Fall` (`fall.ts`) plays the start of the death clip, then `Ragdoll` (`src/engine/view/ragdoll.ts`, solver
+  `limpBody.ts`) with the push of the last strike. The boss and the player keep their clip. Dust, marks and sparks of a material:
+  `surfaces.ts` (event `impact` has the material of level boxes).
 - Enemy kinds: numbers in `EnemyKinds` (`src/game/sim/tuning.ts`), model and clips in `characters.ts`, weapon and hands in
   `enemyGear` (same file). Strikes of the player: `StrikeKind` (sim), `STRIKES` in `heroView.ts`, poses in `viewModel.ts`.
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`

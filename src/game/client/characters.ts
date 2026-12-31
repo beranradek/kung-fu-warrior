@@ -2,7 +2,7 @@ import type { CharacterDef, ModelOptions, RigBones } from '../../engine/view/ind
 import type { HAND_POSES } from './hand.ts';
 import type { WeaponKind } from './weapons.ts';
 
-/** Leg and back bones of the Meshy rigs, for the feet on slopes and stairs. */
+/** Bones of the Meshy rigs, for the feet on slopes and stairs and for the fall of a dead body. */
 const RIG: RigBones = {
   hips: 'mixamorig:Hips',
   legs: [
@@ -10,6 +10,12 @@ const RIG: RigBones = {
     ['mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:RightFoot'],
   ],
   spine: ['mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Spine2'],
+  arms: [
+    ['mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:LeftHand'],
+    ['mixamorig:RightArm', 'mixamorig:RightForeArm', 'mixamorig:RightHand'],
+  ],
+  neck: 'mixamorig:Neck',
+  crown: 'mixamorig:HeadTop_End',
 };
 
 /** `walkRate` and `runRate`: speed of the clips that puts the feet on the ground without a slide. */

@@ -31,3 +31,14 @@ new build take turns in one browser.
 - View only: `look` at the last known place of the player, `taunt` one time after the death of the player, `bow` of a villager one
   time after the fight. Enemies that fought stay at their place after the death of the player.
 - Not used: side steps of the pack. The hips of the hero turn into a side step already, and this works with each weapon.
+
+## 4. Falls, marks, dust
+
+- `LimpBody` (`src/engine/view/limpBody.ts`): 13 points, links and knee hinges, steps of 1/120 s, collisions with ray casts into the
+  physics of the level. It is view only: the simulation does not know the pose of a dead body, so it stays deterministic.
+- `Ragdoll` puts the bones on the points; `LooseRod` is a weapon that fell out of a hand. A body that rests costs nothing.
+- `Fall` (`fall.ts`): 0.14 s of the death clip, then the push: 1 m/s and 0.36 of the push of the strike in the simulation. The parts
+  near the height of the strike get more. The boss keeps its clip: its fall is the end of the game.
+- `surfaces.ts`: dust, mark and sparks for each material. Rain keeps the dust down: spray in its place. Marks only on level boxes,
+  because models have a different visible form than their collider.
+- GPU time against part 2: sakura +1 %, street +4 % with rounds from -2 to +14 % (noise).

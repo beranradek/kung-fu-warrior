@@ -5,19 +5,23 @@ import {
   Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, LampField, readRenderStats,
 } from '../../engine/view/index.ts';
 import type {
-  CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
+  Cast, CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
 } from '../../engine/view/index.ts';
 import {
   activeGuard, CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight,
   gradeAlong, groundBelow, slopeSpeed, Tuning,
 } from '../sim/index.ts';
 import type {
-  Enemy, EnemyState, Game, GameEvent, GroundHit, Guard, PickupKind, Renderable, ScoreReason, Transform, Villager, VillagerState,
+  Enemy, EnemyState, EnvironmentDef, Game, GameEvent, GroundHit, Guard, PickupKind, Renderable, ScoreReason, Transform, Villager,
+  VillagerState,
 } from '../sim/index.ts';
 import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
 import { getTexture } from './textures.ts';
 import { HitEffects } from './effects.ts';
+import { Fall } from './fall.ts';
+import type { LastHit } from './fall.ts';
+import { surfaceOf } from './surfaces.ts';
 import { HeroView } from './heroView.ts';
 import { PlayerBody } from './playerBody.ts';
 import { enemyGear } from './characters.ts';
@@ -59,6 +63,11 @@ interface EntityView {
   animator?: Animator;
   /** The weapon in the hand of an enemy. */
   weapon?: THREE.Object3D;
+  /** Opens the hand that holds the weapon. */
+  letGo?: () => void;
+  lastHit?: LastHit;
+  /** Fall of a dead body without muscles. */
+  fall?: Fall;
   /** 0 = stands, 1 = lies on the ground (dead): the body then tilts with the slope below it. */
   lying: number;
   spin: number;
@@ -95,6 +104,12 @@ const FOOTING_DISTANCE = 45;
 const CHASE_DISTANCE = 3.1;
 const CHASE_UP = 0.35;
 const CHASE_SIDE = 0.45;
+
+/** Light that a white surface gives back in the open: the ambient light and about half of the sun or the moon. */
+function lightOnWhite({ ambient, key }: EnvironmentDef): THREE.Color {
+  return new THREE.Color(ambient.sky).multiplyScalar(ambient.intensity)
+    .add(new THREE.Color(key.color).multiplyScalar(key.intensity * 0.5)).multiplyScalar(1.2 / Math.PI);
+}
 
 /** Smallest side of the picture in pixels. */
 const MIN_SIDE = 64;
@@ -161,7 +176,7 @@ export class SceneView {
   private readonly ghost = new Ghost();
   /** Shake of the camera after a strike on the ground, 0..1. */
   private shake = 0;
-  private readonly effects = new HitEffects();
+  private readonly effects: HitEffects;
   private readonly shurikenGeometry = createShurikenGeometry();
   private readonly shurikenMaterial = new THREE.MeshStandardMaterial({ color: 0xc8ced8, metalness: 0.7, roughness: 0.3 });
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -202,6 +217,7 @@ export class SceneView {
     this.key = this.buildEnvironment();
     this.buildStaticLevel();
     this.buildExit();
+    this.effects = new HitEffects(lightOnWhite(game.level.environment));
     this.scene.add(this.effects.object);
     const env = game.level.environment;
     this.rain = new Rain(env.rain);
@@ -282,6 +298,7 @@ export class SceneView {
     for (const [entity, view] of this.views) {
       if (world.isAlive(entity)) continue;
       this.dynamicRoot.remove(view.object);
+      view.weapon?.removeFromParent();
       view.animator?.dispose();
       this.views.delete(entity);
     }
@@ -356,7 +373,8 @@ export class SceneView {
     this.ghost.update();
     this.frameDt = dt;
     for (const view of this.views.values()) {
-      view.animator?.update(dt);
+      if (!view.fall?.limp) view.animator?.update(dt);
+      view.fall?.advance(dt, this.castSolid, view.curr.y);
       if (view.kind === 'shuriken') {
         const stuck = this.game.world.get(view.entity, CProjectile)?.stuck ?? true;
         if (!stuck) view.spin += dt * 40;
@@ -396,7 +414,7 @@ export class SceneView {
   pose(alpha: number): void {
     for (const view of this.views.values()) {
       this.applyTransform(view, alpha);
-      if (view.animator) this.standOnGround(view, view.animator);
+      if (view.animator && !view.fall) this.standOnGround(view, view.animator);
     }
     this.updateCamera(alpha);
   }
@@ -510,7 +528,13 @@ export class SceneView {
     switch (event.type) {
       case 'melee-swing':
         this.viewModel.swing(event.strike);
+        if (event.strike === 'sweep') this.dustAt(this.game.player, 0.8);
         break;
+      case 'enemy-state': {
+        const enemy = event.state === 'guard' ? this.game.world.get(event.entity, CEnemy) : undefined;
+        if (activeGuard(enemy)?.act === 'dodge') this.dustAt(event.entity, 0.5);
+        break;
+      }
       case 'exit-open':
         this.doorOpening = 0;
         this.exitLight.intensity = 26;
@@ -519,7 +543,7 @@ export class SceneView {
         this.viewModel.throwStar();
         break;
       case 'impact':
-        this.effects.sparkBurst(event.point.x, event.point.y, event.point.z, event.normal.x, event.normal.y, event.normal.z);
+        this.strikeSurface(event);
         break;
       case 'damage': {
         if (event.target === this.game.player) {
@@ -528,6 +552,7 @@ export class SceneView {
           this.onPlayerDamage?.();
         } else if (!event.blocked) this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
+        if (view) view.lastHit = this.hitOf(event.source, event.point);
         const staggers = this.game.world.get(event.target, CEnemy)?.state === 'stagger'
           || this.game.world.get(event.target, CVillager)?.state === 'hurt';
         if (view?.animator && staggers) view.animator.play('hit', 0.05, true);
@@ -575,6 +600,7 @@ export class SceneView {
         break;
       case 'died': {
         const t = this.game.world.get(event.entity, CTransform);
+        if (this.startFall(event.entity)) break;
         // The body falls on its back: the pool is below the chest, behind the feet.
         if (t && event.entity !== this.game.player) this.effects.pool(t.x + Math.sin(t.yaw) * 0.8, t.y, t.z + Math.cos(t.yaw) * 0.8);
         break;
@@ -665,6 +691,71 @@ export class SceneView {
     if (source === this.game.player && this.viewModel.cutting) this.viewModel.bloody();
   }
 
+  /** Direction of a strike over the ground, and its height. */
+  private hitOf(source: Entity, point: { x: number; y: number; z: number }): LastHit {
+    const from = this.game.world.get(source, CTransform);
+    const x = from ? point.x - from.x : 0;
+    const z = from ? point.z - from.z : 0;
+    const length = Math.hypot(x, z) || 1;
+    return { dx: x / length, dz: z / length, height: point.y };
+  }
+
+  /** A dead person falls as a body without muscles. The boss keeps its own death clip. */
+  private startFall(entity: Entity): boolean {
+    const world = this.game.world;
+    const view = this.views.get(entity);
+    const look = world.get(entity, CRenderable);
+    const enemy = world.get(entity, CEnemy);
+    const being = enemy ?? world.get(entity, CVillager);
+    const kind = enemy ? enemyKind(enemy.kind) : undefined;
+    const def = look?.kind === 'character' ? this.characters.get(look.character)?.def : undefined;
+    if (!view || !being || kind?.boss || def?.source !== 'glb' || !def.rig || !view.lastHit) return false;
+    view.fall = new Fall(
+      view.object, def.rig, kind?.height ?? Tuning.villager.height, view.lastHit, Math.hypot(being.knockX, being.knockZ), view.weapon,
+      this.dynamicRoot, () => view.letGo?.(), (place) => {
+        const hit = this.groundHit;
+        if (!groundBelow(world, this.game.physics, place.x, place.y, place.z, hit, 0.3, 0.7)) return false;
+        this.effects.pool(place.x, hit.stepY, place.z);
+        this.dustOnGround(place.x, place.y, place.z, 1);
+        return true;
+      },
+    );
+    return true;
+  }
+
+  private readonly castSolid: Cast = (from, direction, length) =>
+    this.game.physics.raycast(from, direction, length, undefined, Layer.World | Layer.Prop);
+
+  /** Height of the ground below a place, or `fallback`. */
+  private groundUnder(place: { x: number; y: number; z: number }, fallback: number): number {
+    return groundBelow(this.game.world, this.game.physics, place.x, place.y, place.z, this.groundHit) ? this.groundHit.stepY : fallback;
+  }
+
+  private dustAt(entity: Entity, strength: number): void {
+    const t = this.game.world.get(entity, CTransform);
+    if (t) this.dustOnGround(t.x, t.y, t.z, strength);
+  }
+
+  /** Dust (or spray on wet ground) where something hits the ground below (x, y, z). */
+  private dustOnGround(x: number, y: number, z: number, strength: number): void {
+    const hit = this.game.physics.raycast({ x, y: y + 0.4, z }, { x: 0, y: -1, z: 0 }, 1.6, undefined, Layer.World);
+    if (!hit) return;
+    const look = this.game.world.get(hit.entity, CRenderable);
+    const surface = surfaceOf(look?.kind === 'box' ? look.material : undefined, this.game.level.environment.wetness);
+    const { point: p, normal: n } = hit;
+    this.effects.dust(p.x, this.groundUnder({ x, y, z }, p.y), p.z, n.x, n.y, n.z, surface.dust, surface.amount * strength);
+  }
+
+  /** A strike at a wall or at the ground: dust, and from a blade a mark and sparks. */
+  private strikeSurface({ point: p, normal: n, by, material, fixed }: GameEvent & { type: 'impact' }): void {
+    const surface = surfaceOf(material, n.y > 0.5 ? this.game.level.environment.wetness : 0);
+    const sharp = by !== 'blunt';
+    if (sharp && surface.sparks) this.effects.sparkBurst(p.x, p.y, p.z, n.x, n.y, n.z);
+    this.effects.dust(p.x, p.y, p.z, n.x, n.y, n.z, surface.dust, surface.amount * (sharp ? 0.45 : 0.7));
+    // Other solid things than boxes have a different visible form: a mark would hang in the air.
+    if (sharp && material && fixed && surface.mark !== undefined) this.effects.mark(p, n, surface.mark, by === 'blade' ? 0.42 : 0.1);
+  }
+
   private isDynamicBox(entity: Entity): boolean {
     return this.game.world.get(entity, CProp)?.dynamic === true;
   }
@@ -673,6 +764,7 @@ export class SceneView {
     let object: THREE.Object3D;
     let animator: Animator | undefined;
     let weapon: THREE.Object3D | undefined;
+    let letGo: (() => void) | undefined;
     if (renderable.kind === 'character') {
       const template = this.characters.get(renderable.character);
       if (!template) throw new Error(`Character "${renderable.character}" is not loaded`);
@@ -685,6 +777,7 @@ export class SceneView {
         const hands = fitHands(object, { tint, cloth: gear.cloth, size: gear.size, detail: 'low' });
         const armed = gear.weaponHand > 0 ? hands.right : hands.left;
         const other = gear.weaponHand > 0 ? hands.left : hands.right;
+        letGo = () => armed.pose(HAND_POSES.relaxed);
         armed.pose(gear.weapon === 'none' ? HAND_POSES.fist : HAND_POSES.grip);
         other.pose(HAND_POSES[gear.other]);
         if (gear.weapon !== 'none') {
@@ -723,7 +816,8 @@ export class SceneView {
     markLanternCasters(object);
     this.dynamicRoot.add(object);
     if (this.debugFlags.skeleton && animator) this.setDebug({});
-    return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, weapon, spin: 0, lying: 0 };
+    return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, weapon, letGo, spin: 0, lying: 0,
+    };
   }
 
   private applyTransform(view: EntityView, alpha: number): void {
@@ -907,6 +1001,8 @@ export class SceneView {
     this.playerCurr = { ...t };
     const pv = this.game.world.need(this.game.player, CPlayer);
     const stairs = this.game.world.get(this.game.player, CGround)?.stairs ?? false;
+    // A real fall, not a small step down.
+    if (pv.grounded && !this.motion.grounded && this.motion.velY < -2) this.dustAt(this.game.player, 0.8);
     this.motion.step(this.playerPrev, this.playerCurr, pv.grounded, pv.velY, pv.crouch, stairs);
   }
 
