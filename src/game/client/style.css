@@ -24,9 +24,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 .hud-slot.selected { color: #ffe9bd; background: rgba(58, 26, 12, 0.82); border-bottom-color: #ffb84a; transform: scale(1.12);
   margin: 0 5px; }
 .hud-slot.empty .hud-slot-count { color: #ff6a4d; }
-.hud-slot.locked { opacity: 0.38; }
+.hud-slot[hidden] { display: none; }
+.hud-slot.new { animation: hud-new 0.7s ease-in-out 4; }
+@keyframes hud-new { 50% { background: rgba(255, 184, 74, 0.75); color: #fff; } }
 .hud-toast { position: absolute; left: 0; right: 0; top: 53%; text-align: center; font-size: 19px; letter-spacing: 0.14em;
   color: #ffe9bd; text-shadow: 0 2px 6px #000; opacity: 0; }
+.hud-toast[data-kind="weapon"] { color: #ffc86a; font-size: 24px; }
 .hud-toast[data-kind="health"] { color: #ff9a80; }
 .hud-toast[data-kind="shurikens"] { color: #bfe0ff; }
 .hud-slot-icon { width: 30px; height: 30px; }

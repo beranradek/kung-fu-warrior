@@ -42,7 +42,7 @@ Common options
   --level courtyard   --seed 1   --size 1280x720   --out name   --no-hud
   --action "moveZ=1,attack=1,weapon=nunchaku"   held input for --steps (weapon: fists, katana, nunchaku, shuriken, staff)
   --action "stealth=1"  hide from the enemies (15 s)
-  --staff             the player has the staff from the start (the weapon "staff" needs it)
+  --weapons all       weapons that the player has: a list or "all" (without it: what the player has at the start of this level)
   --quality low|medium|high   picture quality (default medium)
   --gl        use the WebGL2 backend      --software   no GPU (SwiftShader, slow)
 Write --cam=... with "=" when the first number is negative.
@@ -123,7 +123,7 @@ function parse(argv: string[]) {
       weapon: { type: 'string' },
       gl: { type: 'boolean', default: false },
       quality: { type: 'string' },
-      staff: { type: 'boolean', default: false },
+      weapons: { type: 'string' },
       software: { type: 'boolean', default: false },
       'no-hud': { type: 'boolean', default: false },
     },
@@ -161,7 +161,7 @@ async function openSession(
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
   const params = new URLSearchParams({ ...(harness ? { harness: '1' } : {}), ...query, ...(o.gl ? { gl: '1' } : {}),
     ...(o.quality ? { quality: o.quality } : {}),
-    ...(o.staff ? { staff: '1' } : {}),
+    ...(o.weapons ? { weapons: o.weapons } : {}),
   });
   await page.goto(`${baseUrl}/?${params}`);
   await page.waitForFunction((flag) => Boolean((window as never)[flag]) || Boolean(window.__bootError), readyFlag, { timeout: 60_000 });
@@ -405,7 +405,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
 
   /** Uses the same path as a human player: requestAnimationFrame loop and keyboard events. */
   async smoke(o) {
-    const s = await openSession(o, { level: o.level!, seed: o.seed! }, '__game', false);
+    const s = await openSession(o, { level: o.level!, seed: o.seed!, weapons: 'all' }, '__game', false);
     try {
       const state = (): Promise<GameSummary> => s.page.evaluate(() => window.__game!.state());
       const hold = async (key: string, ms: number): Promise<void> => {
@@ -561,6 +561,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       const checks = {
         cleared: cleared.status === 'won', from: first.level, to: next.level, nextLevelLoaded: next.level !== first.level,
         healthCarried: next.player.hp === cleared.player.hp,
+        weaponsCarried: next.player.weapons.toSorted().join() === cleared.player.weapons.toSorted().join(),
         scoreCarried: cleared.player.score !== 0 && next.player.score === cleared.player.score, score: next.player.score,
         hp: next.player.hp, shurikens: next.player.shurikens,
       };
@@ -577,7 +578,7 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
    * hand and weapon tip between two pictures (`GameBridge.track`).
    */
   async smooth(o) {
-    const s = await openSession({ ...o, size: '320x180' }, { level: 'hill', seed: o.seed!, staff: '1', stars: '30' }, '__game');
+    const s = await openSession({ ...o, size: '320x180' }, { level: 'hill', seed: o.seed!, weapons: 'all', stars: '30' }, '__game');
     try {
       const wanted = o.weapon?.split(',');
       const weapons = WEAPONS.filter((w) => !wanted || wanted.includes(w));
@@ -608,7 +609,8 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
         }
       }
       if (!wanted) {
-        for (const kind of ['guard', 'ninja', 'brute', 'archer', 'brawler', 'shogun', 'villager-worker']) {
+        const kinds = ['guard', 'recruit', 'swordsman', 'chainman', 'ninja', 'brute', 'archer', 'brawler', 'shogun', 'villager-worker'];
+        for (const kind of kinds) {
           jobs.push(() => check(kind, (page) => page.evaluate(async ({ kind, parts, fps }) => {
             const g = window.__game!;
             g.view('third');

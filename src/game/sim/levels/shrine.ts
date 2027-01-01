@@ -114,6 +114,7 @@ garden.models.push(
 const base: LevelDef = {
   id: 'shrine',
   name: 'Mountain Shrine',
+  weapons: ['katana', 'nunchaku', 'shuriken'],
   playerStart: { pos: [0, 0, 28], yaw: 0 },
   boxes: [
     { pos: [0, (TOP - 1) / 2, -14 + EDGE_Z / 2], size: [34, TOP + 1, 28 + EDGE_Z], color: 0xa39c8c, material: 'ground' },
@@ -202,9 +203,10 @@ const base: LevelDef = {
   enemies: [
     { kind: 'ninja', pos: [-6, 0, 18], yaw: Math.PI, patrol: [[-8, 18], [-8, 12], [-2.5, 12], [-2.5, 18]] },
     { kind: 'brawler', pos: [7, 0, 15], yaw: Math.PI },
-    { kind: 'guard', pos: [0, TOP, 2.5], yaw: Math.PI, patrol: [[-3, 3], [3, 3]] },
+    { kind: 'swordsman', pos: [0, TOP, 2.5], yaw: Math.PI, patrol: [[-3, 3], [3, 3]] },
     { kind: 'archer', pos: [-9, TOP, -10], yaw: Math.PI },
     { kind: 'archer', pos: [9.5, TOP, -8], yaw: Math.PI },
+    // The first staff of the game.
     { kind: 'guard', pos: [5, TOP, -13], yaw: Math.PI, patrol: [[6, -13], [6, -5], [10.5, -5], [10.5, -13]] },
     { kind: 'brute', pos: [0, TOP, -15.2], yaw: Math.PI },
   ],

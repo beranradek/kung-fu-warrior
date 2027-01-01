@@ -13,7 +13,7 @@ import {
 } from '../sim/index.ts';
 import type {
   Enemy, EnemyState, EnvironmentDef, Game, GameEvent, GroundHit, Guard, PickupKind, Renderable, ScoreReason, Transform, Villager,
-  VillagerState,
+  VillagerState, WeaponDrop,
 } from '../sim/index.ts';
 import { Rain } from './rain.ts';
 import { buildStaticLevel } from './staticGeometry.ts';
@@ -30,7 +30,8 @@ import { HAND_POSES } from './hand.ts';
 import { fitHands } from './handRig.ts';
 import type { Quality } from './quality.ts';
 import { newAttackState } from './strikes.ts';
-import { animatePickup, createPickup } from './pickups.ts';
+import { Nunchaku } from './nunchaku.ts';
+import { animatePickup, createPickup, dropFrom } from './pickups.ts';
 import { createArrow, createWeapon, hold } from './weapons.ts';
 import { PlayerMotion } from './playerMotion.ts';
 import { addBones } from './poseTrack.ts';
@@ -67,6 +68,10 @@ interface EntityView {
   animator?: Animator;
   /** The weapon in the hand of an enemy. */
   weapon?: THREE.Object3D;
+  /** Nunchaku in the hand: its free stick swings until the fighter falls. */
+  chain?: Nunchaku;
+  /** View time that the free stick did not move yet, in seconds. */
+  swing: number;
   /** Opens the hand that holds the weapon. */
   letGo?: () => void;
   lastHit?: LastHit;
@@ -75,6 +80,18 @@ interface EntityView {
   /** 0 = stands, 1 = lies on the ground (dead): the body then tilts with the slope below it. */
   lying: number;
   spin: number;
+}
+
+const DOWN = new THREE.Vector3(0, -1, 0);
+const WEAPON_DROPS: ReadonlySet<PickupKind> = new Set<WeaponDrop>(['katana', 'nunchaku', 'staff']);
+
+/** The weapon of a fighter who falls: one stiff thing. */
+function looseWeapon(view: EntityView): THREE.Object3D | undefined {
+  if (view.chain) {
+    view.weapon = view.chain.freeze();
+    view.chain = undefined;
+  }
+  return view.weapon;
 }
 
 const STATE_CLIP: Record<EnemyState, ClipName> = {
@@ -207,6 +224,7 @@ export class SceneView {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera, this.dynamicRoot, this.colliderDebug.object);
     this.viewModel = new ViewModel(this.shurikenGeometry, this.shurikenMaterial, this.motion);
+    this.viewModel.setWeapon(game.world.need(game.player, CPlayer).weapon, true);
     this.camera.add(this.viewModel.root);
     this.body = new PlayerBody(this.shurikenGeometry, this.shurikenMaterial);
     this.scene.add(this.body.root);
@@ -382,6 +400,7 @@ export class SceneView {
     for (const view of this.views.values()) {
       if (!view.fall?.limp) view.animator?.update(dt);
       view.fall?.advance(dt, this.castSolid, view.curr.y);
+      view.swing += dt;
       if (view.kind === 'shuriken') {
         const stuck = this.game.world.get(view.entity, CProjectile)?.stuck ?? true;
         if (!stuck) view.spin += dt * 40;
@@ -424,6 +443,10 @@ export class SceneView {
     for (const view of this.views.values()) {
       this.applyTransform(view, alpha);
       if (view.animator && !view.fall) this.standOnGround(view, view.animator);
+      if (view.chain) {
+        view.chain.step(view.swing, DOWN);
+        view.swing = 0;
+      }
     }
     this.updateCamera(alpha);
   }
@@ -632,9 +655,13 @@ export class SceneView {
         break;
       }
       case 'pickup-dropped': {
-        // The staff on the ground is the staff of the guard: its hand is empty now.
-        const weapon = event.kind === 'staff' ? this.views.get(event.from)?.weapon : undefined;
-        if (weapon) weapon.visible = false;
+        // The weapon on the ground is the one of the fighter: it falls out of the hand, which is empty now.
+        const from = this.views.get(event.from);
+        const pickup = this.views.get(event.entity);
+        const weapon = WEAPON_DROPS.has(event.kind) && from ? looseWeapon(from) : undefined;
+        if (!weapon || !pickup) break;
+        dropFrom(pickup.object, weapon, pickup.curr, this.viewTime);
+        weapon.visible = false;
         break;
       }
       case 'pickup-taken':
@@ -740,7 +767,7 @@ export class SceneView {
     const def = look?.kind === 'character' ? this.characters.get(look.character)?.def : undefined;
     if (!view || !being || kind?.boss || def?.source !== 'glb' || !def.rig || !view.lastHit) return false;
     view.fall = new Fall(
-      view.object, def.rig, kind?.height ?? Tuning.villager.height, view.lastHit, Math.hypot(being.knockX, being.knockZ), view.weapon,
+      view.object, def.rig, kind?.height ?? Tuning.villager.height, view.lastHit, Math.hypot(being.knockX, being.knockZ), looseWeapon(view),
       this.dynamicRoot, () => view.letGo?.(), (place) => {
         const hit = this.groundHit;
         if (!groundBelow(world, this.game.physics, place.x, place.y, place.z, hit, 0.3, 0.7)) return false;
@@ -793,6 +820,7 @@ export class SceneView {
     let object: THREE.Object3D;
     let animator: Animator | undefined;
     let weapon: THREE.Object3D | undefined;
+    let chain: Nunchaku | undefined;
     let letGo: (() => void) | undefined;
     if (renderable.kind === 'character') {
       const template = this.characters.get(renderable.character);
@@ -810,8 +838,11 @@ export class SceneView {
         armed.pose(gear.weapon === 'none' ? HAND_POSES.fist : HAND_POSES.grip);
         other.pose(HAND_POSES[gear.other]);
         if (gear.weapon !== 'none') {
-          weapon = createWeapon(gear.weapon);
-          hold(armed, gear.weaponHand, weapon, gear.turn);
+          chain = gear.weapon === 'nunchaku' ? new Nunchaku() : undefined;
+          const model = chain?.held ?? createWeapon(gear.weapon);
+          weapon = model;
+          hold(armed, gear.weaponHand, model, gear.turn);
+          if (chain) object.add(chain.loose);
         }
       }
       animator.play('idle', 0);
@@ -847,7 +878,8 @@ export class SceneView {
     markLanternCasters(object);
     this.dynamicRoot.add(object);
     if (this.debugFlags.skeleton && animator) this.setDebug({});
-    return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, weapon, letGo, spin: 0, lying: 0,
+    return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, weapon, chain, swing: 0, letGo,
+      spin: 0, lying: 0,
     };
   }
 
@@ -925,6 +957,7 @@ export class SceneView {
     this.attack.block = this.viewModel.block;
     this.attack.throw = this.viewModel.throwProgress;
     this.attack.ammo = ammo;
+    this.attack.owned = this.game.world.need(this.game.player, CPlayer).weapons;
   }
 
   /** Switches between the first-person view and the camera behind the player. */

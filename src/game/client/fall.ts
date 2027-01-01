@@ -10,6 +10,10 @@ const PUSH_OF_KNOCK = 0.36;
 const LIFT_OF_KNOCK = 0.16;
 /** The hips are this near to the ground when the body lies on it (metres). */
 const DOWN = 0.4;
+/** A weapon that nobody can take lies there for `LIES` seconds and then goes into the ground in `SINKS` seconds. */
+const LIES = 20;
+const SINKS = 2.5;
+const SINK_DEPTH = 0.12;
 
 /** The last strike that a person took: its direction over the ground, its height, and the push of the simulation. */
 export interface LastHit { dx: number; dz: number; height: number }
@@ -26,6 +30,7 @@ export class Fall {
   private readonly onLand: (place: THREE.Vector3) => boolean;
   private rod: LooseRod | undefined;
   private time = 0;
+  private sunk = 0;
   private landed = false;
   private readonly place = new THREE.Vector3();
 
@@ -47,6 +52,16 @@ export class Fall {
     return this.ragdoll.released;
   }
 
+  /** Keeps the ground tidy. */
+  private sink(dt: number): void {
+    const weapon = this.weapon;
+    if (!weapon?.visible) return;
+    const step = Math.min(1 - this.sunk, dt / SINKS);
+    this.sunk += step;
+    weapon.position.y -= step * SINK_DEPTH;
+    weapon.visible = this.sunk < 1;
+  }
+
   /** `floor` is the height where the person stood. */
   advance(dt: number, cast: Cast, floor: number): void {
     this.time += dt;
@@ -61,6 +76,7 @@ export class Fall {
     }
     this.ragdoll.advance(dt, cast);
     this.rod?.advance(dt, cast);
+    if (this.rod && this.time > CLIP_SECONDS + LIES) this.sink(dt);
     if (this.landed) return;
     this.ragdoll.centre(this.place);
     if (this.ragdoll.resting || this.place.y < floor + DOWN) this.landed = this.onLand(this.place) || this.ragdoll.resting;

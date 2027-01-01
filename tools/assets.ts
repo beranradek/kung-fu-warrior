@@ -99,7 +99,12 @@ function villager(name: string, own: string[]): AssetEntry {
 export const ASSETS: Record<string, AssetEntry> = {
   guard: {
     source: 'meshy/guard/anim.glb', target: 'characters/guard.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
-    extraClips: ['meshy/guard-moves/anim.glb'], inPlace: ['Hit_Reaction'], mocap: ['Mocap_Look_Around', 'Mocap_Victory'],
+    extraClips: ['meshy/guard-moves/anim.glb'], inPlace: ['Hit_Reaction'],
+    mocap: ['Mocap_Look_Around', 'Mocap_Victory', 'Mocap_Push_Kick', 'Mocap_Footwork', 'Mocap_Taunt'],
+    // The recruit (fists) and the swordsman have the same model.
+    borrowedClips: ['meshy/brawler/anim.glb', 'meshy/hero/anim.glb'],
+    clips: ['Idle', 'Casual_Walk', 'Run_02', 'Attack', 'Hit_Reaction', 'dying_backwards', 'Reaping_Swing',
+      'Left_Hook_from_Guard', 'Right_Uppercut_from_Guard', 'Combat_Stance', 'Right_Hand_Sword_Slash'],
   },
   ninja: {
     source: 'meshy/ninja/anim.glb', target: 'characters/ninja.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
@@ -114,6 +119,11 @@ export const ASSETS: Record<string, AssetEntry> = {
     source: 'meshy/brawler/anim.glb', target: 'characters/brawler.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
     mocap: ['Mocap_Push_Kick', 'Mocap_Block', 'Mocap_Footwork', 'Mocap_Block_Left', 'Mocap_Block_Right', 'Mocap_Block_Low',
       'Mocap_Axe_Kick', 'Mocap_Look_Around', 'Mocap_Taunt'],
+    // The chainman (nunchaku) has the same model.
+    borrowedClips: ['meshy/hero-nunchaku/anim.glb'],
+    clips: ['Combat_Stance', 'Walk_Fight_Forward', 'Run_02', 'Left_Hook_from_Guard', 'Right_Uppercut_from_Guard', 'Face_Punch_Reaction_1',
+      'Knock_Down_1', 'Double_Combo_Attack', 'Triple_Combo_Attack'],
+    inPlace: ['Double_Combo_Attack', 'Triple_Combo_Attack'],
   },
   archer: {
     source: 'meshy/archer/anim.glb', target: 'characters/archer.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },

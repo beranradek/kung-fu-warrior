@@ -197,8 +197,8 @@ export const meleeSystem: System = (ctx, action) => {
   if (p.meleeCooldown > 0) p.meleeCooldown--;
   if (p.comboTicks < 10000) p.comboTicks++;
   if (ctx.status === 'dead') return;
-  // The staff can be selected only after the player took one; without it the weapon stays as it is.
-  const wanted = action.weapon === 'staff' && !p.staff ? p.weapon : action.weapon;
+  // A weapon that the player does not have: the one in the hands stays.
+  const wanted = p.weapons.includes(action.weapon) ? action.weapon : p.weapon;
   if (p.weapon !== wanted) {
     // A new weapon starts a new row of strikes.
     p.weapon = wanted;

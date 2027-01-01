@@ -105,6 +105,7 @@ p.blockers.push({ pos: [7.2, 1.2, -5.1], size: [0.5, 2.4, 0.5] });
 export const tidegate: LevelDef = rockLevel(p, {
   id: 'tidegate',
   name: 'Tide Gate',
+  weapons: ['katana', 'nunchaku', 'shuriken', 'staff'],
   playerStart: { pos: [0, 0, 59], yaw: 0 },
   props: [
     barrel(-8.6, 15), barrel(-8.9, 13.8, 1.1), { pos: [-8.4, 0.5, 5], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
@@ -123,8 +124,8 @@ export const tidegate: LevelDef = rockLevel(p, {
     { kind: 'brawler', pos: [1, 0.1, 27], yaw: Math.PI },
     { kind: 'ninja', pos: [-5, 0.1, 10], yaw: Math.PI },
     { kind: 'archer', pos: [7.5, 1.8, 8], yaw: Math.PI },
-    { kind: 'guard', pos: [0, 0.1, 6], yaw: Math.PI, patrol: [[-7, 6], [3, 6], [3, 13], [-7, 13]] },
-    { kind: 'brawler', pos: [4, 0.1, -2], yaw: Math.PI },
+    { kind: 'swordsman', pos: [0, 0.1, 6], yaw: Math.PI, patrol: [[-7, 6], [3, 6], [3, 13], [-7, 13]] },
+    { kind: 'chainman', pos: [4, 0.1, -2], yaw: Math.PI },
     { kind: 'guard', pos: [-1, courtY(-12) + 0.2, -12], yaw: Math.PI },
     { kind: 'ninja', pos: [-6, UPPER + 0.1, -21], yaw: Math.PI },
     { kind: 'archer', pos: [7.6, UPPER + 0.1, -21.4], yaw: Math.PI },

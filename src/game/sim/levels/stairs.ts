@@ -131,6 +131,7 @@ const outer = (index: number, t: number, across = 0): [number, number, number] =
 export const stairs: LevelDef = rockLevel(p, {
   id: 'stairs',
   name: 'Abbey Stairs',
+  weapons: ['katana', 'nunchaku', 'shuriken', 'staff'],
   playerStart: { pos: [0, 0, 43], yaw: 0 },
   props: [
     { pos: [-1.6, 6.5, 20.5], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
@@ -151,10 +152,10 @@ export const stairs: LevelDef = rockLevel(p, {
   enemies: [
     { kind: 'brawler', pos: outer(2, 0.4), yaw: Math.PI },
     { kind: 'archer', pos: outer(2, 0.8, 1.2), yaw: Math.PI },
-    { kind: 'guard', pos: [0, HALL + 0.1, 3], yaw: Math.PI },
+    { kind: 'swordsman', pos: [0, HALL + 0.1, 3], yaw: Math.PI },
     { kind: 'ninja', pos: [-4.5, HALL + 0.1, -4], yaw: Math.PI },
     { kind: 'guard', pos: [3, HALL + 0.1, -8], yaw: Math.PI, patrol: [[5, -9], [5, 2], [-5, 2], [-5, -9]] },
-    { kind: 'brawler', pos: [0, HALL + 0.1, -17], yaw: Math.PI },
+    { kind: 'chainman', pos: [0, HALL + 0.1, -17], yaw: Math.PI },
     { kind: 'archer', pos: [23, TOP + 0.1, -18.5], yaw: Math.PI / 2 },
     { kind: 'ninja', pos: [40, TOP + 0.1, -9], yaw: Math.PI },
     { kind: 'guard', pos: [45, TOP + 0.1, -24], yaw: Math.PI, patrol: [[46, -28], [46, -8], [31, -8], [31, -28]] },

@@ -49,8 +49,8 @@ export interface Player {
   kicks: number;
   throwCooldown: number;
   shurikens: number;
-  /** True after the player took a staff from a dead guard. Only then the weapon `staff` can be selected. */
-  staff: boolean;
+  /** Weapons that the player has, in the order in which the player got them. Only these can be selected. */
+  weapons: Weapon[];
   /** 0 = stands, 1 = full crouch. It changes over some ticks; the collider height and the eye height follow it. */
   crouch: number;
   /** Points of the player. A hurt villager can take it below zero. */
@@ -109,6 +109,9 @@ export interface Enemy {
   /** Last known place of the player: the enemy goes there when it loses the player. */
   lastX: number;
   lastZ: number;
+  /** Way round a thing that stands between it and the player: ticks left, and number of tries since its last attack. */
+  around: number;
+  tries: number;
 }
 
 export type VillagerState = 'idle' | 'walk' | 'flee' | 'cower' | 'hurt' | 'dead';
@@ -181,7 +184,9 @@ export interface Breakable {
  * A thing on the ground that the player takes when they walk over it. Dead enemies and broken things leave them.
  * `health` is a small gourd; `potion` gives half of the full health.
  */
-export type PickupKind = 'health' | 'potion' | 'shurikens' | 'staff';
+export type PickupKind = 'health' | 'potion' | 'shurikens' | WeaponDrop;
+/** Weapons that a defeated fighter leaves for the player. */
+export type WeaponDrop = 'katana' | 'nunchaku' | 'staff';
 
 export interface Drop {
   kind: PickupKind;

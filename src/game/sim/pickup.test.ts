@@ -39,7 +39,7 @@ describe('Things from dead enemies', () => {
 
   it('other enemies leave health and stars sometimes, more often when the player is low on them', async () => {
     const drops = async (hp: number, shurikens: number): Promise<{ health: number; stars: number }> => {
-      const game = await Game.create({ level: arena, player: { hp, shurikens, staff: true } });
+      const game = await Game.create({ level: arena, player: { hp, shurikens } });
       const all: PickupKind[] = [];
       for (let i = 0; i < 200; i++) all.push(...kill(game, 'ninja'));
       return { health: all.filter((k) => k === 'health').length, stars: all.filter((k) => k === 'shurikens').length };
@@ -89,21 +89,34 @@ describe('Things from dead enemies', () => {
     expect(game.summary().player.shurikens).toBe(3 + Tuning.pickup.shurikens);
   });
 
-  it('a guard leaves its staff sometimes, only while the player has none; the player takes it', async () => {
-    const game = await Game.create({ level: arena });
-    let staffs = 0;
-    let guards = 0;
-    while (staffs === 0 && guards < 40) {
-      guards++;
-      if (kill(game, 'guard', 6, guards * 0.1).includes('staff')) staffs++;
+  it('gives the weapon `shuriken` with the first stars', async () => {
+    const game = await Game.create({ level: arena, player: { weapons: [] } });
+    expect(game.summary().player).toMatchObject({ shurikens: 0, weapons: ['fists'], weapon: 'fists' });
+    kill(game, 'archer');
+    walkOver(game, 'shurikens');
+    expect(game.summary().player).toMatchObject({ shurikens: Tuning.pickup.shurikens, weapons: ['fists', 'shuriken'] });
+  });
+
+  it.each([['swordsman', 'katana'], ['chainman', 'nunchaku'], ['guard', 'staff']] as const)(
+    'a %s always leaves the %s for a player who does not have it, one at a time', async (kind, weapon) => {
+      const game = await Game.create({ level: arena, player: { weapons: [] } });
+      expect(kill(game, kind)).toContain(weapon);
+      // One of a kind on the ground is enough.
+      expect(kill(game, kind, -6)).not.toContain(weapon);
+      walkOver(game, weapon);
+      expect(game.summary().player.weapons).toEqual(['fists', weapon]);
+      expect(count(game, weapon)).toBe(0);
+      for (let i = 0; i < 10; i++) expect(kill(game, kind)).not.toContain(weapon);
+      game.step({ ...idleAction(), weapon });
+      expect(game.summary().player.weapon).toBe(weapon);
+    },
+  );
+
+  it('enemies without a weapon leave none, and only ninjas and archers leave stars', async () => {
+    const game = await Game.create({ level: arena, player: { weapons: [], shurikens: 0 } });
+    for (let i = 0; i < 20; i++) {
+      for (const kind of ['recruit', 'brawler', 'brute']) expect(kill(game, kind).filter((k) => k !== 'health')).toEqual([]);
     }
-    expect(staffs).toBe(1);
-    expect(kill(game, 'ninja')).not.toContain('staff');
-    expect(game.summary().player.staff).toBe(false);
-    walkOver(game, 'staff');
-    expect(game.summary().player.staff).toBe(true);
-    expect(count(game, 'staff')).toBe(0);
-    for (let i = 0; i < 30; i++) expect(kill(game, 'guard')).not.toContain('staff');
   });
 
   it('an enemy that falls out of the level leaves nothing', async () => {
@@ -127,25 +140,25 @@ describe('Staff', () => {
   };
 
   it('cannot be selected before the player has one', async () => {
-    const game = await Game.create({ level: arena });
+    const game = await Game.create({ level: arena, player: { weapons: ['katana'] } });
     expect(strikes(game, 2, staff({ attack: true }))).toEqual(['katana']);
     expect(game.summary().player.weapon).toBe('katana');
   });
 
   it('makes two wide strikes and then a thrust', async () => {
-    const game = await Game.create({ level: arena, player: { staff: true } });
+    const game = await Game.create({ level: arena, player: { weapons: ['staff'] } });
     const s = Tuning.staff;
     expect(strikes(game, s.cooldown * 2 + s.finisherCooldown + 3, staff({ attack: true }))).toEqual(['staff', 'staff', 'thrust', 'staff']);
     expect(game.summary().player.weapon).toBe('staff');
   });
 
   it('reaches farther than the katana and pushes the enemy', async () => {
-    const game = await Game.create({ level: arena, player: { staff: true } });
+    const game = await Game.create({ level: arena, player: { weapons: ['katana', 'staff'] } });
     const t = game.world.need(game.player, CTransform);
     const distance = Tuning.katana.range + 0.4;
     const enemy = game.spawnEnemy('brute', t.x - Math.sin(t.yaw) * distance, t.y, t.z - Math.cos(t.yaw) * distance);
     const hp = game.world.need(enemy, CHealth);
-    strikes(game, Tuning.katana.windup + 2, { ...idleAction(t.yaw), attack: true });
+    strikes(game, Tuning.katana.windup + 2, { ...idleAction(t.yaw), weapon: 'katana', attack: true });
     expect(hp.hp).toBe(hp.max);
     strikes(game, Tuning.katana.cooldown, staff({ yaw: t.yaw }));
     strikes(game, Tuning.staff.windup + 2, staff({ yaw: t.yaw, attack: true }));
@@ -153,7 +166,7 @@ describe('Staff', () => {
   });
 
   it('goes to the next level with the player', async () => {
-    const game = await Game.create({ level: arena, player: { staff: true } });
-    expect(game.world.need(game.player, CPlayer).staff).toBe(true);
+    const game = await Game.create({ level: arena, player: { weapons: ['staff'] } });
+    expect(game.world.need(game.player, CPlayer).weapons).toEqual(['fists', 'staff']);
   });
 });

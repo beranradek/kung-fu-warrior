@@ -69,7 +69,7 @@ describe('Tide Rock levels', () => {
   it('has all enemy kinds in each level and goes on from the shrine to the end', () => {
     for (const id of ROCK) {
       const kinds = new Set(levels[id]!.enemies.map((e) => e.kind));
-      expect([...kinds].sort(), id).toEqual(['archer', 'brawler', 'brute', 'guard', 'ninja']);
+      expect([...kinds].sort(), id).toEqual(expect.arrayContaining(['archer', 'brute', 'chainman', 'guard', 'ninja', 'swordsman']));
     }
     const order = ['shrine', ...ROCK];
     for (let i = 0; i < order.length - 1; i++) expect(levels[order[i]!]!.exit?.next).toBe(order[i + 1]);

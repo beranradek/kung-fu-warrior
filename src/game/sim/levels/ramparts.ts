@@ -105,6 +105,7 @@ const on = (index: number, t: number, across = 0): [number, number, number] => s
 export const ramparts: LevelDef = rockLevel(p, {
   id: 'ramparts',
   name: 'Sea Ramparts',
+  weapons: ['katana', 'nunchaku', 'shuriken', 'staff'],
   playerStart: { pos: [0, 0, 43], yaw: 0 },
   props: [
     { pos: [-1, -3.5, 17], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
@@ -120,8 +121,8 @@ export const ramparts: LevelDef = rockLevel(p, {
   bounds: boundsOf([...WALK, ...LAST].map((n) => n.at).concat([[44.5, BASTION, -10]]), 6),
   enemies: [
     { kind: 'ninja', pos: on(2, 0.5), yaw: Math.PI },
-    { kind: 'brawler', pos: on(3, 0.5), yaw: Math.PI },
-    { kind: 'guard', pos: on(4, 0.5), yaw: Math.PI },
+    { kind: 'chainman', pos: on(3, 0.5), yaw: Math.PI },
+    { kind: 'swordsman', pos: on(4, 0.5), yaw: Math.PI },
     { kind: 'archer', pos: on(5, 0.85), yaw: -Math.PI / 2 },
     { kind: 'guard', pos: [30, BASTION + 0.1, -6], yaw: Math.PI / 2, patrol: [[30, -4], [41, -4], [41, -16], [30, -16]] },
     { kind: 'brawler', pos: [32, BASTION + 0.1, -14], yaw: Math.PI / 2 },

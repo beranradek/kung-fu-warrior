@@ -139,6 +139,7 @@ const on = (index: number, t: number, across = 0): [number, number, number] => s
 export const street: LevelDef = rockLevel(p, {
   id: 'street',
   name: 'Grand Street',
+  weapons: ['katana', 'nunchaku', 'shuriken', 'staff'],
   playerStart: { pos: [0, 0, 44], yaw: 0 },
   props: [
     lift(barrel(0, 0), on(0, 0.6, 1.6)), lift(barrel(0, 0, 1.2), on(0, 0.75, 1.5)), crate(on(2, 0.5, -1.6)),
@@ -154,10 +155,10 @@ export const street: LevelDef = rockLevel(p, {
   bounds: boundsOf([...STREET, ...STEPS].map((n) => n.at), 14),
   enemies: [
     { kind: 'brawler', pos: on(1, 0.85), yaw: Math.PI },
-    { kind: 'guard', pos: on(2, 0.6), yaw: Math.PI, patrol: [[-4.5, 17], [-5.8, 11]] },
+    { kind: 'swordsman', pos: on(2, 0.6), yaw: Math.PI, patrol: [[-4.5, 17], [-5.8, 11]] },
     { kind: 'ninja', pos: on(3, 0.7, 1), yaw: Math.PI },
     { kind: 'guard', pos: on(4, 0.6, -1), yaw: Math.PI },
-    { kind: 'brawler', pos: on(5, 0.7), yaw: Math.PI },
+    { kind: 'chainman', pos: on(5, 0.7), yaw: Math.PI },
     { kind: 'archer', pos: [15, SQUARE + 0.1, -47], yaw: Math.PI },
     { kind: 'ninja', pos: [2, SQUARE + 0.1, -40], yaw: Math.PI, patrol: [[2, -40], [2, -47.5], [10, -47.5], [10, -40]] },
     { kind: 'brute', pos: [8, SQUARE + 0.1, -46], yaw: Math.PI },

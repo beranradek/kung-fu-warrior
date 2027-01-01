@@ -4,7 +4,7 @@
  */
 /**
  * The player holds one weapon at a time. `fists` is no weapon; `shuriken` makes the attack a throw.
- * The `staff` is not there from the start: the player takes it from a dead guard (`Player.staff`).
+ * The player has only the weapons of `Player.weapons`. The game starts with bare hands; the others come from defeated fighters.
  */
 export const WEAPONS = ['fists', 'katana', 'nunchaku', 'shuriken', 'staff'] as const;
 export type Weapon = (typeof WEAPONS)[number];

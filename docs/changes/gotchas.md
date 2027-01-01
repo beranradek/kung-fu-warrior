@@ -167,8 +167,11 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   (the two-hand hold is the same pose for both hands, `OTHER_STICK`), then `Nunchaku.flip()`. A change at another moment makes a jump.
 - Loot uses the game RNG: `dropLoot` always makes the same number of rolls per dead enemy, so the state of the player does not
   shift the row of random numbers. Keep that when you add a kind of drop.
-- The staff is in `WEAPONS` but the player has it only after a pickup (`Player.staff`): the simulation ignores `weapon: 'staff'`
-  without it, `PlayerInput.canUse` skips it, the CLI needs `--staff`. A string with backticks inside the help template of
+- The player has only the weapons in `Player.weapons`: the simulation ignores an action with any other weapon and keeps the one in the
+  hands. In the first levels the CLI needs `--weapons all` for a katana, nunchaku, stars or staff.
+- Strikes of enemies and of the player need a free line (`canStrike`, `resolveStrike`). A new close attack needs the same check, or an
+  enemy hits through a gate post where the player cannot answer.
+- A string with backticks inside the help template of
   `tools/game.ts` breaks the file.
 
 ## Enemy inside a solid thing (2026-12-28)

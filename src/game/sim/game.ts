@@ -1,6 +1,7 @@
 import { EventBuffer, hashState, initPhysics, PhysicsWorld, Rng, World } from '../../engine/sim/index.ts';
 import type { BodyPose, Entity } from '../../engine/sim/index.ts';
-import type { ActionFrame } from './actions.ts';
+import { WEAPONS } from './actions.ts';
+import type { ActionFrame, Weapon } from './actions.ts';
 import {
   CBreakable, CEnemy, CHealth, CPickup, CPlayer, CProjectile, CProp, CRenderable, CStairs, CTransform, CVillager, transform,
 } from './components.ts';
@@ -22,7 +23,7 @@ export interface GameOptions {
   level: LevelDef;
   seed?: number;
   /** State that the player brings from the level before. */
-  player?: { hp?: number; shurikens?: number; staff?: boolean; score?: number; stealthCooldown?: number };
+  player?: { hp?: number; shurikens?: number; weapons?: readonly Weapon[]; score?: number; stealthCooldown?: number };
 }
 
 /** Short, serialisable summary for the HUD, the CLI and tests. */
@@ -35,7 +36,7 @@ export interface GameSummary {
   /** True when the door to the next level is open. */
   exitOpen: boolean;
   player: { x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shurikens: number; grounded: boolean; crouch: number;
-    weapon: string; staff: boolean; block: number; score: number;
+    weapon: Weapon; weapons: Weapon[]; block: number; score: number;
     /** Ticks that the player stays hidden, and ticks until the player can hide again. */
     stealth: number; stealthCooldown: number;
   };
@@ -140,6 +141,7 @@ export class Game implements GameContext {
     this.world.add(e, CEnemy, {
       kind, state, stateTicks: 0, velY: 0, grounded: false, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0, knockX: 0,
       knockZ: 0, attacks: 0, hits: 0, threats: 0, guard: 0, guards: 0, move: 0, raged: false, lastX: x, lastZ: z,
+      around: 0, tries: 0,
       ...(drop && { drop }), ...(waits !== undefined && { waits }),
     });
     this.world.add(e, CHealth, { hp: def.hp, max: def.hp });
@@ -215,7 +217,7 @@ export class Game implements GameContext {
       player: {
         x: round(t.x), y: round(t.y), z: round(t.z), yaw: round(t.yaw), pitch: round(t.pitch),
         hp: this.world.need(this.player, CHealth).hp, shurikens: p.shurikens, grounded: p.grounded, crouch: round(p.crouch),
-        weapon: p.weapon, staff: p.staff, block: p.block, score: p.score, stealth: p.stealth, stealthCooldown: p.stealthCooldown,
+        weapon: p.weapon, weapons: [...p.weapons], block: p.block, score: p.score, stealth: p.stealth, stealthCooldown: p.stealthCooldown,
       },
       boss,
       villagers,
@@ -237,12 +239,16 @@ export class Game implements GameContext {
   private addPlayer(carried: GameOptions['player'] = {}): Entity {
     const [x, y, z] = this.level.playerStart.pos;
     const e = this.world.create();
+    // Bare hands are always there. Without a list: what a player has who comes from the level before.
+    const has = carried.weapons ?? this.level.weapons ?? WEAPONS;
+    const weapons = WEAPONS.filter((w) => w === 'fists' || has.includes(w));
+    const weapon = weapons.includes('katana') ? 'katana' : 'fists';
     this.world.add(e, CTransform, transform(x, y, z, this.level.playerStart.yaw));
     this.world.add(e, CPlayer, {
       velY: 0, grounded: false, meleeCooldown: 0, meleeHitIn: -1, throwCooldown: 0, crouch: 0,
-      shurikens: carried.shurikens ?? Tuning.player.shurikens, staff: carried.staff ?? false,
+      shurikens: carried.shurikens ?? (weapons.includes('shuriken') ? Tuning.player.shurikens : 0), weapons,
       strike: 'katana', strikeWeapon: 'katana', block: 0, parryRest: 0, air: 0, run: 0,
-      weapon: 'katana', combo: 0, comboTicks: 10000, kicks: 0,
+      weapon, combo: 0, comboTicks: 10000, kicks: 0,
       score: carried.score ?? 0, stealth: 0, stealthCooldown: carried.stealthCooldown ?? 0,
     });
     this.world.add(e, CHealth, { hp: Math.min(Tuning.player.hp, carried.hp ?? Tuning.player.hp), max: Tuning.player.hp });

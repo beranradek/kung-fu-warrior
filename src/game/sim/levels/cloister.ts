@@ -216,6 +216,7 @@ p.decor.push(
 export const cloister: LevelDef = rockLevel(p, {
   id: 'cloister',
   name: 'Cloister Garden',
+  weapons: ['katana', 'nunchaku', 'shuriken', 'staff'],
   playerStart: { pos: [0, 0, 40.5], yaw: 0 },
   props: [
     { pos: [-5.2, 0.5, 14.5], size: [1, 1, 1], color: 0xa9793f, material: 'crate', hp: 100 },
@@ -232,9 +233,9 @@ export const cloister: LevelDef = rockLevel(p, {
   bounds: { min: [WEST - 1, -6, NORTH - 1], max: [33, 30, 45.5] },
   enemies: [
     { kind: 'guard', pos: [0, 0.1, 29], yaw: Math.PI, patrol: [[0, 31], [0, 19]] },
-    { kind: 'brawler', pos: [1.5, 0.1, 18], yaw: Math.PI },
+    { kind: 'swordsman', pos: [1.5, 0.1, 18], yaw: Math.PI },
     { kind: 'ninja', pos: [WEST + 1.6, TOP + 0.1, 1], yaw: Math.PI },
-    { kind: 'brawler', pos: [EAST - 1.6, TOP + 0.1, 0], yaw: Math.PI },
+    { kind: 'chainman', pos: [EAST - 1.6, TOP + 0.1, 0], yaw: Math.PI },
     { kind: 'brute', pos: [-2.6, TOP + 0.1, -6], yaw: Math.PI },
     { kind: 'archer', pos: [WEST + 1.6, TOP + 0.1, -12], yaw: Math.PI },
     { kind: 'archer', pos: [-3, TOP + 0.1, EXIT_Z], yaw: Math.PI },

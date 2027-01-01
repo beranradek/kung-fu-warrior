@@ -9,7 +9,7 @@ import { EnemyKinds, Tuning } from './tuning.ts';
 
 const act = (weapon: Weapon, extra: Partial<ActionFrame> = {}): ActionFrame => ({ ...idleAction(), weapon, ...extra });
 /** The player of the arena stands at (0, 0, 8) and looks along -Z. */
-const start = (staff = false): Promise<Game> => Game.create({ level: arena, player: { staff } });
+const start = (): Promise<Game> => Game.create({ level: arena });
 
 function strikes(game: Game, ticks: number, action: (tick: number) => ActionFrame): StrikeKind[] {
   const out: StrikeKind[] = [];
@@ -39,13 +39,13 @@ describe('Strikes of the weapons', () => {
   });
 
   it('has a long row for the staff, with a thrust and then a full turn at the ends', async () => {
-    const game = await start(true);
+    const game = await start();
     const row = strikes(game, 22 * 4 + 30 + 40 + 1, () => act('staff', { attack: true }));
     expect(row).toEqual(['staff', 'staff', 'thrust', 'staff', 'staff', 'whirl', 'staff']);
   });
 
   it('hits an enemy behind the player with the full turn of the staff', async () => {
-    const game = await start(true);
+    const game = await start();
     strikes(game, 22 * 4 + 30, () => act('staff', { attack: true }));
     const behind = target(game, 9.6);
     strikes(game, Tuning.whirl.windup + 1, () => act('staff', { attack: true }));
@@ -54,7 +54,7 @@ describe('Strikes of the weapons', () => {
 
   it('opens with a far strike out of a run, with the katana and the staff only', async () => {
     const first = async (weapon: Weapon, ticks: number, forward = 1): Promise<StrikeKind | undefined> => {
-      const game = await start(true);
+      const game = await start();
       return strikes(game, ticks + 1, (i) => act(weapon, { moveZ: forward, attack: i === ticks }))[0];
     };
     expect(await first('katana', 40)).toBe('dash');
@@ -74,7 +74,7 @@ describe('Strikes of the weapons', () => {
   });
 
   it.each([['katana', 75], ['staff', 52], ['nunchaku', 42]] as const)('strikes down from a jump with the %s', async (weapon, damage) => {
-    const game = await start(true);
+    const game = await start();
     strikes(game, 5, () => act(weapon));
     const id = target(game, 6.4);
     // The player looks straight ahead: the target is far below the line of the view.
@@ -109,7 +109,7 @@ describe('Block of the player', () => {
   async function attacked(
     weapon: Weapon, lead: number, kind = 'guard', z = 6.6,
   ): Promise<{ lost: number; state: string; parry?: boolean }> {
-    const game = await start(true);
+    const game = await start();
     strikes(game, 5, () => act(weapon));
     const id = game.spawnEnemy(kind, 0, 0, z);
     const enemy = game.world.need(id, CEnemy);
@@ -179,7 +179,7 @@ describe('Block of the player', () => {
 
   it('stops an arrow with a weapon that is long enough, not with bare hands', async () => {
     const hurt = async (weapon: Weapon): Promise<number> => {
-      const game = await start(true);
+      const game = await start();
       game.spawnEnemy('archer', 0, 0, -4);
       for (let i = 0; i < 60 * 3; i++) game.step(act(weapon, { block: true }));
       return Tuning.player.hp - game.world.need(game.player, CHealth).hp;

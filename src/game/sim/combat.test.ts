@@ -210,3 +210,34 @@ describe('Enemy kinds', () => {
     expect(proj === undefined || proj.stuck).toBe(true);
   });
 });
+
+describe('A thing between two fighters', () => {
+  /** An enemy that hunts the player from the other side of a wall of this width. 0 = no wall. */
+  const fight = async (width: number, ticks: number): Promise<{ hp: number; turns: number }> => {
+    const wall = { pos: [0, 1.5, 7.35] as [number, number, number], size: [width, 3, 0.3] as [number, number, number], color: 0 };
+    const game = await Game.create({ level: { ...arena, boxes: width > 0 ? [...arena.boxes, wall] : arena.boxes } });
+    const id = game.spawnEnemy('recruit', 0, 0, 6.9);
+    game.teleportPlayer(0, 0, 7.9);
+    game.world.need(id, CEnemy).state = 'chase';
+    let turns = 0;
+    let yaw = game.world.need(id, CTransform).yaw;
+    for (let i = 0; i < ticks; i++) {
+      game.step(idleAction());
+      const now = game.world.need(id, CTransform).yaw;
+      if (Math.abs(Math.sin((now - yaw) / 2)) > 0.38) turns++;
+      yaw = now;
+    }
+    return { hp: game.summary().player.hp, turns };
+  };
+
+  it('stops the strike of an enemy, as it stops the strike of the player', async () => {
+    expect((await fight(0, 60)).hp).toBeLessThan(100);
+    expect((await fight(6, 60)).hp).toBe(100);
+  });
+
+  it.each([0.5, 1.5, 3, 5])('a wall of %s m: the enemy walks round it and hits, without a shake', async (width) => {
+    const { hp, turns } = await fight(width, 60 * 15);
+    expect(hp).toBeLessThan(100);
+    expect(turns).toBeLessThan(6);
+  });
+});

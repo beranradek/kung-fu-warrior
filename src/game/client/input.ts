@@ -17,7 +17,7 @@ const LOOK_RATE = 1.5;
 export class PlayerInput {
   /** Commands that are not part of the simulation input: `view`, `restart`, `help`. Called once per key press. */
   onCommand: (command: Command) => void = () => undefined;
-  /** False for a weapon that the player does not have (the staff before the player took one). */
+  /** False for a weapon that the player does not have yet. */
   canUse: (weapon: Weapon) => boolean = () => true;
   /** When true, the keys do nothing in the game (the help is open). */
   paused = false;

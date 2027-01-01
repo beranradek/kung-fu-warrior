@@ -21,6 +21,7 @@ const STEALTH_ICON = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor"
 /** Time that the name of a newly selected weapon stays in the middle of the screen, in seconds. */
 const PICK_SECONDS = 1.4;
 const TOAST_SECONDS = 1.8;
+const NEW_WEAPON_SECONDS = 4;
 
 function icon(weapon: Weapon): string {
   return `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" `
@@ -145,9 +146,20 @@ export class Hud {
 
   /** Short text above the weapon bar, for a thing that the player took. `kind` gives the colour. */
   toast(text: string, kind: string): void {
+    // The notice of a new weapon stays until its time is over.
+    if (this.toastBox.dataset.kind === 'weapon' && this.toastTime > 0 && kind !== 'weapon') return;
     this.toastBox.textContent = text;
     this.toastBox.dataset.kind = kind;
     this.toastTime = TOAST_SECONDS;
+  }
+
+  /** Notice of a weapon that the player did not have before. Its slot in the bar lights up. */
+  newWeapon(weapon: Weapon, key: string): void {
+    this.toast(`NEW WEAPON: ${WEAPON_NAMES[weapon]} - KEY ${key}`, 'weapon');
+    this.toastTime = NEW_WEAPON_SECONDS;
+    const { classList } = this.slots[weapon].root;
+    classList.remove('new');
+    requestAnimationFrame(() => classList.add('new'));
   }
 
   /** One line below the score for points that the player got or lost. The line goes away by itself (CSS animation). */
@@ -194,13 +206,13 @@ export class Hud {
     const selected = s.player.weapon as Weapon;
     for (const weapon of WEAPONS) {
       const slot = this.slots[weapon];
+      // Only the weapons that the player has.
+      slot.root.hidden = !s.player.weapons.includes(weapon);
       slot.root.classList.toggle('selected', weapon === selected);
       slot.key.textContent = texts.weaponKeys[weapon];
     }
     this.slots.shuriken.count.textContent = String(s.player.shurikens);
     this.slots.shuriken.root.classList.toggle('empty', s.player.shurikens <= 0);
-    // The staff is in the bar from the start, but dim until the player takes one.
-    this.slots.staff.root.classList.toggle('locked', !s.player.staff);
     this.toastTime = Math.max(0, this.toastTime - dt);
     this.toastBox.style.opacity = String(Math.min(1, this.toastTime / 0.4));
     if (selected !== this.shownWeapon) {
@@ -220,7 +232,8 @@ export class Hud {
     this.level.textContent = texts.level.toUpperCase();
     const open = s.exitOpen && s.status === 'playing';
     this.goal.style.display = open ? '' : 'none';
-    this.goal.textContent = 'THE DOOR IS OPEN - GO THROUGH IT';
+    const left = s.pickups.map((p) => p.kind).find((k) => k === 'katana' || k === 'nunchaku' || k === 'staff');
+    this.goal.textContent = left ? `THE DOOR IS OPEN - FIRST TAKE THE ${WEAPON_NAMES[left]}` : 'THE DOOR IS OPEN - GO THROUGH IT';
 
     let main = '';
     let sub = '';

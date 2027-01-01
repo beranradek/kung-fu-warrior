@@ -184,8 +184,11 @@ flowchart LR
   (`furniture.ts`), solver of the pieces `src/engine/view/tumble.ts`. Test ground with one of each: `--level workshop`.
 - Things in chests and barrels: `drop` of a box with `hp` (`systems/breakable.ts`). Things at random free places: `scatter` of the level
   (`levels/scatter.ts`). `drop` and `waits` of an enemy in a level: fixed loot, a boss that waits for the end of the other fights.
-- Things from dead enemies (health, stars, staff of a guard): `dropLoot` and `pickupSystem` in `src/game/sim/systems/pickup.ts`,
-  numbers in `Tuning.pickup`, models in `pickups.ts`. The CLI option `--staff` gives the staff from the start.
+- Things from dead enemies (its weapon, health, stars): `dropLoot` and `pickupSystem` in `src/game/sim/systems/pickup.ts`,
+  numbers in `Tuning.pickup`, models in `pickups.ts`. A fighter leaves the weapon `leaves` of its
+  kind (`EnemyKinds`) to a player who does not have it. What the player has: `CPlayer.weapons`; at a direct start of a level: `weapons` of
+  the level (keep it equal to what the levels before give). Address `weapons=fists,katana` or `all`, CLI `--weapons all`.
+- Enemies with the model of another kind: same `url` and a `cloth` colour in `characters.ts` (recruit, swordsman, chainman).
 - Weapons of the player: list `WEAPONS` (`src/game/sim/actions.ts`), numbers in `Tuning`, keys in `bindings.ts`, HUD bar and icons
   in `hud.ts`, hands in `viewModel.ts`, hero in `heroView.ts`. The nunchaku model and its swing are in `nunchaku.ts`.
   Which hand holds the nunchaku (pass to the left hand, hold in two hands) is view-only state: `NunchakuHands` (`nunchakuHands.ts`).

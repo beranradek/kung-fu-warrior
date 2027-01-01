@@ -78,6 +78,48 @@ export const characters: Record<string, CharacterDef> = {
     lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
     rig: RIG,
   },
+  // Two more fighters with the model of the guard: one with bare hands, one with a katana. The colour of the clothes tells them apart.
+  recruit: {
+    id: 'recruit', source: 'glb', url: '/characters/guard.glb', cloth: 0x8a7f68,
+    clips: {
+      idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Left_Hook_from_Guard', attack2: 'Right_Uppercut_from_Guard',
+      attack3: 'Mocap_Push_Kick', ready: 'Mocap_Footwork', hit: 'Hit_Reaction', death: 'dying_backwards', look: 'Mocap_Look_Around',
+      taunt: 'Mocap_Taunt',
+    },
+    tuning: {
+      walk: { speed: 1.34 }, run: { speed: 0.82 }, attack: { speed: 0.7 }, attack2: { start: 0.24, speed: 1 },
+      attack3: { start: 0.34, speed: 1.4 }, hit: { speed: 2.4 }, death: { speed: 1.4 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  },
+  swordsman: {
+    id: 'swordsman', source: 'glb', url: '/characters/guard.glb', cloth: 0x7a1f1a,
+    clips: {
+      idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Right_Hand_Sword_Slash', attack2: 'Attack', ready: 'Combat_Stance',
+      hit: 'Hit_Reaction', death: 'dying_backwards', look: 'Mocap_Look_Around', taunt: 'Mocap_Victory',
+    },
+    tuning: {
+      walk: { speed: 1.34 }, run: { speed: 0.88 }, attack: { start: 0.1, speed: 1.35 }, attack2: { start: 0.3, speed: 2.0 },
+      hit: { speed: 2.4 }, death: { speed: 1.4 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  },
+  // The model of the brawler with nunchaku.
+  chainman: {
+    id: 'chainman', source: 'glb', url: '/characters/brawler.glb', cloth: 0x80601c,
+    clips: {
+      idle: 'Combat_Stance', walk: 'Walk_Fight_Forward', run: 'Run_02', attack: 'Double_Combo_Attack', attack2: 'Triple_Combo_Attack',
+      hit: 'Face_Punch_Reaction_1', death: 'Knock_Down_1', ready: 'Mocap_Footwork', look: 'Mocap_Look_Around', taunt: 'Mocap_Taunt',
+    },
+    tuning: {
+      walk: { speed: 1.27 }, run: { speed: 0.93 }, attack: { start: 0.27, speed: 1.0 }, attack2: { start: 1.75, speed: 1.3 },
+      hit: { start: 2.4, speed: 2.2 }, death: { speed: 1.3 },
+    },
+    lookBones: ['mixamorig:Head', 'mixamorig:Neck'],
+    rig: RIG,
+  },
   ninja: {
     id: 'ninja', source: 'glb', url: '/characters/ninja.glb',
     clips: {
@@ -193,6 +235,9 @@ export interface EnemyGear {
 
 export const enemyGear: Record<string, EnemyGear> = {
   guard: { weapon: 'staff', weaponHand: 1, other: 'relaxed', tint: [0.95, 0.72, 0.8], cloth: 0x2b3350, turn: 1.48 },
+  recruit: { weapon: 'none', weaponHand: 1, other: 'fist', tint: [0.95, 0.72, 0.8], cloth: 0xcfc4ac },
+  swordsman: { weapon: 'katana', weaponHand: 1, other: 'relaxed', tint: [0.95, 0.72, 0.8], cloth: 0x3a1210 },
+  chainman: { weapon: 'nunchaku', weaponHand: 1, other: 'fist', tint: [0.95, 0.74, 0.86], cloth: 0x2a2a30 },
   ninja: { weapon: 'sword', weaponHand: 1, other: 'fist', tint: [1.0, 0.9, 0.86], cloth: 0x121216 },
   brute: { weapon: 'hammer', weaponHand: 1, other: 'fist', tint: [1.2, 1.08, 1.3], cloth: 0x3a2418, size: 1.25, turn: 1.48 },
   brawler: { weapon: 'none', weaponHand: 1, other: 'fist', tint: [0.95, 0.74, 0.86], cloth: 0xd0ebe0 },

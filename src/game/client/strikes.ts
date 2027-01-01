@@ -32,6 +32,8 @@ export interface AttackState {
   /** Fraction 0..1 of the throw, or -1. */
   throw: number;
   ammo: number;
+  /** Weapons that the player has. */
+  owned: readonly Weapon[];
   weapon: Weapon;
   /** The weapon that the hands show. It follows `weapon` after the hands went down and came back. */
   shown: Weapon;
@@ -46,7 +48,7 @@ export interface AttackState {
 }
 
 export const newAttackState = (): AttackState => (
-  { swing: -1, cut: 0, strike: 'katana', seconds: -1, blend: 0, throw: -1, ammo: 0, weapon: 'katana', shown: 'katana', holder: 1,
+  { swing: -1, cut: 0, strike: 'katana', seconds: -1, blend: 0, throw: -1, ammo: 0, owned: [], weapon: 'katana', shown: 'katana', holder: 1,
     both: 0, block: 0 }
 );
 

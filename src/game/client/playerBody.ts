@@ -3,7 +3,8 @@ import type { PlayerMotion } from './playerMotion.ts';
 import { bake, ball, limb, mesh } from './shapes.ts';
 import { isKick, STRIKE_SECONDS } from './strikes.ts';
 import type { AttackState, KickKind } from './strikes.ts';
-import { createKatana, U_CUT, U_HOLD, U_RAISE } from './viewModel.ts';
+import { createKatana } from './katana.ts';
+import { U_CUT, U_HOLD, U_RAISE } from './viewModel.ts';
 
 const HIP_Y = 0.93;
 const THIGH = 0.44;

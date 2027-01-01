@@ -1,4 +1,4 @@
-import { TICK_DT, yawTowards } from '../../../engine/sim/index.ts';
+import { Layer, TICK_DT, wrapAngle, yawTowards } from '../../../engine/sim/index.ts';
 import type { Entity } from '../../../engine/sim/index.ts';
 import { CEnemy, CHealth, CPlayer, CProjectile, CRenderable, CTransform, transform } from '../components.ts';
 import type { Enemy, Transform } from '../components.ts';
@@ -79,16 +79,32 @@ export const enemySystem: System = (ctx) => {
           // The fight is over: the enemy stays where it is.
           setEnemyState(ctx, entity, 'idle');
         } else {
-          t.yaw = yawTowards(t, pt);
           const move = nextMove(kind, enemy, dist);
-          // An archer needs a free line to the player; it goes nearer until it has one.
-          const ready = move >= 0 && (kind.arrowSpeed === undefined || canSee(ctx, entity, t, pt));
+          // An archer needs a free line to the player; it goes nearer until it has one. A post or a wall stops a close strike too.
+          const ready = move >= 0 && (kind.arrowSpeed !== undefined ? canSee(ctx, entity, t, pt) : canStrike(ctx, entity, kind, t, pt));
           if (ready) {
+            t.yaw = yawTowards(t, pt);
             enemy.attacks++;
+            enemy.around = 0;
+            enemy.tries = 0;
             enemy.move = move;
             setEnemyState(ctx, entity, 'windup');
           } else {
             speed = kind.speed * (rage?.speed ?? 1);
+            // Near enough, but a thing stands between: round it. Each new try goes to the other side and farther.
+            if (move >= 0 && kind.arrowSpeed === undefined && enemy.around === 0) enemy.around = AROUND_TICKS * ++enemy.tries;
+            let turn = yawTowards(t, pt);
+            if (enemy.around > 0) {
+              enemy.around--;
+              turn += enemy.tries % 2 === 0 ? -ROUND : ROUND;
+            }
+            const most = enemy.tries > 0 ? AROUND_TURN : Math.PI;
+            t.yaw += Math.max(-most, Math.min(most, wrapAngle(turn - t.yaw)));
+            // Not over an edge.
+            if (enemy.around > 0 && !groundAhead(ctx, t)) {
+              speed = 0;
+              enemy.around = 0;
+            }
           }
         }
         break;
@@ -107,7 +123,7 @@ export const enemySystem: System = (ctx) => {
             if (playerAlive) shootArrow(ctx, entity, t, pt, kind.arrowSpeed, kind.damage, crouch);
           } else if (move) {
             landMove(ctx, entity, t, pt, move, playerAlive && !(move.ground && !grounded));
-          } else if (playerAlive && dist <= kind.hitRange && Math.abs(pt.y - t.y) < 1.5) {
+          } else if (playerAlive && dist <= kind.hitRange && Math.abs(pt.y - t.y) < 1.5 && canStrike(ctx, entity, kind, t, pt)) {
             hurtPlayer(ctx, entity, kind.damage, { x: pt.x, y: pt.y + 1.3, z: pt.z }, 'strike');
           }
         }
@@ -206,6 +222,44 @@ function shootArrow(
   });
   ctx.world.add(e, CRenderable, { kind: 'arrow' });
   ctx.events.push({ type: 'arrow-shot', entity, projectile: e });
+}
+
+/** Turn of an enemy that walks round a thing between it and the player. */
+const ROUND = (80 * Math.PI) / 180;
+/** Time of the first try to walk round a thing. */
+const AROUND_TICKS = 50;
+/** Its largest turn in one tick on that way. */
+const AROUND_TURN = 0.2;
+
+/** True when there is ground half a metre in front of the enemy, not more than a step lower. */
+function groundAhead(ctx: GameContext, t: Transform): boolean {
+  const from = scratch.b;
+  from.x = t.x - Math.sin(t.yaw) * 0.6;
+  from.y = t.y + 0.6;
+  from.z = t.z - Math.cos(t.yaw) * 0.6;
+  const down = scratch.c;
+  down.x = 0;
+  down.y = -1;
+  down.z = 0;
+  return ctx.physics.raycast(from, down, 1.5, undefined, Layer.World) !== undefined;
+}
+
+/** True when nothing solid stands between the enemy and the player. Strikes of the player: same rule. A boss breaks through. */
+function canStrike(ctx: GameContext, entity: Entity, kind: EnemyKindDef, from: Transform, to: Transform): boolean {
+  if (kind.moves) return true;
+  const eye = scratch.b;
+  eye.x = from.x;
+  eye.y = from.y + 1.5;
+  eye.z = from.z;
+  const dir = scratch.c;
+  dir.x = to.x - eye.x;
+  dir.y = to.y + 1 - eye.y;
+  dir.z = to.z - eye.z;
+  const len = Math.hypot(dir.x, dir.y, dir.z);
+  dir.x /= len;
+  dir.y /= len;
+  dir.z /= len;
+  return !ctx.physics.raycast(eye, dir, len, entity, Layer.World | Layer.Prop);
 }
 
 function canSee(ctx: GameContext, entity: Entity, from: Transform, to: Transform): boolean {

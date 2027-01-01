@@ -1,5 +1,5 @@
 import type { Weapon } from './actions.ts';
-import type { StrikeKind } from './components.ts';
+import type { StrikeKind, WeaponDrop } from './components.ts';
 
 /** Gameplay numbers in one place. Times are in ticks (60 per second), distances in metres. */
 export const Tuning = {
@@ -71,7 +71,7 @@ export const Tuning = {
    */
   pickup: {
     radius: 1.0, height: 1.6, health: 25, shurikens: 4, maxShurikens: 30, healthChance: 0.35, healthChanceLow: 0.75, lowHp: 50,
-    shurikenChance: 0.4, shurikenChanceLow: 0.8, lowShurikens: 6, staffChance: 0.7,
+    shurikenChance: 0.5, shurikenChanceLow: 0.8, lowShurikens: 6,
     /** Part of the full health in a potion. */
     potion: 0.5,
   },
@@ -206,21 +206,38 @@ export interface EnemyKindDef {
   defence?: EnemyDefence;
   /** Part of the damage of a thrown star that goes through the armour. */
   starDamage?: number;
+  /** Weapon that it leaves for a player who does not have it yet. */
+  leaves?: WeaponDrop;
+  /** It carries throwing stars and leaves some now and then. */
+  stars?: boolean;
 }
 
 /**
- * Enemy kinds. `guard`: staff, the standard. `ninja`: fast and weak. `brute`: slow, strong, hard to stop. `archer`: shoots.
+ * Enemy kinds. `recruit`: bare hands, the weakest. `swordsman`: katana. `chainman`: nunchaku, quick. `guard`: staff.
+ * `ninja`: fast and weak. `brute`: slow, strong, hard to stop. `archer`: shoots.
  * `shogun`: the boss of the last level, with three moves and a rage.
  * `brawler`: no weapon, comes very near and hits with fast punches that follow each other quickly.
  */
 export const EnemyKinds: Record<string, EnemyKindDef> = {
   guard: {
     radius: 0.35, height: 1.8, hp: 100, speed: 3.2, patrolSpeed: 0.9, attackRange: 1.7, hitRange: 2.1, damage: 12,
-    windup: 22, recover: 40, stagger: 18, staggerFrom: 1, knock: 1, points: 100,
+    windup: 22, recover: 40, stagger: 18, staggerFrom: 1, knock: 1, points: 100, leaves: 'staff',
+  },
+  recruit: {
+    radius: 0.35, height: 1.8, hp: 60, speed: 3, patrolSpeed: 0.9, attackRange: 1.25, hitRange: 1.65, damage: 5,
+    windup: 26, recover: 44, stagger: 20, staggerFrom: 1, knock: 1.1, points: 60,
+  },
+  swordsman: {
+    radius: 0.35, height: 1.8, hp: 100, speed: 3.2, patrolSpeed: 0.9, attackRange: 1.65, hitRange: 2.05, damage: 12,
+    windup: 24, recover: 38, stagger: 18, staggerFrom: 1, knock: 1, points: 130, leaves: 'katana',
+  },
+  chainman: {
+    radius: 0.35, height: 1.85, hp: 90, speed: 3.6, patrolSpeed: 1.0, attackRange: 1.5, hitRange: 1.9, damage: 9,
+    windup: 20, recover: 30, stagger: 16, staggerFrom: 1, knock: 1, points: 140, leaves: 'nunchaku',
   },
   ninja: {
     radius: 0.32, height: 1.72, hp: 60, speed: 5.2, patrolSpeed: 0.75, attackRange: 1.6, hitRange: 2.0, damage: 9,
-    windup: 13, recover: 26, stagger: 22, staggerFrom: 1, knock: 1.3, points: 120,
+    windup: 13, recover: 26, stagger: 22, staggerFrom: 1, knock: 1.3, points: 120, stars: true,
     // Quick on its feet: only wide or far strikes catch it. It dodges the first cut, because two cuts in a row kill it.
     // It goes down below round strikes to the head.
     defence: { first: 1, every: 2, ticks: 28, guards: [

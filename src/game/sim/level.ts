@@ -1,3 +1,4 @@
+import type { Weapon } from './actions.ts';
 import type { Drop, PickupKind } from './components.ts';
 
 /** Level description as plain data. A build step can make it from glTF `extras` later; test levels are written in code. */
@@ -190,6 +191,11 @@ export interface EnemyPlaceDef {
 export interface LevelDef {
   id: string;
   name: string;
+  /**
+   * Weapons of a player who starts here directly (`?level=`): the same as after the levels before. Bare hands are always there.
+   * Without this list (test grounds) the player has all weapons.
+   */
+  weapons?: readonly Weapon[];
   playerStart: { pos: [number, number, number]; yaw: number };
   /** Static geometry. */
   boxes: BoxDef[];

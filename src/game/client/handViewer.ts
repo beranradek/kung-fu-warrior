@@ -5,7 +5,8 @@ import type { HandPose } from './hand.ts';
 import { HERO_POSES, heroHand, heroHold } from './heroHand.ts';
 import { Nunchaku } from './nunchaku.ts';
 import { createWeapon } from './weapons.ts';
-import { createKatana, createShurikenGeometry } from './viewModel.ts';
+import { createKatana } from './katana.ts';
+import { createShurikenGeometry } from './viewModel.ts';
 
 /** Automation API of the hand viewer on `window.__hands`. */
 export interface HandViewerBridge {

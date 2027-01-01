@@ -168,6 +168,7 @@ function ground(): { boxes: BoxDef[]; decor: DecorDef[] } {
 const level: LevelDef = {
   id: 'alley',
   name: 'Lantern Market',
+  weapons: ['katana'],
   playerStart: { pos: [0, 0, 25.5], yaw: 0 },
   boxes: [
     { pos: [0, -0.6, 0], size: [400, 1, 400], color: 0x4f4a3a },
@@ -226,13 +227,15 @@ const level: LevelDef = {
   ],
   bounds: { min: [-HALF_WIDTH - 0.5, -1, -HALF_LENGTH - 1.5], max: [HALF_WIDTH + 0.5, 30, HALF_LENGTH + 0.5] },
   enemies: [
-    { kind: 'ninja', pos: [-2.5, 0, 12], yaw: Math.PI, patrol: [[-2.5, 12], [-2.5, 5], [2.5, 5], [2.5, 12]] },
-    { kind: 'brawler', pos: [1.5, 0, 16.5], yaw: Math.PI },
-    { kind: 'ninja', pos: [3, 0, 3.5], yaw: Math.PI },
-    { kind: 'guard', pos: [-2, 0, -9], yaw: Math.PI, patrol: [[-2, -9], [-2, -18], [2.5, -18], [2.5, -9]] },
+    { kind: 'ninja', pos: [-2.5, 0, 12], yaw: Math.PI, patrol: [[-2.5, 12], [-2.5, 5], [2.5, 5], [2.5, 12]], drop: 'shurikens' },
+    { kind: 'recruit', pos: [1.5, 0, 16.5], yaw: Math.PI },
+    { kind: 'brawler', pos: [3, 0, 3.5], yaw: Math.PI },
+    { kind: 'swordsman', pos: [-2, 0, -9], yaw: Math.PI, patrol: [[-2, -9], [-2, -18], [2.5, -18], [2.5, -9]] },
     { kind: 'ninja', pos: [3.5, 0, -15], yaw: Math.PI },
     { kind: 'brawler', pos: [-3, 0, -13], yaw: Math.PI },
     { kind: 'archer', pos: [0, 0, -24.5], yaw: Math.PI },
+    // The last one: he brings the nunchaku.
+    { kind: 'chainman', pos: [0.5, 0, -22], yaw: Math.PI, waits: 6 },
   ],
   exit: {
     door: exitDoor(0, -HALF_LENGTH),

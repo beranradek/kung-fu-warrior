@@ -160,6 +160,21 @@ export class Nunchaku {
     this.prevC.copy(this.c);
   }
 
+  /**
+   * The fighter lets go of it: one stiff thing with the two sticks as they are now. It takes the place of `held`.
+   * After this there is no `step` any more.
+   */
+  freeze(): THREE.Group {
+    const whole = new THREE.Group();
+    this.held.parent?.add(whole);
+    whole.position.copy(this.held.position);
+    whole.quaternion.copy(this.held.quaternion);
+    whole.updateWorldMatrix(true, false);
+    whole.attach(this.held);
+    whole.attach(this.loose);
+    return whole;
+  }
+
   private move(p: THREE.Vector3, prev: THREE.Vector3, gravity: THREE.Vector3, h: number): void {
     this.v.subVectors(p, prev).multiplyScalar(DAMPING);
     prev.copy(p);
@@ -187,6 +202,16 @@ export class Nunchaku {
       link.quaternion.copy(this.q).multiply(i % 2 === 0 ? LINK_FLAT : LINK_EDGE);
     });
   }
+}
+
+/** The sticks on the ground, side by side in a narrow V. Its middle is at the origin. */
+export function nunchakuAtRest(): THREE.Group {
+  const nunchaku = new Nunchaku();
+  const space = new THREE.Group();
+  space.add(nunchaku.held, nunchaku.loose);
+  nunchaku.step(0, new THREE.Vector3(0.45, 0, 0.89).normalize());
+  space.position.set(-0.06, 0, 0);
+  return new THREE.Group().add(space);
 }
 
 const LINK_FLAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));

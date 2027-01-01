@@ -84,6 +84,7 @@ for (const { blocker: { pos } } of SOLIDS.slice(0, LANTERNS.length)) {
 const base: LevelDef = {
   id: 'courtyard',
   name: 'Courtyard',
+  weapons: ['fists'],
   playerStart: { pos: [0, 0, 15], yaw: 0 },
   boxes: [
     { pos: [0, -0.5, 0], size: [44, 1, 44], color: 0xb3ab9c, material: 'ground' },
@@ -158,10 +159,12 @@ const base: LevelDef = {
   ],
   bounds: { min: [-20.5, -1, -20.5], max: [20.5, 30, 20.5] },
   enemies: [
-    { kind: 'guard', pos: [-4, 0, -2], yaw: Math.PI, patrol: [[-10, -2], [-10, 6], [-3, 6], [-3, -2]] },
-    { kind: 'guard', pos: [5, 0, -6], yaw: Math.PI, patrol: [[10, -7], [10, 3], [4, 3], [4, -7]] },
-    { kind: 'guard', pos: [0, 0.4, -14], yaw: Math.PI },
-    { kind: 'brawler', pos: [8.5, 0, 9], yaw: Math.PI, patrol: [[8.5, 9], [8.5, 4], [5, 4], [5, 9]] },
+    // Bare hands only, until the last one: the swordsman in front of the hall waits for the end of the other fights.
+    { kind: 'recruit', pos: [-4, 0, -2], yaw: Math.PI, patrol: [[-10, -2], [-10, 6], [-3, 6], [-3, -2]] },
+    { kind: 'recruit', pos: [5, 0, -6], yaw: Math.PI, patrol: [[10, -7], [10, 3], [4, 3], [4, -7]] },
+    { kind: 'brawler', pos: [-5, 0, -9], yaw: Math.PI },
+    { kind: 'swordsman', pos: [0, 0.4, -14], yaw: Math.PI, waits: 6 },
+    { kind: 'recruit', pos: [8.5, 0, 9], yaw: Math.PI, patrol: [[8.5, 9], [8.5, 4], [5, 4], [5, 9]] },
   ],
   // The door in the back wall of the hall opens when the courtyard is clear.
   exit: {

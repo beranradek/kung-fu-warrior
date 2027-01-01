@@ -5,16 +5,40 @@ import type { PickupKind } from '../sim/index.ts';
 import { createWeapon } from './weapons.ts';
 
 /** Colour of the light ring on the ground below each kind of thing. */
-const RING_COLOR: Record<PickupKind, number> = { health: 0xff6a4a, potion: 0x6affa8, shurikens: 0x9fd0ff, staff: 0xffc86a };
+const RING_COLOR: Record<PickupKind, number> = {
+  health: 0xff6a4a, potion: 0x6affa8, shurikens: 0x9fd0ff, katana: 0xffc86a, nunchaku: 0xffc86a, staff: 0xffc86a,
+};
 /** Height of the things that float, and the size of their slow up-and-down motion, in metres. */
 const FLOAT_HEIGHT = 0.42;
 const FLOAT_WAVE = 0.05;
+/** A weapon lies on the ground: place and turn that put its middle on the ring and its flat side down. */
+const LYING: Partial<Record<PickupKind, { pos: [number, number, number]; roll: number }>> = {
+  // From -1.15 to 0.65 along Z.
+  staff: { pos: [0, 0.03, 0.25], roll: 0 },
+  katana: { pos: [0, 0.045, 0.24], roll: Math.PI / 2 - 0.06 },
+  nunchaku: { pos: [0, 0.022, 0.1], roll: 0 },
+};
+/** Time that a weapon needs from the hand of the dead fighter to the ground, in seconds. */
+const DROP_SECONDS = 0.5;
 
 /** Place (parts of the height of the barrel), turn around the vertical and lean of each star. */
 const STARS_IN_BARREL = [
   [0.02, 0.97, 0.1, 0.4, 1.25], [-0.13, 0.98, -0.08, 2.1, 1.35], [0.12, 0.97, -0.12, 4.0, 1.2],
   [0, 0.55, 0.35, 0, 0.3], [0.303, 0.62, -0.175, Math.PI * 2 / 3, -0.25], [-0.303, 0.5, -0.175, -Math.PI * 2 / 3, 0.2],
 ] as const;
+
+/** Size of the ring below a weapon against the ring below a small thing. */
+const WEAPON_RING = 1.25;
+const UP = new THREE.Vector3(0, 1, 0);
+
+interface PickupParts {
+  holder: THREE.Group;
+  ring: THREE.Mesh;
+  glow: THREE.MeshBasicNodeMaterial;
+  floats: boolean;
+  /** Pose of the weapon when its fighter fell (from the place of the pickup), and that moment. */
+  drop?: { from: THREE.Object3D; start: number };
+}
 
 let ringGeometry: THREE.BufferGeometry | undefined;
 
@@ -123,13 +147,15 @@ export function starBarrelModel(barrel: ModelTemplate, geometry: THREE.BufferGeo
 export function createPickup(kind: PickupKind, shurikenGeometry: THREE.BufferGeometry): THREE.Group {
   const group = new THREE.Group();
   const make: Record<PickupKind, () => THREE.Group> = {
-    health: createGourd, potion: createPotion, shurikens: () => createStars(shurikenGeometry), staff: () => createWeapon('staff'),
+    health: createGourd, potion: createPotion, shurikens: () => createStars(shurikenGeometry), 
+    katana: () => createWeapon('katana'), nunchaku: () => createWeapon('nunchaku'), staff: () => createWeapon('staff'),
   };
   const item = make[kind]();
   const holder = new THREE.Group().add(item);
-  if (kind === 'staff') {
-    // The staff is 1.8 m long, from -1.15 to 0.65 along Z: put its middle at the origin.
-    item.position.set(0, 0.03, 0.25);
+  const lying = LYING[kind];
+  if (lying) {
+    item.position.set(...lying.pos);
+    item.rotation.z = lying.roll;
   }
   item.traverse((o) => (o.castShadow = true));
   ringGeometry ??= new THREE.RingGeometry(0.3, 0.36, 40).rotateX(-Math.PI / 2);
@@ -141,22 +167,51 @@ export function createPickup(kind: PickupKind, shurikenGeometry: THREE.BufferGeo
   // Above the paving of the levels, which is only for the eye.
   ring.position.y = 0.07;
   group.add(holder, ring);
-  group.userData = { holder, ring, glow, floats: kind !== 'staff' };
+  if (lying) ring.scale.setScalar(WEAPON_RING);
+  group.userData = { holder, ring, glow, floats: !lying } satisfies PickupParts;
   return group;
+}
+
+/** A weapon falls out of a hand: it starts where `weapon` is now. `place` is the place of the pickup. */
+export function dropFrom(object: THREE.Object3D, weapon: THREE.Object3D, place: THREE.Vector3Like, time: number): void {
+  weapon.updateWorldMatrix(true, false);
+  const from = new THREE.Object3D();
+  weapon.matrixWorld.decompose(from.position, from.quaternion, from.scale);
+  from.position.sub(place);
+  (object.userData as PickupParts).drop = { from, start: time };
+}
+
+/** The way of a falling weapon. False when it lies on the ground. */
+function fall({ holder, ring, drop }: PickupParts, time: number, yaw: number): boolean {
+  const u = drop ? (time - drop.start) / DROP_SECONDS : 1;
+  ring.visible = u >= 1;
+  holder.position.set(0, 0, 0);
+  holder.quaternion.setFromAxisAngle(UP, yaw);
+  holder.scale.setScalar(1);
+  if (!drop || u >= 1) return false;
+  // `drop.from` is a pose of the weapon itself: take its rest pose in the holder away from it.
+  const item = holder.children[0]!;
+  const end = new THREE.Object3D();
+  end.position.copy(item.position).applyQuaternion(holder.quaternion);
+  end.quaternion.copy(holder.quaternion).multiply(item.quaternion);
+  const q = drop.from.quaternion.clone().slerp(end.quaternion, u);
+  const p = drop.from.position.clone().lerp(end.position, u);
+  p.y = drop.from.position.y + (end.position.y - drop.from.position.y) * u * u;
+  holder.quaternion.copy(q).multiply(item.quaternion.clone().invert());
+  holder.scale.setScalar(1 + (drop.from.scale.x - 1) * (1 - u));
+  holder.position.copy(p).sub(item.position.clone().multiplyScalar(holder.scale.x).applyQuaternion(holder.quaternion));
+  return true;
 }
 
 /** Motion of a thing at view time `time` (seconds). `yaw` is the direction that the simulation gave it. */
 export function animatePickup(object: THREE.Object3D, time: number, yaw: number): void {
-  const { holder, ring, glow, floats } = object.userData as {
-    holder: THREE.Group; ring: THREE.Mesh; glow: THREE.MeshBasicNodeMaterial; floats: boolean;
-  };
+  const parts = object.userData as PickupParts;
+  const { holder, ring, glow, floats } = parts;
   const pulse = 0.5 + 0.5 * Math.sin(time * 3.2 + yaw * 5);
   if (floats) {
     holder.position.y = FLOAT_HEIGHT + Math.sin(time * 2.1 + yaw * 3) * FLOAT_WAVE;
     holder.rotation.y = yaw + time * 1.4;
-  } else {
-    holder.rotation.y = yaw;
-  }
+  } else if (fall(parts, time, yaw)) return;
   glow.opacity = 0.3 + 0.35 * pulse;
-  ring.scale.setScalar(1 + 0.08 * pulse);
+  ring.scale.setScalar((floats ? 1 : WEAPON_RING) * (1 + 0.08 * pulse));
 }

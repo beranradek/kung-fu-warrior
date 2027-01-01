@@ -2,7 +2,7 @@ import { FixedStepper, TICK_DT } from '../../engine/sim/index.ts';
 import { createRenderer, loadCharacter, loadModel, simplifierReady } from '../../engine/view/index.ts';
 import type { CharacterTemplate, ModelTemplate } from '../../engine/view/index.ts';
 import { CPlayer, CTransform, Game, getLevel, WEAPONS } from '../sim/index.ts';
-import type { LevelDef, ScoreReason } from '../sim/index.ts';
+import type { LevelDef, ScoreReason, Weapon } from '../sim/index.ts';
 import { createBridge } from './bridge.ts';
 import type { GameBridge } from './bridge.ts';
 import { getCharacterDef, propModels } from './characters.ts';
@@ -53,6 +53,12 @@ const NEXT_LEVEL_DELAY = 2.2;
 function numberParam(params: URLSearchParams, name: string): number | undefined {
   const value = Number(params.get(name) ?? NaN);
   return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/** Weapons of the player: a list, or `all`. Without it the level says what the player has. */
+function weaponsParam(params: URLSearchParams): readonly Weapon[] | undefined {
+  const list = params.get('weapons')?.split(',');
+  return list && WEAPONS.filter((w) => list.includes(w) || list.includes('all'));
 }
 
 /** The score can be below zero. */
@@ -112,7 +118,7 @@ async function boot(): Promise<void> {
     // A new row of random numbers for each game, but the same one for the tools.
     seed: Number(params.get('seed') ?? (harness ? 1 : Math.floor(Math.random() * 2 ** 31))),
     player: {
-      hp: numberParam(params, 'hp'), shurikens: numberParam(params, 'stars'), staff: params.get('staff') === '1',
+      hp: numberParam(params, 'hp'), shurikens: numberParam(params, 'stars'), weapons: weaponsParam(params),
       score: scoreParam(params), stealthCooldown: numberParam(params, 'hide'),
     },
   });
@@ -127,15 +133,21 @@ async function boot(): Promise<void> {
   const view = new SceneView(handle, game, templates, models, QUALITIES[quality]);
   const hud = new Hud(document.body);
   view.onPlayerDamage = () => hud.damageFlash();
-  const hasStaff = (): boolean => game.world.need(game.player, CPlayer).staff;
+  const owned = (): readonly Weapon[] => game.world.need(game.player, CPlayer).weapons;
+  const known = new Set(owned());
   /** Set when the keyboard input exists: selects a weapon that the player took. */
-  let selectWeapon: (weapon: 'staff') => void = () => undefined;
+  let selectWeapon: (weapon: Weapon) => void = () => undefined;
   view.onPickup = (kind, amount) => {
     if (kind === 'health' || kind === 'potion') hud.toast(`+${amount} HEALTH`, 'health');
-    else if (kind === 'shurikens') hud.toast(`+${amount} SHURIKENS`, kind);
     else {
-      hud.toast('YOU TOOK THE STAFF', kind);
-      selectWeapon('staff');
+      const weapon = kind === 'shurikens' ? 'shuriken' : kind;
+      if (known.has(weapon)) hud.toast(`+${amount} SHURIKENS`, kind);
+      else {
+        known.add(weapon);
+        hud.newWeapon(weapon, bindings.hint(weapon));
+        // The stars stay in the bag: the player is often in the middle of a fight.
+        if (weapon !== 'shuriken') selectWeapon(weapon);
+      }
     }
   };
   view.onScore = (amount, reason, hits) => hud.points(amount, SCORE_TEXTS[reason](hits));
@@ -190,10 +202,9 @@ async function boot(): Promise<void> {
     return;
   }
 
-  const wanted = WEAPONS.find((w) => w === params.get('weapon')) ?? 'katana';
-  const startWeapon = wanted === 'staff' && !hasStaff() ? 'katana' : wanted;
+  const startWeapon = owned().find((w) => w === params.get('weapon')) ?? game.world.need(game.player, CPlayer).weapon;
   const input = new PlayerInput(canvas, bindings, game.world.need(game.player, CTransform).yaw, startWeapon);
-  input.canUse = (weapon) => weapon !== 'staff' || hasStaff();
+  input.canUse = (weapon) => owned().includes(weapon);
   selectWeapon = (weapon) => input.select(weapon);
   help.onToggle = (open) => {
     input.paused = open;
@@ -203,14 +214,14 @@ async function boot(): Promise<void> {
   const load = (level: string, carry: boolean): void => {
     const query = new URLSearchParams(location.search);
     query.set('level', level);
-    for (const key of ['hp', 'stars', 'weapon', 'staff', 'score', 'hide']) query.delete(key);
+    for (const key of ['hp', 'stars', 'weapon', 'weapons', 'score', 'hide']) query.delete(key);
     if (carry) {
       const p = game.summary().player;
       query.set('hp', String(p.hp));
       // A new place gives a few stars back, so that the player never starts with an empty hand.
-      query.set('stars', String(Math.max(p.shurikens, 6)));
+      if (p.weapons.includes('shuriken')) query.set('stars', String(Math.max(p.shurikens, 6)));
       query.set('weapon', input.currentWeapon);
-      if (p.staff) query.set('staff', '1');
+      query.set('weapons', p.weapons.join(','));
       query.set('score', String(p.score));
       if (p.stealthCooldown > 0) query.set('hide', String(p.stealthCooldown));
     }

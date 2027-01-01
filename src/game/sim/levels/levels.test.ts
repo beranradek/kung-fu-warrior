@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { idleAction } from '../actions.ts';
+import { botAction } from '../bot.ts';
 import { Layer } from '../../../engine/sim/physics.ts';
 import { CHealth, CPlayer } from '../components.ts';
 import { Game } from '../game.ts';
@@ -68,7 +69,7 @@ describe('Level exit', () => {
       for (const e of level.enemies) expect(EnemyKinds[e.kind], `${level.id}: ${e.kind}`).toBeDefined();
     }
     const kinds = new Set([courtyard, alley, shrine].flatMap((l) => l.enemies.map((e) => e.kind)));
-    expect([...kinds].sort()).toEqual(['archer', 'brawler', 'brute', 'guard', 'ninja']);
+    expect([...kinds].sort()).toEqual(['archer', 'brawler', 'brute', 'chainman', 'guard', 'ninja', 'recruit', 'swordsman']);
   });
 });
 
@@ -148,4 +149,41 @@ describe('Enemies of a level', () => {
       expect(inside).toEqual([]);
     },
   );
+});
+
+describe('Weapons of the campaign', () => {
+  const last = (level: LevelDef, kind: string): boolean => level.enemies.filter((e) => e.kind === kind).every((e) => e.waits !== undefined);
+
+  it('has no armed enemy in the first level before the swordsman at its end', () => {
+    for (const e of courtyard.enemies) {
+      if (e.waits === undefined) expect(['recruit', 'brawler'], e.kind).toContain(e.kind);
+      else expect(e.kind).toBe('swordsman');
+    }
+    expect(courtyard.enemies.filter((e) => e.kind === 'swordsman').length).toBe(1);
+  });
+
+  it('brings the nunchaku only at the end of the second level and the staff only in the third', () => {
+    expect(last(alley, 'chainman')).toBe(true);
+    const before = (level: LevelDef, kind: string): boolean => level.enemies.every((e) => e.kind !== kind);
+    expect(before(courtyard, 'chainman') && before(courtyard, 'guard') && before(alley, 'guard')).toBe(true);
+    expect(shrine.enemies.some((e) => e.kind === 'guard')).toBe(true);
+  });
+
+  // The bot takes each weapon that it finds, so what it has at the end of a level must be what a direct start of the next one gives.
+  it.each([['courtyard', 'alley'], ['alley', 'shrine'], ['shrine', 'tidegate']] as const)(
+    '%s: the player has at its end what a direct start of %s gives', async (id, next) => {
+      const game = await Game.create({ level: levels[id]!, seed: 3 });
+      for (let i = 0; i < 60 * 90 && game.status === 'playing'; i++) game.step(botAction(game));
+      expect(game.status).toBe('won');
+      const direct = await Game.create({ level: levels[next]! });
+      expect([...game.summary().player.weapons].sort()).toEqual([...direct.summary().player.weapons].sort());
+    }, 30_000,
+  );
+
+  it('uses the weapons that come with the player, and all of them in a test ground', async () => {
+    const carried = await Game.create({ level: shrine, player: { weapons: ['katana'] } });
+    expect(carried.summary().player).toMatchObject({ weapons: ['fists', 'katana'], weapon: 'katana', shurikens: 0 });
+    expect((await Game.create({ level: courtyard })).summary().player).toMatchObject({ weapons: ['fists'], weapon: 'fists' });
+    expect((await Game.create({ level: arena })).summary().player.weapons.length).toBe(5);
+  });
 });

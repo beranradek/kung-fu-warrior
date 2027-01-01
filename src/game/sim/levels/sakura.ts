@@ -229,6 +229,7 @@ p.blockers.push({ pos: [5.6, 0.25, 36.2], size: [1.8, 0.5, 0.46] });
 export const sakuraLevel: LevelDef = rockLevel(p, {
   id: 'sakura',
   name: 'Sakura Garden',
+  weapons: ['katana', 'nunchaku', 'shuriken', 'staff'],
   playerStart: { pos: [0, 0, 52], yaw: 0 },
   ponds,
   props: [
@@ -249,10 +250,10 @@ export const sakuraLevel: LevelDef = rockLevel(p, {
   ],
   bounds: { min: [-HALF, -2, NORTH], max: [HALF, 30, SOUTH + 0.5] },
   enemies: [
-    { kind: 'guard', pos: [2, 0, 41], yaw: Math.PI, patrol: [[2, 41], [-3, 41], [-3, 45], [2, 45]] },
+    { kind: 'swordsman', pos: [2, 0, 41], yaw: Math.PI, patrol: [[2, 41], [-3, 41], [-3, 45], [2, 45]] },
     { kind: 'ninja', pos: [0, BRIDGE_TOP + 0.05, 28], yaw: Math.PI },
     { kind: 'archer', pos: [-5.4, 0, 18.6], yaw: Math.PI },
-    { kind: 'guard', pos: [5.6, 0, 18.4], yaw: Math.PI },
+    { kind: 'chainman', pos: [5.6, 0, 18.4], yaw: Math.PI },
     // Three ninjas in front of the plaza: the boss waits until they are dead, or until the player comes near.
     { kind: 'ninja', pos: [-3.4, 0, 8], yaw: Math.PI, drop: 'potion' },
     { kind: 'ninja', pos: [5.4, 0, 3.4], yaw: Math.PI, drop: 'potion' },

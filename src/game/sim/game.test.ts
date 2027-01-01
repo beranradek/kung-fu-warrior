@@ -76,7 +76,7 @@ describe('Game simulation', () => {
   });
 
   it('sticks a shuriken in a wall', async () => {
-    const game = await Game.create({ level: courtyard });
+    const game = await Game.create({ level: courtyard, player: { weapons: ['shuriken'] } });
     game.step({ ...idleAction(Math.PI / 2, 0), weapon: 'shuriken', attack: true });
     run(game, 90, () => idleAction(Math.PI / 2, 0));
     expect(game.summary().projectiles).toBe(1);

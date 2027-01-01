@@ -1,13 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { KATANA_IN_HAND } from './hand.ts';
 import type { Hand } from './hand.ts';
+import { createKatana } from './katana.ts';
+import { nunchakuAtRest } from './nunchaku.ts';
 import { bake } from './shapes.ts';
 
 /**
  * Weapons of the enemies. All use the frame of the katana: the hand holds the part along +Z near the origin,
  * the working end goes along -Z. `hold()` puts a weapon into the grip of a `Hand`.
  */
-export type WeaponKind = 'staff' | 'sword' | 'hammer' | 'bow' | 'greatsword';
+export type WeaponKind = 'staff' | 'katana' | 'nunchaku' | 'sword' | 'hammer' | 'bow' | 'greatsword';
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
 
@@ -126,18 +128,20 @@ function createBow(): THREE.Group {
 }
 
 const MAKERS: Record<WeaponKind, () => THREE.Group> = {
-  staff: createStaff, sword: createSword, hammer: createHammer, bow: createBow, greatsword: createGreatsword,
+  staff: createStaff, katana: () => createKatana().group, nunchaku: nunchakuAtRest,
+  sword: createSword, hammer: createHammer, bow: createBow,
+  greatsword: createGreatsword,
 };
 
 const templates = new Map<WeaponKind, THREE.Group>();
 
-/** A weapon model. All weapons of a kind share their geometry. */
+/** A weapon model. The katana and the nunchaku are made in parts that are baked already. All weapons of a kind share their geometry. */
 export function createWeapon(kind: WeaponKind): THREE.Group {
   let template = templates.get(kind);
   if (!template) {
     template = MAKERS[kind]();
     template.traverse((o) => (o.castShadow = true));
-    bake(template);
+    if (kind !== 'katana' && kind !== 'nunchaku') bake(template);
     templates.set(kind, template);
   }
   return template.clone();

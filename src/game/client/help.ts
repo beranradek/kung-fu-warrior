@@ -66,15 +66,18 @@ export class HelpPanel {
     footer.append(reset, close);
     const tips = document.createElement('p');
     tips.className = 'help-tips';
-    tips.textContent = 'One weapon at a time (bar at the bottom). Katana: strong cuts, each fourth is a heavy one in two hands. '
-      + 'Nunchaku: fast, wide strikes, each fourth is a spin that hits all around. Shurikens: Attack throws. Staff (take it from a '
-      + 'guard): long reach, the third strike is a thrust, the sixth a full turn that hits all around. Attack out of a run (katana, '
+    tips.textContent = 'You start with bare hands. Fighters leave their weapons on the ground: walk over a weapon '
+      + 'to take it. The first swordsman stands at the end of the first place; the nunchaku, the stars and the staff come later. '
+      + 'The bar at the bottom shows what '
+      + 'you have. Katana: strong cuts, each fourth is a heavy one in two hands. '
+      + 'Nunchaku: fast, wide strikes, each fourth is a spin that hits all around. Shurikens: Attack throws. Staff: '
+      + 'long reach, the third strike is a thrust, the sixth a full turn that hits all around. Attack out of a run (katana, '
       + 'staff): a strike that reaches far. Attack in a jump: a strong strike down. '
       + 'Block (hold): it takes a part of the damage from the front - most of it with the staff and the katana, less with bare hands. '
       + 'Block just before the strike lands: no damage, and a light enemy loses its balance. '
       + 'Only the katana, nunchaku and staff stop arrows. Dead enemies leave '
-      + 'health and stars - walk over them. In the last garden, break the chests with the green bottle (a potion: half of your '
-      + 'health) and the barrels with stars in the wood; a rest of the potion or of the stars stays on the ground. '
+      + 'health, ninjas and archers also stars - walk over them. In the last garden, break the chests with the green bottle '
+      + '(a potion: half of your health) and the barrels with stars in the wood; a rest of the potion or of the stars stays on the ground. '
       + 'Bare hands: hold Attack for a row - left fist, right fist, two palms, elbow; then backfist, right fist, hook, uppercut. '
       + 'Kick (with each weapon): front, roundhouse, side, crescent, axe '
       + 'and back kick in turn; from a crouch a sweep; in the air a flying kick. '

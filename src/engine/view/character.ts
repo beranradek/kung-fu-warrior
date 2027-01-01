@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { color, luminance, max, mix, smoothstep, texture } from 'three/tsl';
 import { Footing } from './footing.ts';
 import type { FootingInput } from './footing.ts';
 import { createHumanoid, createHumanoidClips } from './humanoid.ts';
@@ -52,6 +54,8 @@ export type CharacterDef =
     url: string;
     clips: Partial<Record<ClipName, string>>;
     scale?: number;
+    /** Colour of the clothes, when a second character uses the same file. Skin, leather and white cloth keep their colour. */
+    cloth?: number;
     tuning?: Partial<Record<ClipName, ClipTuning>>;
     props?: BoneProp[];
     /** Bones that turn toward a look target, from the head down (for example head, neck). The turn is shared between them. */
@@ -92,6 +96,20 @@ function closedLoop(clip: THREE.AnimationClip): THREE.AnimationClip {
   return closed;
 }
 
+const files = new Map<string, Promise<GLTF>>();
+
+/** Runtime files are meshopt-compressed by `npm run assets`. Characters with the same file share its geometry and textures. */
+function loadFile(url: string): Promise<GLTF> {
+  let file = files.get(url);
+  if (!file) {
+    file = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+    // After an error a next call tries again.
+    file.catch(() => files.delete(url));
+    files.set(url, file);
+  }
+  return file;
+}
+
 let proceduralClips: Record<string, THREE.AnimationClip> | undefined;
 
 /** Loads a character once. Instances are cheap copies. */
@@ -100,8 +118,7 @@ export async function loadCharacter(def: CharacterDef): Promise<CharacterTemplat
     proceduralClips ??= createHumanoidClips();
     return { def, clips: proceduralClips, instantiate: () => createHumanoid(def.palette) };
   }
-  // Runtime files are meshopt-compressed by `npm run assets`.
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(def.url);
+  const gltf = await loadFile(def.url);
   const clips: Partial<Record<ClipName, THREE.AnimationClip>> = {};
   for (const [name, source] of Object.entries(def.clips) as [ClipName, string][]) {
     const clip = gltf.animations.find((a) => a.name === source);
@@ -116,13 +133,36 @@ export async function loadCharacter(def: CharacterDef): Promise<CharacterTemplat
   if (def.scale) gltf.scene.scale.setScalar(def.scale);
   const reach = new THREE.Box3().setFromObject(gltf.scene, true).max.y * REACH;
   const propMaterials = new Map<number, THREE.MeshStandardMaterial>();
+  const dyed = def.cloth === undefined ? undefined : dye(gltf.scene, def.cloth);
   const instantiate = (): THREE.Object3D => {
     const root = cloneSkinned(gltf.scene);
+    if (dyed) root.traverse((o) => ((o as THREE.SkinnedMesh).isSkinnedMesh && ((o as THREE.SkinnedMesh).material = dyed)));
     setReach(root, reach);
     for (const prop of def.props ?? []) attachProp(root, prop, propMaterials, def.id);
     return root;
   };
   return { def, clips, instantiate };
+}
+
+/** Mean brightness (linear) of the blue and green cloth in the colour textures of the models. */
+const CLOTH_BRIGHTNESS = 0.032;
+
+/** The material of a model with its blue and green cloth in another colour. Folds and worn places of the cloth stay. */
+function dye(scene: THREE.Object3D, cloth: number): THREE.Material | undefined {
+  let source: THREE.MeshStandardMaterial | undefined;
+  scene.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) source ??= (o as THREE.SkinnedMesh).material as THREE.MeshStandardMaterial;
+  });
+  if (!source?.map) return undefined;
+  const { map, normalMap, normalScale, roughnessMap, metalnessMap, roughness, metalness, side } = source;
+  const material = new THREE.MeshStandardNodeMaterial({
+    map, normalMap, normalScale, roughnessMap, metalnessMap, roughness, metalness, side,
+  });
+  const own = texture(map).rgb;
+  const cold = max(own.g, own.b);
+  const share = smoothstep(0.12, 0.3, cold.sub(own.r).div(cold.add(0.002)));
+  material.colorNode = mix(own, color(cloth).mul(luminance(own).div(CLOTH_BRIGHTNESS)), share);
+  return material;
 }
 
 /**

@@ -17,7 +17,6 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-- [ ] [WIP 0%] Weapons are earned: bare hands at the start, katana, nunchaku and staff from the first armed fighters
 - [ ] [WIP 0%] Better kicks, mainly in first person: full leg and foot, chamber, hit, pull back, weight, own look for each kind
 - [ ] [WIP 0%] Nicer view of the sea: waves, foam, depth, coast, islands, ships, gulls
 

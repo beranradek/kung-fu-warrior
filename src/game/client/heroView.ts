@@ -16,7 +16,8 @@ import { Nunchaku, OTHER_STICK } from './nunchaku.ts';
 import type { HandSide } from './nunchakuHands.ts';
 import { addBones, addPoint } from './poseTrack.ts';
 import type { PointSet } from './poseTrack.ts';
-import { createKatana, KATANA_BLOCK, KATANA_HANDS, NUNCHAKU_BOTH, STAFF_BLOCK, STAFF_HANDS, WEAPON_TIP } from './viewModel.ts';
+import { createKatana } from './katana.ts';
+import { KATANA_BLOCK, KATANA_HANDS, NUNCHAKU_BOTH, STAFF_BLOCK, STAFF_HANDS, WEAPON_TIP } from './viewModel.ts';
 import type { Grip } from './viewModel.ts';
 import { createWeapon } from './weapons.ts';
 
@@ -716,9 +717,9 @@ export class HeroView {
     }
     this.staff.visible = pole;
     this.katana.visible = shown === 'katana';
-    this.sheathed.visible = shown !== 'katana';
+    this.sheathed.visible = shown !== 'katana' && attack.owned.includes('katana');
     this.nunchaku.setVisible(sticks);
-    this.tucked.visible = !sticks;
+    this.tucked.visible = !sticks && attack.owned.includes('nunchaku');
     const hold = heroHold(shown);
     this.makeRoom(hold.room);
     if (!armed) this.rightHand.pose(HERO_POSES.fist, HERO_POSES.open, palms);
