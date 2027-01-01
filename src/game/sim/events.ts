@@ -12,7 +12,8 @@ export type GameEvent =
   | { type: 'arrow-shot'; entity: Entity; projectile: Entity }
   /** All enemies are dead and the door to the next level opened. `centre` and `size` describe the door. */
   | { type: 'exit-open'; centre: Vec3; size: [number, number, number] }
-  | { type: 'damage'; target: Entity; source: Entity; amount: number; point: Vec3; blocked: boolean }
+  /** `thrown`: a star or an arrow, not a strike. */
+  | { type: 'damage'; target: Entity; source: Entity; amount: number; point: Vec3; blocked: boolean; thrown: boolean }
   /** The guard of an enemy stopped a strike of the player. */
   | { type: 'blocked'; entity: Entity; point: Vec3; act: Guard['act'] }
   /** The player stopped a strike or an arrow of `source`. `parry`: at the right moment, so nothing got through. */

@@ -31,14 +31,14 @@ export function hurtPlayer(ctx: GameContext, source: Entity, amount: number, poi
   const cfg = Tuning.block;
   const stops = p.block > 0 && blow !== 'ground' && (blow !== 'arrow' || cfg.arrows.includes(p.weapon)) && inFront(ctx, source);
   if (!stops) {
-    applyDamage(ctx, ctx.player, source, amount, point);
+    applyDamage(ctx, ctx.player, source, amount, point, false, blow === 'arrow');
     return;
   }
   const parry = p.block <= cfg.parryTicks;
   ctx.events.push({ type: 'player-blocked', source, point, parry, weapon: p.weapon });
   if (!parry) {
     const through = amount >= cfg.heavyFrom ? Math.max(cfg.through[p.weapon], cfg.heavyThrough) : cfg.through[p.weapon];
-    applyDamage(ctx, ctx.player, source, Math.round(amount * through), point, true);
+    applyDamage(ctx, ctx.player, source, Math.round(amount * through), point, true, blow === 'arrow');
     return;
   }
   // A parry throws the attacker off balance, but not a heavy one, and not an archer far away.

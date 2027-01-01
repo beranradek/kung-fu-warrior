@@ -18,7 +18,8 @@
     "game": "node tools/game.ts",
     "meshy": "node tools/meshy.ts",
     "assets": "node tools/assets.ts",
-    "backup": "node tools/backup.ts"
+    "backup": "node tools/backup.ts",
+    "sounds": "node tools/sounds.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",

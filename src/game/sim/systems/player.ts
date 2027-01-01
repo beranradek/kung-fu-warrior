@@ -441,7 +441,7 @@ export const projectileSystem: System = (ctx) => {
       const struck = ctx.world.get(hit.entity, CEnemy);
       const armour = struck ? (enemyKind(struck.kind).starDamage ?? 1) : 1;
       if (hit.entity === ctx.player) hurtPlayer(ctx, proj.owner, proj.damage, hit.point, 'arrow');
-      else if (!friendly) applyDamage(ctx, hit.entity, proj.owner, proj.damage * armour, hit.point);
+      else if (!friendly) applyDamage(ctx, hit.entity, proj.owner, proj.damage * armour, hit.point, false, true);
       ctx.world.destroy(entity);
     } else if (ctx.world.get(hit.entity, CProp)?.dynamic) {
       const push = Tuning.shuriken.pushImpulse;

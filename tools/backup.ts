@@ -19,6 +19,17 @@ export interface ManifestEntry {
   path: string;
   bytes: number;
   sha256: string;
+  /** Where a file from other people comes from (`assets/raw-sources.json`). */
+  source?: Source;
+}
+
+export interface Source {
+  title: string;
+  url: string;
+  author: string;
+  license: string;
+  /** Day on which the license was read at the source. */
+  read: string;
 }
 
 export interface Manifest {
@@ -49,10 +60,16 @@ function listFiles(dir: string, base = dir): string[] {
   return out.sort();
 }
 
-export function buildManifest(rawDir: string): Manifest {
+/** Sources by path; a path with a slash at its end is for all files of this directory. */
+function sourceOf(path: string, sources: Record<string, Source>): Source | undefined {
+  return sources[path] ?? Object.entries(sources).find(([key]) => key.endsWith('/') && path.startsWith(key))?.[1];
+}
+
+export function buildManifest(rawDir: string, sources: Record<string, Source> = {}): Manifest {
   const files = listFiles(rawDir).map((path) => {
     const full = join(rawDir, path);
-    return { path, bytes: statSync(full).size, sha256: hashFile(full) };
+    const source = sourceOf(path, sources);
+    return { path, bytes: statSync(full).size, sha256: hashFile(full), ...(source && { source }) };
   });
   return { version: 1, files };
 }
@@ -108,7 +125,9 @@ export function run(argv: string[], root: string): { ok: boolean; [key: string]:
   };
   switch (command) {
     case 'manifest': {
-      const manifest = buildManifest(rawDir);
+      const sources = join(root, 'assets', 'raw-sources.json');
+      const known = existsSync(sources) ? JSON.parse(readFileSync(sources, 'utf8')) as Record<string, Source> : {};
+      const manifest = buildManifest(rawDir, known);
       mkdirSync(dirname(manifestPath), { recursive: true });
       writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 1)}\n`);
       const bytes = manifest.files.reduce((n, f) => n + f.bytes, 0);

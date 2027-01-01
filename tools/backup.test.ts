@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run } from './backup.ts';
+import type { Manifest } from './backup.ts';
 
 describe('backup tool', () => {
   let root: string;
@@ -21,6 +22,15 @@ describe('backup tool', () => {
   it('writes a manifest and reports a clean status', () => {
     expect(run(['manifest'], root)).toMatchObject({ ok: true, files: 2, bytes: 11 });
     expect(run(['status'], root)).toMatchObject({ ok: true, complete: true });
+  });
+
+  it('writes the source and the license of files from other people into the manifest', () => {
+    const source = { title: 'Gong', url: 'https://example.com/gong', author: 'A', license: 'CC0 1.0', read: '2027-01-01' };
+    mkdirSync(join(root, 'assets'));
+    writeFileSync(join(root, 'assets', 'raw-sources.json'), JSON.stringify({ 'meshy/guard/': source }));
+    run(['manifest'], root);
+    const manifest = JSON.parse(readFileSync(join(root, 'assets', 'raw-manifest.json'), 'utf8')) as Manifest;
+    expect(manifest.files.map((f) => f.source)).toEqual([source, source]);
   });
 
   it('pushes, verifies and pulls a backup', () => {

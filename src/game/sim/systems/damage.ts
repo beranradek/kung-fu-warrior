@@ -60,12 +60,15 @@ function feelHit(ctx: GameContext, entity: Entity, enemy: Enemy): void {
 /**
  * Applies damage and handles the result (stagger, death, game over). Does nothing for dead or absent targets.
  * `blocked`: the guard of the target took the strike. It does not stop the target and does not count as a hit for the score.
+ * `thrown`: it was a star or an arrow.
  */
-export function applyDamage(ctx: GameContext, target: Entity, source: Entity, amount: number, point: Vec3, blocked = false): void {
+export function applyDamage(
+  ctx: GameContext, target: Entity, source: Entity, amount: number, point: Vec3, blocked = false, thrown = false,
+): void {
   const health = ctx.world.get(target, CHealth);
   if (!health || health.hp <= 0) return;
   health.hp = Math.max(0, health.hp - amount);
-  ctx.events.push({ type: 'damage', target, source, amount, point: { x: point.x, y: point.y, z: point.z }, blocked });
+  ctx.events.push({ type: 'damage', target, source, amount, point: { x: point.x, y: point.y, z: point.z }, blocked, thrown });
 
   const enemy = ctx.world.get(target, CEnemy);
   const byPlayer = source === ctx.player;
