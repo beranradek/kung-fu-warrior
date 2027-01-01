@@ -91,6 +91,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 .help-key:hover { border-color: #d9a441; }
 .help-key.empty { color: #8a7560; }
 .help-key.waiting { color: #1a0f08; background: #d9a441; border-color: #ffd27a; font-size: 11px; }
+.help-sound { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center;
+  padding: 3px 0; }
+.help-sound button { width: 118px; }
+.help-sound label { display: grid; grid-template-columns: auto 96px 42px; gap: 8px; align-items: center; font-size: 14px; }
+.help-sound input { width: 100%; min-width: 0; margin: 0; accent-color: #d9a441; cursor: pointer; }
+.help-sound output { font-size: 13px; text-align: right; }
+/* With the keyboard only, the player must see where the focus is. */
+.help-panel :focus-visible, .sounds :focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
+.help-sound.muted label { opacity: 0.5; }
 .help-status { min-height: 16px; margin: 3px 0 2px; font-size: 14px; color: #ffd27a; }
 .help-status.warn { color: #ff8a6a; }
 .help-tips { font-size: 13px; }
@@ -100,3 +109,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
   background: #180f0a; border-top: 1px solid #4a2f1c; }
 .help-action { padding: 9px 16px; color: #f6e7c8; background: #3a2114; border: 1px solid #6b4a30; }
 .help-action:hover { background: #c8452c; border-color: #c8452c; }
+
+/* Page with all sounds (?scene=sounds). */
+.sounds { position: fixed; inset: 0; overflow-y: auto; padding: 24px 32px 48px; box-sizing: border-box; background: #180f0a; color: #f6e7c8;
+  font: 400 15px/1.45 "Trebuchet MS", "Segoe UI", sans-serif; user-select: text; }
+.sounds h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: 0.1em; }
+.sounds h2 { margin: 22px 0 8px; font-size: 14px; letter-spacing: 0.16em; color: #d9a441; border-bottom: 1px solid #4a2f1c; }
+.sounds p { max-width: 900px; margin: 0 0 10px; }
+.sounds-bar { position: sticky; top: -24px; z-index: 1; display: flex; flex-wrap: wrap; gap: 18px;
+  align-items: center; margin: 0 -32px; padding: 12px 32px;
+  background: #24160e; border-block: 1px solid #4a2f1c; }
+.sounds-bar label { display: flex; gap: 8px; align-items: center; }
+.sounds-bar input { accent-color: #d9a441; }
+.sounds-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 4px 28px; }
+.sounds-row { display: grid; grid-template-columns: 170px auto 1fr; gap: 10px; align-items: center; min-height: 32px; }
+.sounds-row small { opacity: 0.65; font-size: 12px; line-height: 1.25; }
+.sounds button { padding: 6px 9px; font: 700 13px/1 "Trebuchet MS", "Segoe UI", sans-serif; color: #f6e7c8; background: #3a2114;
+  border: 1px solid #6b4a30; border-radius: 4px; cursor: pointer; }
+.sounds button:hover { border-color: #d9a441; }
+.sounds button.on { color: #1a0f08; background: #d9a441; }
+.sounds-row .takes { display: flex; gap: 4px; }

@@ -553,6 +553,11 @@ export class HeroView {
     }
   }
 
+  /** Left and right foot bone. */
+  get feet(): THREE.Object3D[] {
+    return this.legs.map((leg) => leg.foot);
+  }
+
   /** First person: the camera sees the legs only; the whole body still casts the shadow. */
   setFirstPerson(on: boolean): void {
     if (on === this.firstPerson) return;

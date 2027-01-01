@@ -5,6 +5,7 @@ import type { ActionFrame, Game, GameEvent, GameSummary } from '../sim/index.ts'
 import { trackPoses } from './poseTrack.ts';
 import type { TrackJump, TrackPart } from './poseTrack.ts';
 import type { CameraOverride, DebugFlags, SceneView } from './sceneView.ts';
+import type { GameSound, SoundLog } from './sound/sound.ts';
 
 /** Automation API on `window.__game`. The CLI in `tools/game.ts` and browser tests use it. Do not use it in game code. */
 export interface GameBridge {
@@ -32,6 +33,10 @@ export interface GameBridge {
   /** `third` = camera behind the player, `first` = first person. */
   view(mode: 'first' | 'third'): void;
   viewMode(): 'first' | 'third';
+  /** Sounds since the start (`played`: really, not only asked for), and the state of the output and of the files. */
+  sound(): { log: SoundLog[]; report: Record<string, unknown> };
+  /** Loads the sounds in harness mode, where the game does not do it by itself. Press a key first: a browser needs it. */
+  loadSound(): Promise<void>;
   /** Measures `frames` simulation steps and renders. Times are in milliseconds per frame. */
   /** `poseMs` is the part of `stepMs` that puts characters and the camera in their place (feet on the ground, hero pose). */
   perf(frames: number): Promise<{ stepMs: number; poseMs: number; renderMs: number; stats: RenderStats; backend: Backend }>;
@@ -47,7 +52,7 @@ export interface ClientHooks {
   loadCharacter(id: string): Promise<void>;
 }
 
-export function createBridge(game: Game, view: SceneView, backend: Backend, client: ClientHooks): GameBridge {
+export function createBridge(game: Game, view: SceneView, backend: Backend, client: ClientHooks, sound: GameSound): GameBridge {
   let log: (GameEvent & { tick: number })[] = [];
 
   const stepOnce = (action: ActionFrame): void => {
@@ -57,6 +62,7 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, clie
     view.afterStep();
     view.advance(TICK_DT);
     view.pose(1);
+    sound.update(TICK_DT);
     for (const e of game.events.all) log.push({ ...e, tick: game.tick });
   };
 
@@ -120,6 +126,8 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, clie
     hud: (visible) => client.setVisible(visible),
     view: (mode) => view.setThirdPerson(mode === 'third'),
     viewMode: () => (view.isThirdPerson ? 'third' : 'first'),
+    sound: () => ({ log: sound.log, report: sound.report() }),
+    loadSound: () => sound.load(),
     async perf(frames) {
       let stepMs = 0;
       let renderMs = 0;

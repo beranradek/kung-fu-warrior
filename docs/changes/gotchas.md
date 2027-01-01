@@ -269,3 +269,13 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - `Raycaster` and `DecalGeometry` on a model from a file take 10-40 ms (packed attributes, all triangles): use `ModelShell`.
 - A new breakable `material` needs its parts in `woodParts.ts` or `Joinery.wood` (test `woodParts.test.ts`), or it vanishes in a break.
 - Contact impulses at the corners, one after the other, let a flat piece rock for ever: `tumble` damps a piece on 3 or more corners.
+
+## Sound (2027-01-01)
+
+- The `AudioListener` of three.js plans its next move with the time since the last one: after a hidden tab the ears jump later.
+  `AudioMixer` moves the ears itself (`moveEars`). `Audio.play` lets `playbackRate` glide from 1: set it directly after `play`.
+- `DynamicsCompressorNode` makes all louder (makeup gain by the rule of the specification): `MAKEUP` takes it back.
+- A loop from a compressed file needs some sound around its loop points, or the edge of the codec is a click.
+- Feed `FootContact` also while a person stands or is slow for one tick, or the next step is lost. `while` ends a sound early.
+- A test output that starts silent passes each test for clipping: check a lowest level too.
+- Two sounds on and off in one page, in turns, is the fair test of their cost; two pages differ by 3 ms per frame by themselves.

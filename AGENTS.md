@@ -54,15 +54,18 @@ These documents serve as a living up-to-date implementation log for the project.
 |---|---|
 | `src/engine/sim` | Reusable, pure simulation core: seeded RNG, ECS `World`, fixed stepper, state hash, physics wrapper (Rapier) |
 | `src/engine/view` | Reusable presentation: renderer set-up, mesh simplifier, characters (rig + clips), `Animator`, rig tools (layers, IK), debug draw |
+| `src/engine/audio` | Reusable sound: generators (`dsp.ts`), limit of voices (`voices.ts`), output with volumes, beds and limiter (`mixer.ts`) |
 | `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
 | `src/game/client/world` | World view: sky, air (petals, halos, light shafts), water and koi, plants, furniture, instanced scenery |
 | `src/game/client/world/sea` | The bay around the Tide Rock: ground and depth map (`seabed.ts`), water, coast and islands, ships |
 | `src/game/client` | Browser client: input, key bindings, help, `SceneView`, hands (`Hand`), weapons, hero model, effects, HUD, bridge |
+| `src/game/client/sound` | Sound of the game: event -> sound (`director.ts`), list of sounds (`bank.ts`), ambience, settings, sound page |
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
 | `tools/assets.ts` | Asset build: raw GLB -> optimised runtime GLB (meshopt + WebP) |
 | `tools/surface.ts` | Normal, roughness and metalness maps of a character from its colour texture |
 | `tools/mocap.ts` | Motion capture (BVH) -> clips for the rigs of the game |
+| `tools/sounds.ts` | Sound build: raw recordings -> `public/sounds/*.ogg` and the table `recordings.ts`; `measure` checks all sounds |
 | `tools/mpfb/villager.py` | Trial: villager from the MPFB2 base mesh (Blender without a window) with our bones; not in the game |
 | `tools/mpfb/hands.py` | Puts the hands of MPFB2 on a Meshy person, seam inside the sleeve (the three villagers) |
 | `tools/mpfb/hero_hand.py` | Makes the hand of the hero (MPFB2 skin, red wrap, finger bones) -> `assets-raw/mpfb/hero-hand.glb` |
@@ -79,6 +82,7 @@ flowchart LR
   tools[tools] --> client[game/client]
   client --> gsim[game/sim]
   client --> eview[engine/view]
+  client --> eaudio[engine/audio]
   gsim --> esim[engine/sim]
   eview --> esim
 ```
@@ -121,11 +125,13 @@ flowchart LR
   Page Up / Page Down step aside, Enter or F attack, G kick, dot or Insert (hold) block,
   1-5 weapon (bare hands, katana, nunchaku, shurikens, staff after you
   take one), Q or Tab next weapon, Space jump, Ctrl or comma crouch, C camera behind the player, X hide from the enemies for 15 s,
-  R restart). The mouse is optional (click the canvas: look, LMB attack, RMB kick, wheel weapon)
+  R restart, F2 or minus = sound on / off). The mouse is optional (click the canvas: look, LMB attack, RMB kick, wheel weapon)
 - `npm run check` - type-check + lint + tests (run before each hand-over)
 - `npm run build` - production build
 - `npm run game -- help` - agent control CLI
 - `npm run assets` - build optimised runtime assets from `assets-raw/` into `public/`
+- `npm run sounds` - build the sound files from `assets-raw/sounds` (needs ffmpeg); `npm run sounds -- measure` - length, peak,
+  loudness and spectrum of each sound -> `.agent/sounds.txt`
 - `npm run meshy -- character --name guard --prompt "..."` - Meshy pipeline (dry run without `--yes`; needs `MESHY_API_KEY`)
 
 ## Assets
@@ -148,6 +154,12 @@ flowchart LR
   models: `assets/recipes/`.
 - Raw files backup: `npm run backup -- manifest | status | push <dir> | verify <dir> | pull <dir>`.
   The manifest `assets/raw-manifest.json` is in git; run `manifest` after new raw files.
+- Sound: one line for each sound in `SOUNDS` (`bank.ts`: parts from the synthesis or from a recording, loudness, priority, distances),
+  generators in `recipes.ts`, event -> sound in `director.ts` (a new `GameEvent` needs a case there), places in `ambience.ts`. The
+  view tells only what it alone knows: feet, bodies and pieces that land (`SceneSounds`). Time of a whoosh: `WHOOSH_PEAK` is the hit.
+  Listen to all sounds: `?scene=sounds`. Music can use the bus `music` of `AudioMixer`; its volume is in `settings.ts` already.
+- New recording: CC0 only, read the licence on the page of the file -> `assets-raw/sounds/`, entry in `assets/raw-sources.json`,
+  `CREDITS.md` and `tools/sounds.ts` -> `npm run sounds` -> `npm run backup -- manifest`.
 - Never load raw files in the game. Storage rules: `docs/decisions/2026-12-28-asset-storage.md`.
 - Level content: `boxes` (visible + solid), `props` (physics), `breakables` (static, break under the katana), `decor` (visible only),
   `blockers` (solid only), `bounds` (safety net). A box with `hp` breaks under the katana (event `prop-hit`).
@@ -221,6 +233,7 @@ Each command prints one JSON object and writes PNG files to `.agent/`.
 | `hands` | Hand of the hero from six sides: `--pose katana\|nunchaku\|staff\|pinch\|fist\|open\|relaxed`, `--left`, `--prop`; `--plain` = enemy hand |
 | `smoke` | Real-time loop + real keyboard input: movement keys, stealth, score, help panel, change of a key (end-to-end check) |
 | `smooth` | Plays all moves of each weapon (both views) and the enemies at 240 pictures/s; fails when a bone jumps. `--weapon katana,guard` = a part |
+| `sounds` | Each event gives its sound in the running game, all files load, no clipping, first key, mute, hidden tab, sliders |
 | `travel` | Real-time build: the bot clears the level and goes through the exit; the next level must load |
 | `run` | Script of operations from a JSON file; `camera` takes `follow` ("player" or an enemy index) and `fov` |
 

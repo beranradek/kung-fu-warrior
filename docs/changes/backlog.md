@@ -53,7 +53,7 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Navmesh (recast-navigation) and enemy path following
 - [ ] [BACKLOG 0%] Interactive world: switches, usable objects
 - [ ] [BACKLOG 0%] Level format built from glTF `extras`; first real level
-- [ ] [BACKLOG 0%] Audio (positional sound, hero one-liners), menus, save/load
+- [ ] [BACKLOG 0%] Music (the mixer has a bus and a volume for it), voices and one-liners of the hero, menus, save/load
 
 ## Next: Tooling
 

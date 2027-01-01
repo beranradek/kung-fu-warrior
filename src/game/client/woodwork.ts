@@ -124,6 +124,11 @@ interface Piece extends Tumbler {
   look: number;
 }
 
+/** A piece hits the ground: its place, its speed in metres per second, what it is, and its longest side. */
+export type PieceLands = (piece: Vec3, speed: number, kind: 'small' | 'board' | 'iron', size: number) => void;
+/** A slower contact than this makes no sound (metres per second). */
+const LOUD_SPEED = 1.1;
+
 /** Pieces of one shape: one draw call, and none when there is no piece. */
 class Pool {
   readonly mesh: THREE.InstancedMesh;
@@ -158,7 +163,7 @@ class Pool {
     this.dirty = true;
   }
 
-  advance(dt: number, cast: Cast): void {
+  advance(dt: number, cast: Cast, onLand: (piece: Piece, speed: number) => void): void {
     const { pieces } = this;
     if (pieces.length === 0) return;
     for (let i = pieces.length - 1; i >= 0; i--) {
@@ -170,7 +175,10 @@ class Pool {
       } else if (!p.asleep) {
         if (--p.look <= 0) lookAround(p, cast, dt);
         const steps = Math.min(5, Math.max(1, Math.ceil(dt / STEP - 0.01)));
+        const fall = -p.vy;
         for (let k = 0; k < steps; k++) tumble(p, Math.min(dt / steps, STEP), p.floor, p.wall);
+        // The ground took most of the speed.
+        if (fall > LOUD_SPEED && -p.vy < fall * 0.5) onLand(p, fall);
         this.dirty = true;
       } else if (p.life < SINK_SECONDS) this.dirty = true;
       else if (--p.look <= 0) {
@@ -321,6 +329,7 @@ export class Woodwork {
   private readonly effects: HitEffects;
   private readonly cast: Cast;
   private readonly groundUnder: (place: Vec3, fallback: number) => number;
+  private readonly onLand: PieceLands | undefined;
   private readonly worn = new Map<THREE.Object3D, Wear>();
   private readonly rand = lcg(4242);
   private readonly marks: Record<'blade' | 'blunt', THREE.Material>;
@@ -333,10 +342,11 @@ export class Woodwork {
   private readonly quat = new THREE.Quaternion();
 
   /** `cast` finds the ground, walls and other things; `groundUnder` only the ground of the level. */
-  constructor(effects: HitEffects, cast: Cast, groundUnder: (place: Vec3, fallback: number) => number) {
+  constructor(effects: HitEffects, cast: Cast, groundUnder: (place: Vec3, fallback: number) => number, onLand?: PieceLands) {
     this.effects = effects;
     this.cast = cast;
     this.groundUnder = groundUnder;
+    this.onLand = onLand;
     const map = getTexture('wood');
     const wood = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78 });
     if (map) {
@@ -409,7 +419,14 @@ export class Woodwork {
   }
 
   advance(dt: number): void {
-    for (const pool of Object.values(this.pools)) pool.advance(dt, this.cast);
+    for (const [shape, pool] of Object.entries(this.pools)) {
+      pool.advance(dt, this.cast, (piece, speed) => {
+        // Cloth falls without a sound.
+        if (shape === 'soft') return;
+        const size = 2 * Math.max(piece.hx, piece.hy);
+        this.onLand?.(piece, speed, shape === 'hoop' ? 'iron' : size > 0.5 ? 'board' : 'small', size);
+      });
+    }
     for (const [object, w] of this.worn) {
       if (!object.parent) {
         this.forget(object);
@@ -546,7 +563,7 @@ export class Woodwork {
       p.wy = spin.y + (rand() - 0.5) * 9 * light;
       p.wz = spin.z + (rand() - 0.5) * 9 * light;
     }
-    for (const pool of Object.values(this.pools)) pool.advance(0.0001, this.cast);
+    for (const pool of Object.values(this.pools)) pool.advance(0.0001, this.cast, () => undefined);
   }
 
   private launch(piece: WoodPiece, scale: THREE.Vector3): Piece {

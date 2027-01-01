@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2027-01-01
 
+- [x] [DONE 100%] Sound: weapons, hits, guards, steps, things, boss, signals and the surroundings of each level; volumes, mute key, page
+  to listen ([plan](completed/2027-01-01-sound/plan.md))
 - [x] [DONE 100%] Coat and sash of the hero on own bones with simple cloth motion, trouser legs apart: no tent between the legs in kicks,
   sweep, crouch and jumps ([plan](completed/2027-01-01-hero-coat/plan.md))
 - [x] [DONE 100%] Nicer view of the sea: waves, foam, depth, sun path, coast with cliffs, village and mountains, islands, lighthouse, ships,

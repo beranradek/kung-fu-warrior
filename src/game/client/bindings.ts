@@ -2,7 +2,7 @@
 export type Command =
   | 'forward' | 'back' | 'turnLeft' | 'turnRight' | 'strafeLeft' | 'strafeRight' | 'lookUp' | 'lookDown' | 'lookCentre'
   | 'jump' | 'crouch' | 'attack' | 'kick' | 'block' | 'weapon' | 'weaponBack' | 'fists' | 'katana' | 'nunchaku' | 'shuriken' | 'staff'
-  | 'stealth' | 'view' | 'restart' | 'help';
+  | 'stealth' | 'view' | 'mute' | 'restart' | 'help';
 
 export interface CommandInfo {
   id: Command;
@@ -35,6 +35,7 @@ export const COMMANDS: CommandInfo[] = [
   { id: 'staff', label: 'Staff (after you take one)', group: 'Fight' },
   { id: 'stealth', label: 'Hide from the enemies', group: 'Fight' },
   { id: 'view', label: 'Camera view', group: 'Game' },
+  { id: 'mute', label: 'Sound on / off', group: 'Game' },
   { id: 'restart', label: 'Start the level again', group: 'Game' },
   { id: 'help', label: 'Help', group: 'Game' },
 ];
@@ -66,6 +67,8 @@ export const DEFAULT_BINDINGS: BindingMap = {
   staff: ['Digit5', 'Numpad5'],
   stealth: ['KeyX', 'Numpad0'],
   view: ['KeyC', ''],
+  // Not M: the browser extension Vimium takes it. F2 has the same name on each keyboard, and no browser uses it.
+  mute: ['F2', 'Minus'],
   restart: ['KeyR', ''],
   help: ['KeyH', 'F1'],
 };
@@ -84,7 +87,7 @@ const KEY_NAMES: Record<string, string> = {
   ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', PageUp: 'Page Up', PageDown: 'Page Down',
   ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', AltLeft: 'Left Alt',
   AltRight: 'Right Alt', Backslash: '\\', Slash: '/', Period: '.', Comma: 'Comma', Semicolon: ';', Quote: '\'', BracketLeft: '[',
-  BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', NumpadEnter: 'Num Enter', Insert: 'Insert', Delete: 'Delete',
+  BracketRight: ']', Minus: 'Minus', Equal: '=', Backquote: '`', NumpadEnter: 'Num Enter', Insert: 'Insert', Delete: 'Delete',
 };
 
 /** Text for a key cap, for example `KeyW` -> `W`. */

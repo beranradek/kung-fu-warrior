@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Layer, lerp, lerpAngle, lookDirection, TICK_DT } from '../../engine/sim/index.ts';
 import type { Entity, RayHit, Vec3 } from '../../engine/sim/index.ts';
 import {
-  Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, LampField, readRenderStats,
+  Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, findBone, FramePipeline, LampField, readRenderStats,
 } from '../../engine/view/index.ts';
 import type {
   CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
@@ -39,6 +39,8 @@ import { createArrow, createWeapon, hold } from './weapons.ts';
 import { PlayerMotion } from './playerMotion.ts';
 import { addBones, addPoint } from './poseTrack.ts';
 import type { PointSet } from './poseTrack.ts';
+import type { SceneSounds } from './sound/sound.ts';
+import { FootContact } from './sound/steps.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 import { Ghost } from './ghost.ts';
 import { LanternShadows, markLanternCasters } from './lanternShadows.ts';
@@ -85,7 +87,12 @@ interface EntityView {
   /** 0 = stands, 1 = lies on the ground (dead): the body then tilts with the slope below it. */
   lying: number;
   spin: number;
+  feet: Foot[];
 }
+
+/** A foot bone, and what finds its steps for the sound. */
+interface Foot { bone: THREE.Object3D; contact: FootContact }
+const footOf = (bone: THREE.Object3D): Foot => ({ bone, contact: new FootContact() });
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 const WEAPON_DROPS: ReadonlySet<PickupKind> = new Set<WeaponDrop>(['katana', 'nunchaku', 'staff']);
@@ -134,6 +141,9 @@ const FORWARD = new THREE.Vector3(0, 0, -1);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 /** Farther from the camera than this, the feet of an enemy follow the clip only. */
 const FOOTING_DISTANCE = 45;
+/** Steps from farther away than this make no sound (metres), and a person slower than this makes no steps (metres per second). */
+const STEP_DISTANCE = 22;
+const STEP_SPEED = 0.5;
 
 /** Camera behind the player: distance along the view, and the offset up and to the right, in metres. */
 const CHASE_DISTANCE = 3.1;
@@ -164,6 +174,8 @@ export class SceneView {
   onScore: ((amount: number, reason: ScoreReason, hits: number) => void) | undefined;
   onStealthReady: (() => void) | undefined;
   onRage: (() => void) | undefined;
+  /** Gets all that can be heard. */
+  sounds: SceneSounds | undefined;
 
   private readonly views = new Map<Entity, EntityView>();
   private readonly dynamicRoot = new THREE.Group();
@@ -252,7 +264,8 @@ export class SceneView {
     this.buildStaticLevel();
     this.buildExit();
     this.effects = new HitEffects(lightOnWhite(game.level.environment));
-    this.woodwork = new Woodwork(this.effects, this.castSolid, (place, fallback) => this.groundUnder(place, fallback));
+    this.woodwork = new Woodwork(this.effects, this.castSolid, (place, fallback) => this.groundUnder(place, fallback),
+      (piece, speed, kind, size) => this.sounds?.pieceLands({ x: piece.x, y: piece.y, z: piece.z }, speed, kind, size));
     this.scene.add(this.effects.object, this.woodwork.root);
     const env = game.level.environment;
     this.rain = new Rain(env.rain);
@@ -339,7 +352,11 @@ export class SceneView {
       if (villager && view.animator) this.animateVillager(villager, t, view.animator);
     }
     // The events need the views of the things that broke in this step.
-    for (const event of this.game.events.all) this.onEvent(event);
+    for (const event of this.game.events.all) {
+      this.onEvent(event);
+      this.sounds?.event(event);
+    }
+    this.sounds?.tick();
     for (const [entity, view] of this.views) {
       if (world.isAlive(entity)) continue;
       this.dynamicRoot.remove(view.object);
@@ -421,11 +438,15 @@ export class SceneView {
   advance(dt: number): void {
     this.ghost.update();
     this.frameDt = dt;
+    if (this.sounds) this.listenToFeet(dt, this.sounds);
     for (const view of this.views.values()) {
       if (!view.fall?.limp && !view.knock?.limp) view.animator?.update(dt);
       if (view.knock && !view.fall) {
         view.knock.advance(dt, this.castSolid);
-        if (view.knock.landsNow(view.curr.y)) this.dustOnGround(view.curr.x, view.curr.y, view.curr.z, 0.9);
+        if (view.knock.landsNow(view.curr.y)) {
+          this.dustOnGround(view.curr.x, view.curr.y, view.curr.z, 0.9);
+          this.sounds?.bodyLands(view.curr);
+        }
       }
       view.fall?.advance(dt, this.castSolid, view.curr.y);
       view.swing += dt;
@@ -480,6 +501,33 @@ export class SceneView {
       }
     }
     this.updateCamera(alpha);
+  }
+
+  private readonly heroFeet: Foot[] = [];
+  private readonly footPlace = new THREE.Vector3();
+
+  /** Steps of the persons near the camera. It reads the feet as the last picture showed them. */
+  private listenToFeet(dt: number, sounds: SceneSounds): void {
+    const walk = (entity: Entity, root: THREE.Object3D, feet: readonly Foot[], on: boolean, prev: Transform, curr: Transform): void => {
+      const moves = Math.hypot(curr.x - prev.x, curr.z - prev.z) > STEP_SPEED * TICK_DT;
+      for (const { bone, contact } of feet) {
+        if (!on) {
+          contact.rest();
+          continue;
+        }
+        const { x, y, z } = bone.getWorldPosition(this.footPlace);
+        if (contact.update(y - root.position.y, dt, moves)) sounds.step(entity, { x, y: root.position.y, z });
+      }
+    };
+    for (const view of this.views.values()) {
+      if (view.feet.length === 0 || view.fall) continue;
+      const near = view.object.position.distanceToSquared(this.camera.position) < STEP_DISTANCE * STEP_DISTANCE;
+      walk(view.entity, view.object, view.feet, near && !view.knock, view.prev, view.curr);
+    }
+    if (!this.hero || !this.playerPrev || !this.playerCurr) return;
+    if (this.heroFeet.length === 0) this.heroFeet.push(...this.hero.feet.map(footOf));
+    const { grounded } = this.game.world.need(this.game.player, CPlayer);
+    walk(this.game.player, this.hero.root, this.heroFeet, grounded && this.game.status !== 'dead', this.playerPrev, this.playerCurr);
   }
 
   /** Places of all bones, hands and weapon tips that the picture shows, for the check of smooth moves (`trackPoses`). */
@@ -859,6 +907,7 @@ export class SceneView {
         if (!groundBelow(world, this.game.physics, place.x, place.y, place.z, hit, 0.3, 0.7)) return false;
         this.effects.pool(place.x, hit.stepY, place.z);
         this.dustOnGround(place.x, place.y, place.z, 1);
+        this.sounds?.bodyLands({ x: place.x, y: place.y, z: place.z });
         return true;
       }, view.knock && { ragdoll: view.knock.limp ? view.knock.ragdoll : undefined },
     );
@@ -908,12 +957,17 @@ export class SceneView {
     let weapon: THREE.Object3D | undefined;
     let chain: Nunchaku | undefined;
     let letGo: (() => void) | undefined;
+    let feet: Foot[] = [];
     if (renderable.kind === 'character') {
       const template = this.characters.get(renderable.character);
       if (!template) throw new Error(`Character "${renderable.character}" is not loaded`);
       animator = new Animator(template);
       if (template.def.source === 'glb' && template.def.rig) Knockdown.prepare(template, template.def.rig);
       object = animator.root;
+      if (template.def.source === 'glb' && template.def.rig) {
+        const root = object;
+        feet = template.def.rig.legs.map(([, , foot]) => footOf(findBone(root, foot)));
+      }
       // Hands with fingers and the weapon of the kind. The model is in its rest pose here.
       const gear = enemyGear[renderable.character];
       if (gear) {
@@ -966,7 +1020,7 @@ export class SceneView {
     this.dynamicRoot.add(object);
     if (this.debugFlags.skeleton && animator) this.setDebug({});
     return { entity, object, kind: renderable.kind, prev: { ...t }, curr: { ...t }, animator, weapon, chain, swing: 0, letGo,
-      spin: 0, lying: 0,
+      spin: 0, lying: 0, feet,
     };
   }
 

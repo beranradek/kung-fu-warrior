@@ -14,6 +14,10 @@ import { PlayerInput } from './input.ts';
 import { pixelRatio, QUALITIES, readQuality, saveQuality } from './quality.ts';
 import { starBarrelModel } from './pickups.ts';
 import { SceneView } from './sceneView.ts';
+import { readSound, saveSound } from './sound/settings.ts';
+import { GameSound } from './sound/sound.ts';
+import { startSoundPage } from './sound/soundPage.ts';
+import type { SoundPageBridge } from './sound/soundPage.ts';
 import { createShurikenGeometry } from './viewModel.ts';
 import { startViewer } from './viewer.ts';
 import type { ViewerBridge } from './viewer.ts';
@@ -31,6 +35,7 @@ declare global {
     __game?: GameBridge;
     __viewer?: ViewerBridge;
     __hands?: HandViewerBridge;
+    __sounds?: SoundPageBridge;
     /** Set when start-up fails, so that automation gets the reason without a timeout. */
     __bootError?: string;
   }
@@ -46,6 +51,7 @@ declare global {
  * - `gl=1` - force the WebGL2 backend
  * - `scene=viewer&character=guard` - asset viewer in place of the game
  * - `scene=hands` - hand viewer in place of the game
+ * - `scene=sounds` - page to listen to each sound of the game
  */
 /** Time between the end of a level and the load of the next one, in seconds. */
 const NEXT_LEVEL_DELAY = 2.2;
@@ -97,6 +103,10 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const harness = params.get('harness') === '1';
+  if (params.get('scene') === 'sounds') {
+    window.__sounds = startSoundPage(document.body);
+    return;
+  }
   const handle = await createRenderer(canvas, {
     forceWebGL: params.get('gl') === '1', pixelRatio: harness ? 1 : undefined, antialias: params.has('scene'),
   });
@@ -132,6 +142,9 @@ async function boot(): Promise<void> {
   let quality = readQuality(params.get('quality'), store);
   const view = new SceneView(handle, game, templates, models, QUALITIES[quality]);
   const hud = new Hud(document.body);
+  let soundSettings = readSound(store);
+  const sound = new GameSound(game, view.camera, soundSettings);
+  view.sounds = sound;
   view.onPlayerDamage = () => hud.damageFlash();
   const owned = (): readonly Weapon[] => game.world.need(game.player, CPlayer).weapons;
   const known = new Set(owned());
@@ -174,7 +187,15 @@ async function boot(): Promise<void> {
       shuriken: bindings.hint('shuriken'), staff: bindings.hint('staff'),
     },
   });
-  const help = new HelpPanel(document.body, bindings, quality);
+  const help = new HelpPanel(document.body, bindings, quality, soundSettings);
+  help.onSound = (settings, done) => {
+    soundSettings = settings;
+    saveSound(settings, store);
+    sound.setSettings(settings);
+    // A sample of the new volume.
+    if (done) sound.play({ sound: 'block-wood' });
+  };
+  help.onClick = () => sound.play({ sound: 'click' });
   help.onQuality = (name) => {
     quality = name;
     saveQuality(name, store);
@@ -195,7 +216,8 @@ async function boot(): Promise<void> {
     refresh: () => {
       if (harness) hud.update(game.summary(), 0, texts(), false);
     },
-  });
+  }, sound);
+  sound.listenForUser();
   if (harness) {
     await bridge.render();
     window.__game = bridge;
@@ -209,6 +231,7 @@ async function boot(): Promise<void> {
   help.onToggle = (open) => {
     input.paused = open;
     input.release();
+    sound.play({ sound: open ? 'help-open' : 'help-close' });
   };
   /** Loads a level with a page load: all state of the old level goes away with the page. */
   const load = (level: string, carry: boolean): void => {
@@ -229,7 +252,11 @@ async function boot(): Promise<void> {
   };
   input.onCommand = (command) => {
     if (command === 'help') help.toggle();
-    if (command === 'view') view.setThirdPerson(!view.isThirdPerson);
+    if (command === 'mute') hud.toast(help.toggleMute() ? 'SOUND OFF' : 'SOUND ON', 'stealth');
+    if (command === 'view') {
+      view.setThirdPerson(!view.isThirdPerson);
+      sound.play({ sound: 'view' });
+    }
     // After the last level, a restart begins the game again from the first level.
     if (command === 'restart') {
       if (game.status === 'won' && next === undefined) load('courtyard', false);
@@ -251,10 +278,14 @@ async function boot(): Promise<void> {
     });
     if (!help.open) view.advance(dt);
     view.render(alpha);
+    sound.update(dt);
     hud.update(game.overview(), dt, texts(), !input.touched);
     if (game.status === 'won' && next !== undefined) {
       wonFor += dt;
-      if (wonFor > NEXT_LEVEL_DELAY - 1) hud.fadeOut();
+      if (wonFor > NEXT_LEVEL_DELAY - 1) {
+        hud.fadeOut();
+        sound.fadeOut();
+      }
       if (wonFor > NEXT_LEVEL_DELAY) {
         load(next, true);
         return;
@@ -264,6 +295,8 @@ async function boot(): Promise<void> {
   };
   requestAnimationFrame(frame);
   window.__game = bridge;
+  // After the first picture: the level does not wait for its sounds.
+  void sound.load();
 }
 
 boot().then(() => document.getElementById('loading')?.remove(), (error: unknown) => {

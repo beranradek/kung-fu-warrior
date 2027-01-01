@@ -17,6 +17,7 @@ import { WEAPONS } from '../src/game/sim/index.ts';
 import type { TrackJump } from '../src/game/client/poseTrack.ts';
 import type { GameSummary } from '../src/game/sim/index.ts';
 import { fightMoves, heroMoves, TRACK_FPS } from './smooth.ts';
+import { checkSounds } from './soundCheck.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, '.agent');
@@ -35,6 +36,7 @@ Commands
   smoke    Real-time loop + real keyboard input (end-to-end check of the playable build: keys, help, key settings).
   travel   Real-time build: the bot clears the level and goes through the exit; the next level must load.
   smooth   No bone of the hero, no weapon and no enemy may jump in any move or change of a move. [--weapon katana,staff]
+  sounds   Each sound loads, plays and does not clip; start after the first key; mute; which game events gave which sound.
   run      Script of operations from a JSON file. --script file.json
   help     This text.
 
@@ -139,7 +141,7 @@ function chromeArgs(software: boolean): string[] {
 }
 
 async function openSession(
-  o: Options, query: Record<string, string>, readyFlag: '__game' | '__viewer' | '__hands', harness = true,
+  o: Options, query: Record<string, string>, readyFlag: '__game' | '__viewer' | '__hands' | '__sounds', harness = true,
 ): Promise<Session> {
   const server = await createServer({ root: ROOT, logLevel: 'silent', server: { port: 0, host: 'localhost', strictPort: false } });
   await server.listen();
@@ -533,6 +535,17 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`smoke: check "${name}" failed`);
       const shots = [shot, hiddenShot, behindShot, helpShot];
       return { backend: await s.page.evaluate(() => window.__game!.backend), checks, state: after, shots, consoleErrors };
+    } finally {
+      await closeSession(s);
+    }
+  },
+
+  /** Sound: the page with all sounds, the start in the real game, and the events of some played scenes (`soundCheck.ts`). */
+  async sounds(o) {
+    const s = await openSession({ ...o, size: o.size === '1280x720' ? '640x360' : o.size }, { scene: 'sounds' }, '__sounds', false);
+    try {
+      const result = await checkSounds(s.browser, s.baseUrl, s.page, s.consoleErrors);
+      return { ...result, consoleErrors: s.consoleErrors };
     } finally {
       await closeSession(s);
     }

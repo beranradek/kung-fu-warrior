@@ -15,7 +15,7 @@ const LOOK_RATE = 1.5;
  * Keys come from `Bindings`; they use `event.code`, so they do not depend on the keyboard layout.
  */
 export class PlayerInput {
-  /** Commands that are not part of the simulation input: `view`, `restart`, `help`. Called once per key press. */
+  /** Commands that are not part of the simulation input: `view`, `mute`, `restart`, `help`. Called once per key press. */
   onCommand: (command: Command) => void = () => undefined;
   /** False for a weapon that the player does not have yet. */
   canUse: (weapon: Weapon) => boolean = () => true;
@@ -113,6 +113,11 @@ export class PlayerInput {
   private onKey(e: KeyboardEvent, down: boolean): void {
     const command = this.bindings.commandOf(e.code);
     if (!command) return;
+    // The help panel has its keys as in each page: Tab and Enter for the buttons, arrows for the sliders and to scroll.
+    if (this.paused && command !== 'help' && command !== 'mute') {
+      this.held.delete(command);
+      return;
+    }
     // Game keys must not scroll the page, move the focus or open the browser help.
     if (!e.ctrlKey || command === 'crouch') e.preventDefault();
     if (!down) {
@@ -121,8 +126,8 @@ export class PlayerInput {
     }
     if (e.repeat) return;
     this.used = true;
-    if (command === 'help' || command === 'view' || command === 'restart') {
-      if (command === 'help' || !this.paused) this.onCommand(command);
+    if (command === 'help' || command === 'mute' || command === 'view' || command === 'restart') {
+      if (command === 'help' || command === 'mute' || !this.paused) this.onCommand(command);
       return;
     }
     if (this.paused) return;
