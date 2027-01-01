@@ -144,14 +144,19 @@ export const ASSETS: Record<string, AssetEntry> = {
     ],
     inPlace: ['Standard_Forward_Charge'], fromRoot: ['Knock_Down'],
   },
-  'villager-woman': villager('villager-woman', ['Walking_Woman', 'Talk_Passionately']),
-  // The first farmer model looked like a boy; only its walk is in use.
-  'villager-elder': {
-    ...villager('villager-elder', ['Casual_Walk', 'Talk_with_Hands_Open']),
-    borrowedClips: ['meshy/guard/anim.glb', 'meshy/hero/anim.glb', 'meshy/villager-farmer/anim.glb'],
+  // The three villagers have the hands of MPFB2 (`tools/mpfb/hands.py`).
+  // The own clips of the woman and the elder come from their Meshy files; the worker has only borrowed clips.
+  'villager-woman': {
+    ...villager('villager-woman', ['Walking_Woman', 'Talk_Passionately']), source: 'mpfb/woman-hands.glb',
+    borrowedClips: ['meshy/guard/anim.glb', 'meshy/hero/anim.glb', 'meshy/villager-woman/anim.glb'],
   },
+  'villager-elder': {
+    ...villager('villager-elder', ['Casual_Walk', 'Talk_with_Hands_Open']), source: 'mpfb/elder-hands.glb',
+    borrowedClips: ['meshy/guard/anim.glb', 'meshy/hero/anim.glb', 'meshy/villager-elder/anim.glb'],
+  },
+  // The first farmer model looked like a boy; only its wave is in use.
   'villager-worker': {
-    ...villager('villager-worker', ['Casual_Walk', 'Wave_for_Help_3']), source: 'meshy/villager-worker/rig.glb',
+    ...villager('villager-worker', ['Casual_Walk', 'Wave_for_Help_3']), source: 'mpfb/worker-hands.glb',
     borrowedClips: ['meshy/guard/anim.glb', 'meshy/hero/anim.glb', 'meshy/villager-farmer/anim.glb'],
   },
   'stone-lantern': prop('stone-lantern', 1024, STONE),

@@ -155,8 +155,7 @@ def old_arm(side):
     _, _, axes = np.linalg.svd(flat - np.outer(flat @ x, x), full_matrices=False)
     edge = skin[(t[skin] >= ring) & (t[skin] < ring + 0.12)]
     bare = [i for i in found if min(t[list(polygons[i][1])]) > 1]
-    tone = middle_color(face_color[bare], [person.data.polygons[i].area for i in bare])
-    return {"faces": found, "tone": tone, "elbow": elbow, "wrist": wrist,
+    return {"faces": found, "bare": bare, "elbow": elbow, "wrist": wrist,
             "along": along, "normal": Vector(axes[1]), "ring": ring, "edge": place[edge]}
 
 
@@ -222,14 +221,33 @@ for loop in uv:
     loop.uv.x = loop.uv.x % 1 * (main / width) if not 0 <= loop.uv.x <= 1 else loop.uv.x * (main / width)
 
 
-def skin_box(name, us, vs, gain):
-    """Copies the box of the skin texture into its place in the strip, in the colour of the old hand. Returns the map of the coordinates."""
+def line_colors(faces, line):
+    """Mean colour of the base skin at each vertex of `line`, only from inside of the faces: outside of them the texture is not skin."""
+    found = {v: [] for v in line}
+    for p in faces:
+        corners = np.array([base_uv[i].uv for i in p.loop_indices])
+        for corner, v in zip(corners, p.vertices):
+            if v in found:
+                found[v] += [corner + (corners.mean(axis=0) - corner) * s for s in (0.2, 0.4, 0.6)]
+    return np.array([sample(skin_pixels, *np.array(found[v]).T).mean(axis=0) for v in line])
+
+
+def skin_box(name, us, vs, gain, ends, fix):
+    """
+    Copies the box of the skin texture into its place in the strip, in the colour of the old hand. `fix` is a factor for the colour at
+    the points `ends`, which fades out with the distance. Returns the map of the coordinates.
+    """
     pad = 0.004
     u0, u1, v0, v1 = us.min() - pad, us.max() + pad, vs.min() - pad, vs.max() + pad
     y0, y1 = (int(b * height) for b in BOXES[name])
     gu, gv = np.meshgrid(u0 + (np.arange(strip) + 0.5) / strip * (u1 - u0), v0 + (np.arange(y1 - y0) + 0.5) / (y1 - y0) * (v1 - v0))
     box = sample(skin_pixels, gu, gv)
-    atlas[y0:y1, main:, :3] = np.clip(box * gain, 0, 1)
+    near = np.stack([gu, gv], -1)[:, :, None] - ends
+    far = np.sqrt((near ** 2).sum(-1))
+    share = 1 / (far + 0.002) ** 3
+    change = (share[..., None] * fix).sum(2) / share.sum(2)[..., None]
+    fade = np.clip(1 - far.min(-1) / 0.05, 0, 1)[..., None]
+    atlas[y0:y1, main:, :3] = np.clip(box * gain * (1 + (change - 1) * fade), 0, 1)
     return lambda u, v: ((main + (u - u0) / (u1 - u0) * strip) / width, (y0 + (v - v0) / (v1 - v0) * (y1 - y0)) / height)
 
 
@@ -286,25 +304,30 @@ def new_arm(side):
     deform = mesh.verts.layers.deform.verify()
     made = {}
     faces = [p for p in body.data.polygons if all(keep[i] for i in p.vertices)]
-    groups = {name: [p for p in faces if (np.mean(hand[list(p.vertices)]) > 0.5) == (name == side + "Hand")]
-              for name in (side + "Hand", side + "ForeArm")}
+    # In the base texture the hand lies near the lower edge and the forearm near the upper one.
+    at_hand = {p.index: np.mean([base_uv[i].uv.y for i in p.loop_indices]) < 0.5 for p in faces}
+    groups = {side + "Hand": [p for p in faces if at_hand[p.index]], side + "ForeArm": [p for p in faces if not at_hand[p.index]]}
     hands = groups[side + "Hand"]
-    centres = np.array([np.mean([base_uv[i].uv for i in p.loop_indices], axis=0) for p in hands])
-    gain = o["tone"] / middle_color(sample(skin_pixels, *centres.T), [p.area for p in hands])
-    print("     tone", np.round(o["tone"], 2), "gain", np.round(gain, 2))
+    # The back of the hand decides the colour: it is what people see, and the old hands have dark places between the fingers.
+    turn = person.matrix_world.to_3x3()
+    before = [i for i in o["bare"] if (turn @ person.data.polygons[i].normal).dot(-target) > 0.5]
+    now = [p for p in hands if (body.matrix_world.to_3x3() @ shape.polygons[p.index].normal).dot(-normal.normalized()) > 0.5]
+    tone = middle_color(face_color[before], [person.data.polygons[i].area for i in before])
+    centres = np.array([np.mean([base_uv[i].uv for i in p.loop_indices], axis=0) for p in now])
+    gain = tone / middle_color(sample(skin_pixels, *centres.T), [p.area for p in now])
+    print("     tone", np.round(tone, 2), "gain", np.round(gain, 2))
     shared = {i for p in groups[side + "Hand"] for i in p.vertices} & {i for p in groups[side + "ForeArm"] for i in p.vertices}
-    tones = []
+    # Places of the line between hand and forearm in the two boxes of the base texture.
+    ways = {name: {v: np.array(base_uv[i].uv) for p in members for i, v in zip(p.loop_indices, p.vertices) if v in shared}
+            for name, members in groups.items()}
+    line = sorted(shared)
+    colors = {name: line_colors(members, line) for name, members in groups.items()}
     for name, members in groups.items():
-        # A few faces at the wrist belong to the other box of the base texture.
-        uvs = {p.index: np.array([base_uv[i].uv for i in p.loop_indices]) for p in members}
-        every = np.concatenate(list(uvs.values()))
-        middle = np.median(every, axis=0)
-        inside = {k: u for k, u in uvs.items() if np.abs(u - middle).max() < 0.14}
-        every = np.concatenate(list(inside.values()))
-        # The two boxes have the same colour at the line where they meet.
-        line = np.array([base_uv[i].uv for p in members if p.index in inside for i, v in zip(p.loop_indices, p.vertices) if v in shared])
-        tones.append(np.median(sample(skin_pixels, *line.T), axis=0))
-        to_atlas = skin_box(name, every[:, 0], every[:, 1], gain * tones[0] / tones[-1])
+        every = np.array([base_uv[i].uv for p in members for i in p.loop_indices])
+        ends = np.array([ways[name][v] for v in line])
+        # At the line the two boxes get the mean of their colours, and farther away their own.
+        fix = (colors[side + "Hand"] + colors[side + "ForeArm"]) / 2 / colors[name]
+        to_atlas = skin_box(name, every[:, 0], every[:, 1], gain, ends, fix)
         for p in members:
             for i in p.vertices:
                 if i not in made:
@@ -313,7 +336,7 @@ def new_arm(side):
                     made[i][deform][1] = 1 - float(share[i, 0])
             face = mesh.faces.new([made[i] for i in p.vertices])
             face.smooth = True
-            for loop, (u, v) in zip(face.loops, inside.get(p.index, np.tile(every.mean(axis=0), (len(p.vertices), 1)))):
+            for loop, (u, v) in zip(face.loops, [base_uv[i].uv for i in p.loop_indices]):
                 loop[layer].uv = to_atlas(u, v)
     mesh.normal_update()
     data = bpy.data.meshes.new(side)

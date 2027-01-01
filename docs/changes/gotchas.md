@@ -239,3 +239,4 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 
 - The bone weights of the `mixamo` rig of MPFB2 do not add up to 1 (0.2 in the palm): divide by the sum before you select vertices.
 - A Meshy person is one surface: hat, hair, beard and head cannot be cut apart cleanly. Cut only where cloth hides the seam.
+- Test scenes: do not spawn a person at exactly (0, 0, 0) in the arena, it sinks into the ground. Use a height of 0.02.
