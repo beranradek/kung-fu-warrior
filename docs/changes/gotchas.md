@@ -234,3 +234,8 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - Look for jumps at 240 pictures per second, not at 60: a fast strike moves 0.5 m in one picture at 60, a jump stays as large at 240.
 - Close a loop (`closeLoop`) only after `cleanRootMotion`: on a raw clip that travels it pulls the body back and the treadmill step finds
   no travel. `template.clips` stay raw; `Animator` closes its own copies.
+
+## MPFB2 (2027-01-01)
+
+- The bone weights of the `mixamo` rig of MPFB2 do not add up to 1 (0.2 in the palm): divide by the sum before you select vertices.
+- A Meshy person is one surface: hat, hair, beard and head cannot be cut apart cleanly. Cut only where cloth hides the seam.

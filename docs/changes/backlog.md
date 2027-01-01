@@ -17,7 +17,7 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-- [ ] [WIP 0%] Trial: MPFB2 villager with clothes of the type of a Meshy villager, beside the Meshy one (not in the game)
+_Nothing in progress._
 
 ## Next: Characters and assets
 
@@ -25,8 +25,8 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
 - [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
 - [ ] [BACKLOG 0%] Skinned first-person forearms (now rigid cylinders); first-person view of the low sweep (the leg is below the view)
-- [ ] [BACKLOG 0%] Decision of Radek: villagers from MPFB2 (better hands and face) or from Meshy (better clothes); see part 7 of the
-  [plan](completed/2026-12-31-look-and-moves/plan.md). Before use: fewer triangles, one material, better clothes
+- [ ] [BACKLOG 0%] Decision of Radek: use the villagers with MPFB2 hands in the game
+  ([trial](completed/2027-01-01-mpfb2-clothes/plan.md))
 - [ ] [BACKLOG 0%] Thrust attack (the Meshy thrust clip holds the blade up); mirrored backward run for the back-left direction
 
 ## Next: Visual quality (target: dense, detailed night scene with reflections)

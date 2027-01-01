@@ -732,6 +732,11 @@
    "sha256": "154a46a6d051e1feb03d5a3e2401c3529460187a13bf3bc57fb053854a25a6f4"
   },
   {
+   "path": "mpfb/elder-hands.glb",
+   "bytes": 5139004,
+   "sha256": "c51c079366658c1c0826ce2f8661facbe65099f4bfd692600ea8ee64f43834b2"
+  },
+  {
    "path": "mpfb/makehuman_system_assets_cc0.zip",
    "bytes": 280737770,
    "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107"
@@ -740,6 +745,16 @@
    "path": "mpfb/villager.glb",
    "bytes": 11330068,
    "sha256": "3f93d93974f85dd10975f72df3464622ca799805390c38ae371f2814484b7a75"
+  },
+  {
+   "path": "mpfb/woman-hands.glb",
+   "bytes": 5376904,
+   "sha256": "51653d99809a7cf518ad043d4590bafef729c74ea8dc7a9e7ce7f4d84bc3319c"
+  },
+  {
+   "path": "mpfb/worker-hands.glb",
+   "bytes": 5338068,
+   "sha256": "b9021717c18a9df8c3c05fed5fec17b3a1062e6fdb86e9301f246f372a57500e"
   }
  ]
 }

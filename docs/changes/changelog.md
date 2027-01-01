@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2027-01-01
 
+- [x] [DONE 100%] Trial: villagers with the clothes of Meshy and the hands of MPFB2, script `tools/mpfb/hands.py` (not in the game)
+  ([plan](completed/2027-01-01-mpfb2-clothes/plan.md))
 - [x] [DONE 100%] Bugfix: the hero and the enemies change their poses without jumps, with each weapon and in the two views; automatic
   check `npm run game -- smooth` ([plan](completed/2026-12-31-smooth-moves/plan.md))
 
