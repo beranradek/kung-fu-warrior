@@ -9,6 +9,11 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ---
 
+## 2027-01-01
+
+- [x] [DONE 100%] Bugfix: the hero and the enemies change their poses without jumps, with each weapon and in the two views; automatic
+  check `npm run game -- smooth` ([plan](completed/2026-12-31-smooth-moves/plan.md))
+
 ## 2026-12-31
 
 - [x] [DONE 100%] Trial of a villager from MPFB2 beside the Meshy villager; Meshy tool proven on the current API v2

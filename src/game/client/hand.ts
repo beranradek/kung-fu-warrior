@@ -269,6 +269,8 @@ export class Hand {
   private readonly side: 1 | -1;
   private readonly fingerBones: THREE.Bone[][] = [];
   private readonly thumbBones: THREE.Bone[] = [];
+  /** All bones that `pose` turns, the tip of the index finger is the third one. */
+  readonly fingers: THREE.Bone[] = [];
   private readonly thumbRest: THREE.Quaternion;
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly qa = new THREE.Quaternion();
@@ -299,6 +301,8 @@ export class Hand {
       let parent = wrist;
       for (let k = 0; k < 3; k++) {
         const bone = new THREE.Bone();
+        bone.name = `${side > 0 ? 'Right' : 'Left'}Finger${i}-${k}`;
+        this.fingers.push(bone);
         if (k === 0) bone.position.copy(chain.joints[0]!).setX(chain.joints[0]!.x * side);
         else bone.position.set(0, 0, -chain.joints[k]!.distanceTo(chain.joints[k - 1]!));
         parent.add(bone);

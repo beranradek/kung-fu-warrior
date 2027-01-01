@@ -66,7 +66,7 @@ describe('NunchakuHands', () => {
     play(hands, 0.4, 3);
     play(hands, 0.4, 1.1);
     expect(hands.both).toBe(1);
-    play(hands, 0.14);
+    play(hands, 0.18);
     expect(hands.both).toBe(0);
     expect(hands.holder).toBe(1);
   });

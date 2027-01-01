@@ -33,6 +33,8 @@ import { newAttackState } from './strikes.ts';
 import { animatePickup, createPickup } from './pickups.ts';
 import { createArrow, createWeapon, hold } from './weapons.ts';
 import { PlayerMotion } from './playerMotion.ts';
+import { addBones } from './poseTrack.ts';
+import type { PointSet } from './poseTrack.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 import { Ghost } from './ghost.ts';
 import { LanternShadows, markLanternCasters } from './lanternShadows.ts';
@@ -421,6 +423,18 @@ export class SceneView {
     this.updateCamera(alpha);
   }
 
+  /** Places of all bones, hands and weapon tips that the picture shows, for the check of smooth moves (`trackPoses`). */
+  points(out: PointSet): void {
+    if (this.thirdPerson) this.hero?.points(out);
+    else {
+      this.viewModel.update();
+      this.viewModel.points(out);
+    }
+    for (const view of this.views.values()) {
+      if (view.kind === 'character' && !view.fall) addBones(out, `person${view.entity}`, view.object);
+    }
+  }
+
   /** Draws one frame. `alpha` (0..1) blends the last two simulation states. */
   render(alpha: number): RenderStats {
     this.pose(alpha);
@@ -560,7 +574,7 @@ export class SceneView {
         if (view) view.lastHit = this.hitOf(event.source, event.point);
         const staggers = this.game.world.get(event.target, CEnemy)?.state === 'stagger'
           || this.game.world.get(event.target, CVillager)?.state === 'hurt';
-        if (view?.animator && staggers) view.animator.play('hit', 0.05, true);
+        if (view?.animator && staggers) view.animator.play('hit', 0.09, true);
         break;
       }
       case 'prop-hit': {
@@ -908,6 +922,7 @@ export class SceneView {
     this.attack.cut = this.viewModel.cutIndex;
     this.attack.strike = this.viewModel.strikeKind;
     this.attack.seconds = this.viewModel.strikeSeconds;
+    this.attack.blend = this.viewModel.strikeBlend;
     this.attack.shown = this.viewModel.shownWeapon;
     this.attack.holder = this.viewModel.nunchakuHolder;
     this.attack.both = this.viewModel.bothHands;

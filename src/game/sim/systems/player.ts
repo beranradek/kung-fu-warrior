@@ -152,6 +152,9 @@ function strikeDef(kind: StrikeKind, weapon: Weapon): StrikeDef {
   }
 }
 
+/** Ticks from the start of a strike to the moment when it hits. */
+export const strikeWindup = (kind: StrikeKind, weapon: Weapon): number => strikeDef(kind, weapon).windup;
+
 /** Rows of hand strikes, used in turn in a fight without a pause. The last strike of a row is its finisher. */
 const HAND_ROWS: StrikeKind[][] = [['jab', 'cross', 'palms', 'elbow'], ['backfist', 'cross', 'hook', 'uppercut']];
 const CUT_ROW: StrikeKind[] = ['katana', 'katana', 'katana', 'cleave'];

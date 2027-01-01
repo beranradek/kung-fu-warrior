@@ -17,7 +17,7 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-Nothing at the moment.
+- [ ] [WIP 0%] Trial: MPFB2 villager with clothes of the type of a Meshy villager, beside the Meshy one (not in the game)
 
 ## Next: Characters and assets
 

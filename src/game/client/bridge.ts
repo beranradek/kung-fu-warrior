@@ -2,6 +2,8 @@ import { TICK_DT } from '../../engine/sim/index.ts';
 import type { Backend, RenderStats } from '../../engine/view/index.ts';
 import { botAction, CPlayer, CTransform, idleAction } from '../sim/index.ts';
 import type { ActionFrame, Game, GameEvent, GameSummary } from '../sim/index.ts';
+import { trackPoses } from './poseTrack.ts';
+import type { TrackJump, TrackPart } from './poseTrack.ts';
 import type { CameraOverride, DebugFlags, SceneView } from './sceneView.ts';
 
 /** Automation API on `window.__game`. The CLI in `tools/game.ts` and browser tests use it. Do not use it in game code. */
@@ -21,6 +23,11 @@ export interface GameBridge {
   /** Puts an enemy or a villager (`villager-...`) into the level. */
   spawn(kind: string, x: number, y: number, z: number, yaw?: number): Promise<number>;
   debug(flags: Partial<DebugFlags>): DebugFlags;
+  /**
+   * Plays inputs with the loop of the real game, `fps` pictures per second without a draw, and gives the largest steps of
+   * bones, hands and weapons between two pictures (`trackPoses`).
+   */
+  track(parts: TrackPart[], fps: number, top?: number, minimum?: number): TrackJump[];
   hud(visible: boolean): void;
   /** `third` = camera behind the player, `first` = first person. */
   view(mode: 'first' | 'third'): void;
@@ -97,6 +104,19 @@ export function createBridge(game: Game, view: SceneView, backend: Backend, clie
       return kind.startsWith('villager-') ? game.spawnVillager(kind, x, y, z, yaw) : game.spawnEnemy(kind, x, y, z, yaw);
     },
     debug: (flags) => view.setDebug(flags),
+    track: (parts, fps, top, minimum) => trackPoses(parts, 1 / fps, {
+      step: (action) => {
+        view.beforeStep();
+        game.step(held(action));
+        view.trackPlayer();
+        view.afterStep();
+      },
+      frame: (dt, alpha) => {
+        view.advance(dt);
+        view.pose(alpha);
+      },
+      points: (out) => view.points(out),
+    }, top, minimum),
     hud: (visible) => client.setVisible(visible),
     view: (mode) => view.setThirdPerson(mode === 'third'),
     viewMode: () => (view.isThirdPerson ? 'third' : 'first'),

@@ -174,6 +174,8 @@ flowchart LR
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
   (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` (finger bones, poses in `HAND_POSES`) and
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
+- Each change of a pose goes through `PoseBlend` (`src/engine/view/poseBlend.ts`): `restore`, write the pose, `apply(dt)`; `start(seconds)`
+  at a change. Never set a new clip or pose without it. After a new move run `npm run game -- smooth`.
 - Things in chests and barrels: `drop` of a box with `hp` (`systems/breakable.ts`). Things at random free places: `scatter` of the level
   (`levels/scatter.ts`). `drop` and `waits` of an enemy in a level: fixed loot, a boss that waits for the end of the other fights.
 - Things from dead enemies (health, stars, staff of a guard): `dropLoot` and `pickupSystem` in `src/game/sim/systems/pickup.ts`,
@@ -197,6 +199,7 @@ Each command prints one JSON object and writes PNG files to `.agent/`.
 | `asset` | Character viewer: `--sheet 6` = contact sheet (`--clip a,b --range 0.5,1.2` = a part); `--skeleton`. JSON: `groundSpeed`, `reach` |
 | `hands` | One hand from six sides: `--pose grip\|pinch\|fist\|open\|relaxed`, `--left`, `--prop` (katana or star) |
 | `smoke` | Real-time loop + real keyboard input: movement keys, stealth, score, help panel, change of a key (end-to-end check) |
+| `smooth` | Plays all moves of each weapon (both views) and the enemies at 240 pictures/s; fails when a bone jumps. `--weapon katana,guard` = a part |
 | `travel` | Real-time build: the bot clears the level and goes through the exit; the next level must load |
 | `run` | Script of operations from a JSON file; `camera` takes `follow` ("player" or an enemy index) and `fov` |
 

@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
-  aimBone, bendChain, boneNamesBelow, cleanRootMotion, findBone, Footing, measureGroundSpeed, rotateWorld, solveTwoBone, splitClip,
+  aimBone, animatedObjects, approach, bendChain, boneNamesBelow, cleanRootMotion, closeLoop, findBone, Footing, measureGroundSpeed,
+  PoseBlend, rotateWorld, solveTwoBone, splitClip, SteadySlerp,
 } from '../../engine/view/index.ts';
 import type { CharacterTemplate, ClipName, GroundProbe, LegBones, RootMotionOptions } from '../../engine/view/index.ts';
 import { Tuning } from '../sim/index.ts';
-import type { StrikeKind } from '../sim/index.ts';
+import type { StrikeKind, Weapon } from '../sim/index.ts';
 import type { AttackState } from './strikes.ts';
 import type { PlayerMotion } from './playerMotion.ts';
 import { HAND_POSES, KATANA_IN_HAND, KATANA_IN_LEFT_HAND, STAR_IN_HAND } from './hand.ts';
@@ -12,7 +13,9 @@ import type { Hand } from './hand.ts';
 import { fitHands } from './handRig.ts';
 import { Nunchaku, OTHER_STICK } from './nunchaku.ts';
 import type { HandSide } from './nunchakuHands.ts';
-import { createKatana, KATANA_BLOCK, KATANA_HANDS, NUNCHAKU_BOTH, STAFF_BLOCK, STAFF_HANDS } from './viewModel.ts';
+import { addBones, addPoint } from './poseTrack.ts';
+import type { PointSet } from './poseTrack.ts';
+import { createKatana, KATANA_BLOCK, KATANA_HANDS, NUNCHAKU_BOTH, STAFF_BLOCK, STAFF_HANDS, WEAPON_TIP } from './viewModel.ts';
 import type { Grip } from './viewModel.ts';
 import { createWeapon } from './weapons.ts';
 
@@ -65,6 +68,8 @@ const CLIPS = {
   death: { source: 'death', root: { horizontal: 'start' } },
 } satisfies Record<string, { source: ClipName; root: RootMotionOptions }>;
 type HeroClip = keyof typeof CLIPS;
+/** Clips that play in a circle. */
+const LOOPS: ReadonlySet<HeroClip> = new Set<HeroClip>(['idle', 'run', 'back', 'ready', 'crouch']);
 const CLIP_NAMES = Object.keys(CLIPS) as HeroClip[];
 
 const FEET = ['mixamorig:LeftFoot', 'mixamorig:RightFoot'];
@@ -159,6 +164,16 @@ const CUTS: StrikeClip[] = [
  */
 const BACK_TRAVEL = (Math.PI * 3) / 4;
 const HIT_SECONDS = 0.45;
+/** Time of the change of the pose for a hit that the player takes and for a new weapon in the hands (strikes: `strikeBlend`). */
+const HIT_BLEND = 0.1;
+const WEAPON_BLEND = 0.2;
+/** The same for a throw, for the way back from a strike (into a block it is quick), and for a pass of the nunchaku to the other hand. */
+const THROW_BLEND = 0.08;
+const RETURN_BLEND = 0.34;
+const GUARD_BLEND = 0.1;
+const PASS_BLEND = 0.16;
+/** An arm slows down before it is straight, in this last part of its length: else the elbow snaps. */
+const ARM_SOFT = 0.1;
 /** Colour of the hands with fingers (multiplies the vertex colour), to match the skin of the model. */
 const HERO_SKIN_TINT = new THREE.Color().setRGB(1.5, 1.33, 1.28, THREE.LinearSRGBColorSpace);
 
@@ -203,7 +218,18 @@ interface ArmBones {
   grip: THREE.Group;
   gripQuat: THREE.Quaternion;
   gripOffset: THREE.Vector3;
+  /**
+   * Upper arm and forearm in the guard with the staff, in front of the body. An arm that goes to a weapon starts there: from the
+   * pose of the clip the arm can point away from the weapon, and then the solver has no clear way to it.
+   */
+  upperHold: THREE.Quaternion;
+  foreHold: THREE.Quaternion;
+  turns: ArmTurns;
 }
+
+/** State of one arm that goes to a weapon (`armToStick`). */
+interface ArmTurns { upper: SteadySlerp; fore: SteadySlerp; hand: SteadySlerp; used: boolean }
+const newArmTurns = (): ArmTurns => ({ upper: new SteadySlerp(), fore: new SteadySlerp(), hand: new SteadySlerp(), used: false });
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -238,14 +264,14 @@ export class HeroView {
   private readonly footing: Footing;
   private readonly leftArm: ArmBones;
   private readonly rightArm: ArmBones;
+  /** The right arm in the full turn with the staff: it can come together with a block. */
+  private readonly levelTurns = newArmTurns();
   private readonly mirror: MirrorBone[] = [];
   private readonly hipsRest = new THREE.Quaternion();
-  /** The hand that the stick of the nunchaku is in, and 0..1 how much the body shows the mirror image (left hand). */
+  /** The hand that the stick of the nunchaku is in; true when the body shows the mirror image (left hand). */
   private heldSide: HandSide = 1;
-  private leftSide = 0;
+  private leftSide = false;
   private readonly staff = createWeapon('staff');
-  /** 1 = the staff is in the hands. */
-  private staffBlend = 0;
   /** 1 = bare hands in the fighting stance. */
   private readyBlend = 0;
   /** Place of the left hand on the staff, in metres from the right hand (negative = to the long end). */
@@ -260,6 +286,11 @@ export class HeroView {
   /** The nunchaku in the sash, for the time when another weapon is in the hands. */
   private readonly tucked = new THREE.Group();
   private pending = 0;
+  /** Smooth change into each new motion, over the final pose of all bones. */
+  private readonly blend: PoseBlend;
+  private lastSeconds = -1;
+  private lastThrow = -1;
+  private lastShown: Weapon | undefined;
   private readonly strikeTurn = new Map<HeroClip, number>();
   private turn = 0;
   /** 1 = the left hand has no star. */
@@ -272,7 +303,8 @@ export class HeroView {
   private runDir = 1;
   /** 1 = the legs run backward. */
   private backBlend = 0;
-  private attackBlend = 0;
+  /** True while the clip of the strike has the body. */
+  private striking = false;
   private deathBlend = 0;
   private block = 0;
   private deathTime = 0;
@@ -286,6 +318,7 @@ export class HeroView {
   private readonly q2 = new THREE.Quaternion();
   private readonly q3 = new THREE.Quaternion();
   private readonly q4 = new THREE.Quaternion();
+  private readonly jointQ = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly v3 = new THREE.Vector3();
   private readonly m3 = new THREE.Matrix3();
   private readonly m4 = new THREE.Matrix4();
@@ -306,6 +339,8 @@ export class HeroView {
     const arm = (side: string): ArmBones => ({
       upper: bone(`${side}Arm`), fore: bone(`${side}ForeArm`), hand: bone(`${side}Hand`),
       grip: new THREE.Group(), gripQuat: new THREE.Quaternion(), gripOffset: new THREE.Vector3(),
+      upperHold: new THREE.Quaternion(), foreHold: new THREE.Quaternion(),
+      turns: newArmTurns(),
     });
     this.leftArm = arm('Left');
     this.rightArm = arm('Right');
@@ -395,7 +430,8 @@ export class HeroView {
       const def = CLIPS[name];
       const source = template.clips[def.source];
       if (!source) throw new Error(`Hero: clip "${def.source}" is missing`);
-      const clip = cleanRootMotion(source, probe, 'mixamorig:Hips', FEET, def.root);
+      const cleanedClip = cleanRootMotion(source, probe, 'mixamorig:Hips', FEET, def.root);
+      const clip = LOOPS.has(name) ? closeLoop(cleanedClip) : cleanedClip;
       const parts = splitClip(clip, upperBones);
       const start = (part: THREE.AnimationClip): THREE.AnimationAction => {
         const action = this.mixer.clipAction(part);
@@ -408,6 +444,18 @@ export class HeroView {
       this.layers[name] = { lower: start(parts.outside), upper: start(parts.inside), duration: clip.duration, time: 0 };
       cleaned.set(name, clip);
     }
+    this.blend = new PoseBlend([
+      ...animatedObjects(this.root, cleaned.values()), ...this.leftHand.fingers, ...this.rightHand.fingers,
+    ]);
+    const guard = new THREE.AnimationMixer(probe);
+    guard.clipAction(cleaned.get('staffGuard')!).play();
+    guard.setTime(STAFF_GUARD_TIME);
+    for (const a of [this.leftArm, this.rightArm]) {
+      a.upperHold.copy(findBone(probe, a.upper.name).quaternion);
+      a.foreHold.copy(findBone(probe, a.fore.name).quaternion);
+    }
+    guard.stopAllAction();
+    guard.uncacheRoot(probe);
     // Angle between the strike of each clip and the front of the character.
     const from = new THREE.Vector3();
     const to = new THREE.Vector3();
@@ -428,15 +476,28 @@ export class HeroView {
     this.layers.crouch.time = CROUCH_PLANTS[0]! * this.layers.crouch.duration;
   }
 
+  /** Places of the bones and of the weapon tip in the space of the character (`trackPoses`). */
+  points(out: PointSet): void {
+    addBones(out, 'hero', this.root);
+    // The held stick of the nunchaku is a different one in each hand.
+    const stick = this.heldSide > 0 ? 'nunchaku' : 'nunchaku-left';
+    for (const [name, weapon] of Object.entries({ katana: this.katana, staff: this.staff, [stick]: this.nunchaku.held })) {
+      if (weapon.visible) addPoint(out, `hero:${name}-tip`, weapon, this.root, WEAPON_TIP);
+    }
+  }
+
   /** Shows or hides the model with all that belongs to it. */
   setVisible(visible: boolean): void {
     this.root.visible = visible;
-    if (!visible) this.nunchaku.loose.visible = false;
+    if (visible) return;
+    this.nunchaku.loose.visible = false;
+    this.blend.reset();
   }
 
   /** The player took a hit. */
   hit(): void {
     this.hitTime = 0;
+    this.blend.start(HIT_BLEND);
   }
 
   /** Advances clip times and blends. Call with the view time step. */
@@ -452,11 +513,11 @@ export class HeroView {
     }
     const legAngle = this.runDir > 0 ? angle : Math.atan2(Math.sin(angle - BACK_TRAVEL), Math.cos(angle - BACK_TRAVEL));
     const wantedYaw = THREE.MathUtils.clamp(legAngle, -1.05, 1.05) * clamp01(speed / 2);
-    this.hipYaw += (wantedYaw - this.hipYaw) * Math.min(1, dt * 9);
+    this.hipYaw += (wantedYaw - this.hipYaw) * approach(dt, 9);
 
     L.idle.time += dt;
     L.ready.time += dt;
-    this.backBlend += ((this.runDir < 0 ? 1 : 0) - this.backBlend) * Math.min(1, dt * 10);
+    this.backBlend += ((this.runDir < 0 ? 1 : 0) - this.backBlend) * approach(dt, 10);
     L.run.time += dt * THREE.MathUtils.clamp(speed / this.runGroundSpeed, 0.55, 1.5);
     L.back.time += dt * THREE.MathUtils.clamp(speed / this.backGroundSpeed, 0.55, 1.8);
     const crouch = L.crouch;
@@ -473,7 +534,7 @@ export class HeroView {
     if (!motion.grounded) {
       const u = THREE.MathUtils.clamp((Tuning.player.jumpSpeed - motion.velY) / (2 * Tuning.player.jumpSpeed), 0, 1.1);
       const wanted = JUMP_TAKEOFF + u * JUMP_FLIGHT;
-      this.jumpTime += (wanted - this.jumpTime) * Math.min(1, dt * 18);
+      this.jumpTime += (wanted - this.jumpTime) * approach(dt, 18);
     } else if (motion.air > 0.02) {
       this.jumpTime = Math.min(L.jump.duration - 0.3, this.jumpTime + dt * 1.5);
     } else {
@@ -483,8 +544,23 @@ export class HeroView {
 
     const cut = this.strikeClip(attack);
     const swingSeconds = attack.seconds;
-    const cutting = swingSeconds >= 0 && swingSeconds < cut.hold && attack.block < 0.3;
-    this.attackBlend += ((cutting ? 1 : 0) - this.attackBlend) * Math.min(1, dt * (cutting ? 30 : 9));
+    const starts = swingSeconds >= 0 && (this.lastSeconds < 0 || swingSeconds < this.lastSeconds);
+    const cutting = starts || (this.striking && swingSeconds >= 0 && swingSeconds < cut.hold);
+    if (starts) {
+      // A new strike, also in the middle of the last one: its clip has the body at once, `blend` makes the way to it.
+      this.blend.start(attack.blend);
+    } else if (this.striking && !cutting) {
+      // Not a fade between two clips: after a full turn they are half a turn apart, and the mixer then jumps from side to side.
+      this.blend.start(attack.block > 0 ? GUARD_BLEND : RETURN_BLEND);
+    }
+    this.striking = cutting;
+    if (attack.throw >= 0 && (this.lastThrow < 0 || attack.throw < this.lastThrow)) this.blend.start(THROW_BLEND);
+    this.lastThrow = attack.throw;
+    this.lastSeconds = swingSeconds;
+    if (attack.shown !== this.lastShown) {
+      if (this.lastShown) this.blend.start(WEAPON_BLEND);
+      this.lastShown = attack.shown;
+    }
     if (swingSeconds >= 0) L[cut.clip].time = Math.min(L[cut.clip].duration - 0.01, cut.start + swingSeconds * cut.speed);
 
     if (this.hitTime >= 0 && (this.hitTime += dt) > HIT_SECONDS) this.hitTime = -1;
@@ -494,17 +570,17 @@ export class HeroView {
     this.deathBlend = dead ? Math.min(1, this.deathBlend + dt * 8) : 0;
     L.death.time = this.deathTime;
 
-    this.empty += ((attack.ammo <= 0 && attack.throw < 0 ? 1 : 0) - this.empty) * Math.min(1, dt * 7);
-    const left = attack.shown === 'nunchaku' && attack.holder < 0 ? 1 : 0;
-    this.leftSide += (left - this.leftSide) * Math.min(1, dt * 25);
-    this.staffBlend += ((attack.shown === 'staff' ? 1 : 0) - this.staffBlend) * Math.min(1, dt * 12);
-    this.readyBlend += ((attack.shown === 'fists' ? 1 : 0) - this.readyBlend) * Math.min(1, dt * 8);
+    this.empty += ((attack.ammo <= 0 && attack.throw < 0 ? 1 : 0) - this.empty) * approach(dt, 7);
+    const left = attack.shown === 'nunchaku' && attack.holder < 0;
+    if (left !== this.leftSide) this.blend.start(PASS_BLEND);
+    this.leftSide = left;
+    this.readyBlend += ((attack.shown === 'fists' ? 1 : 0) - this.readyBlend) * approach(dt, 8);
     L.staffGuard.time = STAFF_GUARD_TIME;
     L.block.time = BLOCK_TIME;
     this.block = attack.block;
 
     this.pending += dt;
-    this.turn = (this.strikeTurn.get(cut.clip) ?? 0) * this.attackBlend;
+    this.turn = cutting ? (this.strikeTurn.get(cut.clip) ?? 0) : 0;
     this.setWeights(motion, cut);
   }
 
@@ -522,6 +598,8 @@ export class HeroView {
     const crouch = motion.crouch;
     const hit = this.hitTime >= 0 ? 0.6 * (1 - this.hitTime / HIT_SECONDS) : 0;
     const cutClip = strike.clip;
+    const cut = this.striking ? 1 : 0;
+    const staff = this.lastShown === 'staff' ? 1 : 0;
     for (const name of CLIP_NAMES) {
       L[name].lower.setEffectiveWeight(0);
       L[name].upper.setEffectiveWeight(0);
@@ -535,9 +613,9 @@ export class HeroView {
     };
     lower('death', this.deathBlend);
     // A kick takes the legs also in a run and in the air.
-    if (strike.legs) lower(cutClip, this.attackBlend);
+    if (strike.legs) lower(cutClip, cut);
     lower('jump', motion.air);
-    if (!strike.legs) lower(cutClip, this.attackBlend * (1 - stride) * (1 - crouch));
+    if (!strike.legs) lower(cutClip, cut * (1 - stride) * (1 - crouch));
     lower('hit', hit * (1 - stride) * (1 - crouch));
     lower('crouch', crouch);
     lower('back', stride * this.backBlend);
@@ -552,13 +630,13 @@ export class HeroView {
       rest -= w;
     };
     upper('death', this.deathBlend);
-    upper(cutClip, this.attackBlend);
+    upper(cutClip, cut);
     // The arms with a weapon go to their place in `update()`.
     upper('block', this.block);
     upper('jump', motion.air);
     upper('hit', hit);
     // With the staff the two hands stay in the guard, also in a run.
-    upper('staffGuard', this.staffBlend);
+    upper('staffGuard', staff);
     upper('crouch', crouch);
     upper('back', stride * this.backBlend);
     upper('run', stride);
@@ -576,6 +654,7 @@ export class HeroView {
     // The model faces +Z; simulation yaw 0 looks along -Z.
     root.rotation.y = yaw + Math.PI;
 
+    this.blend.restore();
     for (const t of this.touched) t.bone.quaternion.copy(t.q);
     this.hips.position.copy(this.hipsPos);
     for (const layer of Object.values(this.layers)) {
@@ -588,8 +667,8 @@ export class HeroView {
     this.hipsPos.copy(this.hips.position);
     root.updateMatrixWorld(true);
     // The nunchaku in the left hand: the body above the hips does the mirror image of the clips.
-    if (this.leftSide > 0.002) {
-      this.mirrorUpper(this.leftSide);
+    if (this.leftSide) {
+      this.mirrorUpper();
       root.updateMatrixWorld(true);
     }
 
@@ -622,7 +701,8 @@ export class HeroView {
     const open = u < 0 ? 0 : smooth(clamp01((u - 0.25) / 0.12)) * (1 - smooth(clamp01((u - 0.75) / 0.2)));
     // One weapon is in the hands. The katana that is not in the hand is on the back, the nunchaku is in the sash.
     // Empty hands are fists; they open for the push with two palms.
-    const palms = attack.strike === 'palms' && attack.seconds >= 0 ? smooth(clamp01(attack.seconds / 0.06)) : 0;
+    const pushed = attack.strike === 'palms' ? attack.seconds : -1;
+    const palms = pushed < 0 ? 0 : smooth(clamp01(pushed / 0.06)) * (1 - smooth(clamp01((pushed - 0.24) / 0.12)));
     const pole = shown === 'staff';
     const armed = shown === 'katana' || shown === 'nunchaku' || pole;
     const sticks = shown === 'nunchaku';
@@ -663,9 +743,9 @@ export class HeroView {
       const along = this.leftArm.upper.getWorldPosition(this.v2).sub(p).dot(axis) / this.scale;
       const side = along > 0 ? 1 : -1;
       const wanted = side * THREE.MathUtils.clamp(Math.abs(along), STAFF_HANDS_MIN, side > 0 ? STAFF_HANDS_BACK : STAFF_HANDS_FRONT);
-      this.staffHand += (wanted - this.staffHand) * Math.min(1, dt * 14);
+      this.staffHand += (wanted - this.staffHand) * approach(dt, 14);
       p.addScaledVector(axis, this.staffHand * this.scale);
-      this.armToStick(this.leftArm, p, q, this.staffBlend * both * alive, right);
+      this.armToStick(this.leftArm, p, q, both * alive, right);
     }
     if (shown === 'katana' && both > 0) {
       const grip = this.rightArm.grip;
@@ -676,6 +756,13 @@ export class HeroView {
     }
     if (sticks) {
       this.holdInTwoHands(both * alive, right);
+    }
+    for (const turns of [this.leftArm.turns, this.rightArm.turns, this.levelTurns]) {
+      if (!turns.used) for (const t of [turns.upper, turns.fore, turns.hand]) t.release();
+      turns.used = false;
+    }
+    this.blend.apply(this.pending);
+    if (sticks) {
       if (!this.nunchaku.loose.parent && root.parent) root.parent.add(this.nunchaku.loose);
       root.updateMatrixWorld(true);
       this.nunchaku.step(this.pending, DOWN, (side > 0 ? this.leftArm : this.rightArm).grip, both);
@@ -684,10 +771,10 @@ export class HeroView {
   }
 
   /**
-   * Blends the pose of the body above the hips with its mirror image (`weight` 1 = the mirror image): each bone takes
-   * the turn of the bone on the other side, seen in a mirror. The legs and the hips keep their pose.
+   * Changes the pose of the body above the hips into its mirror image: each bone takes the turn of the bone on the other side,
+   * seen in a mirror. The legs and the hips keep their pose.
    */
-  private mirrorUpper(weight: number): void {
+  private mirrorUpper(): void {
     // Frame of the character with the turn of the hips removed: in it the rest pose is the same for all poses.
     this.root.getWorldQuaternion(this.q1).invert();
     this.hips.getWorldQuaternion(this.q2).premultiply(this.q1);
@@ -697,7 +784,7 @@ export class HeroView {
       const other = this.mirror[m.partner]!;
       const turn = this.q1.copy(other.pose).multiply(this.q3.copy(other.rest).invert());
       turn.set(turn.x, -turn.y, -turn.z, turn.w);
-      m.next.copy(m.pose).slerp(turn.multiply(m.rest), weight);
+      m.next.copy(turn.multiply(m.rest));
     }
     for (const m of this.mirror) {
       // A parent comes before its children in the list. The pose of a parent that is not in the list does not change.
@@ -741,19 +828,31 @@ export class HeroView {
     const turn = this.hips.getWorldQuaternion(this.q4).multiply(this.q3.copy(this.hipsRest).invert());
     const out = this.v1.set(-0.5, 0, 1).applyQuaternion(turn);
     this.q4.setFromAxisAngle(UP, Math.atan2(-out.x, -out.z));
-    this.armToStick(this.rightArm, grip.getWorldPosition(this.v3), this.q4, weight, right);
+    this.armToStick(this.rightArm, grip.getWorldPosition(this.v3), this.q4, weight, right, this.levelTurns);
   }
 
-  /** Takes a hand to the place where its weapon frame is at `p` with the rotation `q` (world space). */
-  private armToStick(arm: ArmBones, p: THREE.Vector3, q: THREE.Quaternion, weight: number, right: THREE.Vector3): void {
-    const wanted = this.q1.copy(q).multiply(this.q2.copy(arm.gripQuat).invert());
-    const wrist = this.v1.copy(arm.gripOffset).applyQuaternion(wanted).negate().add(p);
-    const target = arm.hand.getWorldPosition(this.v2).lerp(wrist, weight);
-    this.q3.copy(wanted);
-    solveTwoBone(arm.upper, arm.fore, arm.hand, target, right);
-    arm.hand.getWorldQuaternion(this.q2).slerp(this.q3, weight);
-    arm.hand.parent!.getWorldQuaternion(this.q1);
-    arm.hand.quaternion.copy(this.q1.invert().multiply(this.q2));
+  /**
+   * Takes a hand to the place where its weapon frame is at `p` with the rotation `q` (world space). The arm is solved from the
+   * guard pose, whatever the clip does; `weight` then turns each joint from the clip to that pose. The hand itself must not
+   * go on a straight line: it can come through the shoulder, and the arm would swing around in one picture.
+   */
+  private armToStick(
+    arm: ArmBones, p: THREE.Vector3, q: THREE.Quaternion, weight: number, right: THREE.Vector3, turns = arm.turns,
+  ): void {
+    turns.used = true;
+    const { upper, fore, hand } = arm;
+    const wanted = this.q3.copy(q).multiply(this.q2.copy(arm.gripQuat).invert());
+    const wrist = this.v2.copy(arm.gripOffset).applyQuaternion(wanted).negate().add(p);
+    this.jointQ[0]!.copy(upper.quaternion);
+    this.jointQ[1]!.copy(fore.quaternion);
+    this.jointQ[2]!.copy(hand.quaternion);
+    upper.quaternion.copy(arm.upperHold);
+    fore.quaternion.copy(arm.foreHold);
+    solveTwoBone(upper, fore, hand, wrist, right, ARM_SOFT);
+    hand.quaternion.copy(hand.parent!.getWorldQuaternion(this.q1).invert().multiply(wanted));
+    turns.upper.mix(this.jointQ[0]!, upper.quaternion, weight, upper.quaternion);
+    turns.fore.mix(this.jointQ[1]!, fore.quaternion, weight, fore.quaternion);
+    turns.hand.mix(this.jointQ[2]!, hand.quaternion, weight, hand.quaternion);
   }
 
   private lowerHips(drop: number, right: THREE.Vector3): void {

@@ -224,3 +224,13 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   Orca ends the whole systemd scope of the worker. This is true also for a browser window opened with `xdg-open`.
 - Surfaces made in code (`createSkin`) have cells of one size: always pass them through `simplifyGeometry`, or a hand has more triangles
   than a body. Look at the triangles per object group before you optimise shaders.
+
+## Smooth change of poses (2027-01-01)
+
+- A cross-fade of the three.js mixer jumps when a third clip starts in it or a clip starts again. Use `PoseBlend.start`: it keeps the
+  shown pose and fades only the difference.
+- A slerp between two rotations about half a turn apart changes its side from one picture to the next: use `SteadySlerp`. Do not fade
+  the weight of a solved arm to zero; switch it off and start a blend.
+- Look for jumps at 240 pictures per second, not at 60: a fast strike moves 0.5 m in one picture at 60, a jump stays as large at 240.
+- Close a loop (`closeLoop`) only after `cleanRootMotion`: on a raw clip that travels it pulls the body back and the treadmill step finds
+  no travel. `template.clips` stay raw; `Animator` closes its own copies.

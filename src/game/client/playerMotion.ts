@@ -1,4 +1,5 @@
 import { TICK_DT } from '../../engine/sim/index.ts';
+import { approach } from '../../engine/view/poseBlend.ts';
 import { Tuning } from '../sim/index.ts';
 import type { Transform } from '../sim/index.ts';
 
@@ -34,6 +35,8 @@ export class PlayerMotion {
   grounded = true;
   /** 0 = on the ground, 1 = in the air (smoothed). */
   air = 0;
+  /** How much the hands float up in a fall and sink in a rise, in metres (smoothed, also at the landing). */
+  float = 0;
   /** Vertical offset of the head after a landing, in metres (negative = down). A damped spring. */
   landing = 0;
   /** Head rotation from a hit, in radians. */
@@ -50,6 +53,7 @@ export class PlayerMotion {
   /** 0 = level ground or a slope, 1 = on a flight of stairs (smoothed). */
   stairs = 0;
 
+  private rawCrouch = 0;
   private rawStrafe = 0;
   private rawForward = 0;
   private rawTurnYaw = 0;
@@ -65,7 +69,7 @@ export class PlayerMotion {
     this.rawGrade = grounded && this.grounded && metres > 0.01 && metres < 1 ? clamp((curr.y - prev.y) / metres, -1, 1) : 0;
     this.onStairs = stairs && grounded;
     // The simulation value is linear; ease its two ends, as a body that starts and stops to move.
-    this.crouch = crouch * crouch * (3 - 2 * crouch);
+    this.rawCrouch = crouch * crouch * (3 - 2 * crouch);
     const scale = 1 / (TICK_DT * Tuning.player.speed);
     const dx = (curr.x - prev.x) * scale;
     const dz = (curr.z - prev.z) * scale;
@@ -91,11 +95,14 @@ export class PlayerMotion {
 
   advance(dt: number, dead: boolean): void {
     const follow = Math.min(1, dt * 12);
+    // The simulation changes it in steps, one per tick.
+    this.crouch += (this.rawCrouch - this.crouch) * approach(dt, 28);
     this.strafe += (this.rawStrafe - this.strafe) * follow;
     this.forward += (this.rawForward - this.forward) * follow;
     this.turnYaw += (this.rawTurnYaw - this.turnYaw) * follow;
     this.turnPitch += (this.rawTurnPitch - this.turnPitch) * follow;
     this.air += ((this.grounded ? 0 : 1) - this.air) * Math.min(1, dt * 9);
+    this.float += ((this.grounded ? 0 : clamp(-this.velY * 0.004, -0.03, 0.03)) - this.float) * Math.min(1, dt * 12);
     this.grade += (this.rawGrade - this.grade) * Math.min(1, dt * 7);
     this.stairs += ((this.onStairs ? 1 : 0) - this.stairs) * Math.min(1, dt * 8);
 

@@ -1,3 +1,5 @@
+import { TICK_DT } from '../../engine/sim/index.ts';
+import { strikeWindup } from '../sim/index.ts';
 import type { StrikeKind, Weapon } from '../sim/index.ts';
 import type { HandSide } from './nunchakuHands.ts';
 
@@ -25,6 +27,8 @@ export interface AttackState {
   /** The strike that runs or ran last, and its time in seconds (-1 = no strike runs). */
   strike: StrikeKind;
   seconds: number;
+  /** Time of the change from the pose of the moment into this strike (`strikeBlend`). */
+  blend: number;
   /** Fraction 0..1 of the throw, or -1. */
   throw: number;
   ammo: number;
@@ -42,9 +46,18 @@ export interface AttackState {
 }
 
 export const newAttackState = (): AttackState => (
-  { swing: -1, cut: 0, strike: 'katana', seconds: -1, throw: -1, ammo: 0, weapon: 'katana', shown: 'katana', holder: 1,
+  { swing: -1, cut: 0, strike: 'katana', seconds: -1, blend: 0, throw: -1, ammo: 0, weapon: 'katana', shown: 'katana', holder: 1,
     both: 0, block: 0 }
 );
+
+/** Longest change from one motion into the next strike, in seconds. */
+const MAX_BLEND = 0.16;
+
+/**
+ * Time in which the body goes from the pose of the moment into a new strike. It is over when the simulation resolves the hit,
+ * so the hand or the weapon is at its target then.
+ */
+export const strikeBlend = (strike: StrikeKind, weapon: Weapon): number => Math.min(MAX_BLEND, strikeWindup(strike, weapon) * TICK_DT);
 
 /** Strikes that the katana can make. `dash` and `plunge` are also strikes of other weapons. */
 export function isCut(strike: StrikeKind, shown: Weapon): boolean {

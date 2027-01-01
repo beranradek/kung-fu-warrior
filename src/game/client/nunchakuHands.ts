@@ -6,8 +6,8 @@ export const PASS_EVERY = 3;
 /** A pass starts when this fraction of the strike is over (after the hit), or when no strike runs. */
 const PASS_FROM = 0.4;
 /** Parts of a change of hands, in seconds: the free hand takes the free stick, the two hands hold, one hand lets go. */
-const JOIN_SECONDS = 0.09;
-const RELEASE_SECONDS = 0.1;
+const JOIN_SECONDS = 0.11;
+const RELEASE_SECONDS = 0.14;
 const PASS_HOLD_SECONDS = 0.04;
 /** Hold in two hands when the player does not attack. */
 const REST_HOLD_SECONDS = 0.7;

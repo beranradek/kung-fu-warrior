@@ -191,12 +191,17 @@ export function aimBone(bone: THREE.Object3D, child: THREE.Object3D, direction: 
 const angle = (u: THREE.Vector3, v: THREE.Vector3): number =>
   Math.acos(THREE.MathUtils.clamp(u.dot(v) / (u.length() * v.length() || 1), -1, 1));
 
+/** Sine of the bend below which the fallback axis decides about the bend plane. */
+const STRAIGHT = 0.04;
+
 /**
  * Two-bone inverse kinematics in world space (leg: thigh, shin, foot). It puts `end` on `target` and keeps the
- * bend plane of the clip. `fallbackAxis` is the bend axis for a straight limb.
+ * bend plane of the clip. `fallbackAxis` is the bend axis for a straight limb. With `soft`, the limb slows down in this last part of
+ * its length and never gets straight; `end` then stays a little short of a far `target`.
  */
 export function solveTwoBone(
   upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, fallbackAxis: THREE.Vector3,
+  soft = 0,
 ): void {
   upper.getWorldPosition(_a);
   lower.getWorldPosition(_b);
@@ -207,15 +212,16 @@ export function solveTwoBone(
   _at.subVectors(target, _a);
   const lab = _ab.length();
   const lcb = _cb.length();
-  const lat = THREE.MathUtils.clamp(_at.length(), 0.01, (lab + lcb) * 0.999);
+  const full = (lab + lcb) * 0.999;
+  let lat = THREE.MathUtils.clamp(_at.length(), 0.01, full);
+  if (soft > 0 && _at.length() > full * (1 - soft)) lat = full * (1 - soft * Math.exp((1 - soft - _at.length() / full) / soft));
   // Interior angles now and wanted: at the root joint (between the limb and the line to the end) and at the middle joint.
   const rootNow = angle(_ac, _ab);
   const midNow = angle(_ab.clone().negate(), _cb.clone().negate());
   const rootWanted = Math.acos(THREE.MathUtils.clamp((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat), -1, 1));
   const midWanted = Math.acos(THREE.MathUtils.clamp((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb), -1, 1));
-  _axis.crossVectors(_ac, _ab);
-  if (_axis.lengthSq() < 1e-8) _axis.copy(fallbackAxis);
-  _axis.normalize();
+  // An almost straight limb has no clear bend plane, and a small change of the clip would turn it to the other side.
+  _axis.crossVectors(_ac, _ab).divideScalar(_ac.length() * lab || 1).addScaledVector(fallbackAxis, STRAIGHT).normalize();
   // Middle joint first (a child), then the root joint, which carries the child with it.
   rotateWorld(lower, _turn.setFromAxisAngle(_axis, midWanted - midNow));
   rotateWorld(upper, _turn.setFromAxisAngle(_axis, rootWanted - rootNow));

@@ -13,7 +13,10 @@ import type { Browser, Page } from 'playwright-core';
 import { PNG } from 'pngjs';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
+import { WEAPONS } from '../src/game/sim/index.ts';
+import type { TrackJump } from '../src/game/client/poseTrack.ts';
 import type { GameSummary } from '../src/game/sim/index.ts';
+import { fightMoves, heroMoves, TRACK_FPS } from './smooth.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, '.agent');
@@ -30,6 +33,7 @@ Commands
   asset    Character viewer.     --character guard [--clip walk --t 0.3 | --sheet 6 [--clip a,b --range 0.5,1.2]] --view side --skeleton
   smoke    Real-time loop + real keyboard input (end-to-end check of the playable build: keys, help, key settings).
   travel   Real-time build: the bot clears the level and goes through the exit; the next level must load.
+  smooth   No bone of the hero, no weapon and no enemy may jump in any move or change of a move. [--weapon katana,staff]
   run      Script of operations from a JSON file. --script file.json
   help     This text.
 
@@ -114,6 +118,7 @@ function parse(argv: string[]) {
       left: { type: 'boolean', default: false },
       prop: { type: 'boolean', default: false },
       script: { type: 'string' },
+      weapon: { type: 'string' },
       gl: { type: 'boolean', default: false },
       quality: { type: 'string' },
       staff: { type: 'boolean', default: false },
@@ -560,6 +565,65 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       const consoleErrors = [...s.consoleErrors];
       for (const [name, value] of Object.entries(checks)) if (value === false) consoleErrors.push(`travel: check "${name}" failed`);
       return { checks, state: next, shots: [doorShot, shot], consoleErrors };
+    } finally {
+      await closeSession(s);
+    }
+  },
+
+  /**
+   * Plays all moves of the hero with each weapon in the two views, and a fight with each kind of person, and measures each bone,
+   * hand and weapon tip between two pictures (`GameBridge.track`).
+   */
+  async smooth(o) {
+    const s = await openSession({ ...o, size: '320x180' }, { level: 'hill', seed: o.seed!, staff: '1', stars: '30' }, '__game');
+    try {
+      const wanted = o.weapon?.split(',');
+      const weapons = WEAPONS.filter((w) => !wanted || wanted.includes(w));
+      const jumps: Record<string, unknown>[] = [];
+      const largest: Record<string, string> = {};
+      const url = s.page.url();
+      const check = async (name: string, work: (page: Page) => Promise<TrackJump[]>): Promise<void> => {
+        const page = await s.browser.newPage({ viewport: { width: 320, height: 180 } });
+        page.on('pageerror', (e) => s.consoleErrors.push(`${name}: ${e.message}`));
+        await page.goto(url);
+        await page.waitForFunction(() => Boolean(window.__game), undefined, { timeout: 60_000 });
+        const steps = await work(page);
+        await page.close();
+        const top = steps.reduce((a, b) => (b.metres > a.metres ? b : a), { metres: 0, point: 'nothing', label: '' });
+        if (top.metres === 0) s.consoleErrors.push(`smooth: ${name}: nothing moved`);
+        largest[name] = `${top.metres} m, ${top.point}, ${top.label}`;
+        for (const j of steps.filter((t) => t.jump)) jumps.push({ in: name, ...j });
+      };
+      const jobs: (() => Promise<void>)[] = [];
+      for (const weapon of weapons) {
+        for (const view of ['third', 'first'] as const) {
+          jobs.push(() => check(`${weapon}, ${view} person`, (page) => page.evaluate(({ view, weapon, parts, fps }) => {
+            const g = window.__game!;
+            g.view(view);
+            g.track([{ label: 'start', ticks: 90, action: { weapon } }], 60);
+            return g.track(parts, fps, 200, 0.01);
+          }, { view, weapon, parts: heroMoves(weapon, WEAPONS), fps: TRACK_FPS })));
+        }
+      }
+      if (!wanted) {
+        for (const kind of ['guard', 'ninja', 'brute', 'archer', 'brawler', 'shogun', 'villager-worker']) {
+          jobs.push(() => check(kind, (page) => page.evaluate(async ({ kind, parts, fps }) => {
+            const g = window.__game!;
+            g.view('third');
+            const { player } = g.state();
+            await g.spawn(kind, player.x, player.y + 0.1, player.z - 2, Math.PI);
+            g.track([{ label: 'start', ticks: 40, action: {} }], 60);
+            return g.track(parts, fps, 200, 0.01);
+          }, { kind, parts: fightMoves(), fps: TRACK_FPS })));
+        }
+      }
+      // Some pages at a time: each loads the level.
+      await Promise.all(Array.from({ length: 6 }).map(async () => {
+        for (let job = jobs.shift(); job; job = jobs.shift()) await job();
+      }));
+      const consoleErrors = [...s.consoleErrors];
+      if (jumps.length > 0) consoleErrors.push(`smooth: ${jumps.length} jumps of a pose`);
+      return { largest, jumps: jumps.sort((a, b) => Number(b.metres) - Number(a.metres)).slice(0, 60), consoleErrors };
     } finally {
       await closeSession(s);
     }

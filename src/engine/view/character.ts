@@ -5,6 +5,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Footing } from './footing.ts';
 import type { FootingInput } from './footing.ts';
 import { createHumanoid, createHumanoidClips } from './humanoid.ts';
+import { animatedObjects, closeLoop, PoseBlend } from './poseBlend.ts';
 import { findBone } from './rig.ts';
 import type { HumanoidPalette } from './humanoid.ts';
 
@@ -81,6 +82,15 @@ export interface CharacterTemplate {
 
 /** Radius of the space of a person in any pose, as a part of its height: a body that falls goes away from its place. */
 const REACH = 1.4;
+
+const closedLoops = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();
+
+/** The clip without a jump at its end, made one time for all instances. Not for a clip that travels: clean its root motion first. */
+function closedLoop(clip: THREE.AnimationClip): THREE.AnimationClip {
+  let closed = closedLoops.get(clip);
+  if (!closed) closedLoops.set(clip, closed = closeLoop(clip));
+  return closed;
+}
 
 let proceduralClips: Record<string, THREE.AnimationClip> | undefined;
 
@@ -211,10 +221,11 @@ export const ONE_SHOT: ReadonlySet<ClipName> = new Set([
   'dodge', 'dodge2', 'duck', 'duck2', 'taunt', 'bow',
 ]);
 
-/** Plays named clips on one character instance, with cross-fades. */
+/** Plays named clips on one character instance. Each change of the clip is smooth, also in the middle of an earlier one. */
 export class Animator {
   readonly root: THREE.Object3D;
   private readonly mixer: THREE.AnimationMixer;
+  private readonly blend: PoseBlend;
   private readonly actions = new Map<ClipName, THREE.AnimationAction>();
   private current: ClipName | undefined;
   private readonly tuning: Partial<Record<ClipName, ClipTuning>>;
@@ -253,6 +264,7 @@ export class Animator {
       }
     }
     this.mixer = new THREE.AnimationMixer(this.root);
+    this.blend = new PoseBlend(animatedObjects(this.root, Object.values(template.clips)));
     this.tuning = template.def.tuning ?? {};
     const lookNames = template.def.source === 'glb' ? (template.def.lookBones ?? []) : [];
     for (const name of lookNames) {
@@ -261,7 +273,7 @@ export class Animator {
       this.lookBones.push(bone);
     }
     for (const [name, clip] of Object.entries(template.clips) as [ClipName, THREE.AnimationClip][]) {
-      const action = this.mixer.clipAction(clip);
+      const action = this.mixer.clipAction(ONE_SHOT.has(name) ? clip : closedLoop(clip));
       if (ONE_SHOT.has(name)) {
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;
@@ -296,8 +308,9 @@ export class Animator {
     next.play();
     // The first clip gives its turn at once; later clips turn the model smoothly.
     if (!prev) this.yawNow = this.tuning[name]?.yaw ?? 0;
-    if (prev && prev !== next && fade > 0) next.crossFadeFrom(prev, fade, false);
-    else if (prev && prev !== next) prev.stop();
+    if (prev && prev !== next) prev.stop();
+    // Not a cross-fade of the mixer: a third clip in the middle of a fade, or a clip that starts again, would jump.
+    if (prev) this.blend.start(fade);
     this.current = name;
   }
 
@@ -309,9 +322,9 @@ export class Animator {
   update(dt: number): void {
     const wanted = this.current ? (this.tuning[this.current]?.yaw ?? 0) : 0;
     this.yawNow += (wanted - this.yawNow) * Math.min(1, dt * 10);
-    for (const t of this.touched) t.bone.quaternion.copy(t.q);
-    this.hips?.position.copy(this.hipsPos);
+    this.blend.restore();
     this.mixer.update(dt * this.rate * (this.current === 'walk' || this.current === 'run' ? this.pace : 1));
+    this.blend.apply(dt);
     for (const t of this.touched) t.q.copy(t.bone.quaternion);
     if (this.hips) this.hipsPos.copy(this.hips.position);
     this.applyLook(dt);
