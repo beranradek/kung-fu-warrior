@@ -180,6 +180,8 @@ flowchart LR
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
 - Each change of a pose goes through `PoseBlend` (`src/engine/view/poseBlend.ts`): `restore`, write the pose, `apply(dt)`; `start(seconds)`
   at a change. Never set a new clip or pose without it. After a new move run `npm run game -- smooth`.
+- Breakable things in the view: `Woodwork` (`woodwork.ts`: shake, cracks, pieces), parts of each thing `woodParts.ts` and `Joinery.wood`
+  (`furniture.ts`), solver of the pieces `src/engine/view/tumble.ts`. Test ground with one of each: `--level workshop`.
 - Things in chests and barrels: `drop` of a box with `hp` (`systems/breakable.ts`). Things at random free places: `scatter` of the level
   (`levels/scatter.ts`). `drop` and `waits` of an enemy in a level: fixed loot, a boss that waits for the end of the other fights.
 - Things from dead enemies (health, stars, staff of a guard): `dropLoot` and `pickupSystem` in `src/game/sim/systems/pickup.ts`,

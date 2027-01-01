@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { Layer, lerp, lerpAngle, lookDirection } from '../../engine/sim/index.ts';
-import type { Entity } from '../../engine/sim/index.ts';
+import type { Entity, RayHit, Vec3 } from '../../engine/sim/index.ts';
 import {
   Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, LampField, readRenderStats,
 } from '../../engine/view/index.ts';
 import type {
-  Cast, CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
+  CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
 } from '../../engine/view/index.ts';
 import {
   activeGuard, CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight,
@@ -39,6 +39,7 @@ import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 import { Ghost } from './ghost.ts';
 import { LanternShadows, markLanternCasters } from './lanternShadows.ts';
 import { Halos, Petals, Shafts } from './world/air.ts';
+import { Woodwork } from './woodwork.ts';
 import { FILLS_BOX } from './world/furniture.ts';
 import { viewClock } from './world/noise.ts';
 import { buildScenery } from './world/scenery.ts';
@@ -180,6 +181,7 @@ export class SceneView {
   /** Shake of the camera after a strike on the ground, 0..1. */
   private shake = 0;
   private readonly effects: HitEffects;
+  private readonly woodwork: Woodwork;
   private readonly shurikenGeometry = createShurikenGeometry();
   private readonly shurikenMaterial = new THREE.MeshStandardMaterial({ color: 0xc8ced8, metalness: 0.7, roughness: 0.3 });
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -221,7 +223,8 @@ export class SceneView {
     this.buildStaticLevel();
     this.buildExit();
     this.effects = new HitEffects(lightOnWhite(game.level.environment));
-    this.scene.add(this.effects.object);
+    this.woodwork = new Woodwork(this.effects, this.castSolid, (place, fallback) => this.groundUnder(place, fallback));
+    this.scene.add(this.effects.object, this.woodwork.root);
     const env = game.level.environment;
     this.rain = new Rain(env.rain);
     this.scene.add(this.rain.object);
@@ -298,6 +301,8 @@ export class SceneView {
       const villager = world.get(entity, CVillager);
       if (villager && view.animator) this.animateVillager(villager, t, view.animator);
     }
+    // The events need the views of the things that broke in this step.
+    for (const event of this.game.events.all) this.onEvent(event);
     for (const [entity, view] of this.views) {
       if (world.isAlive(entity)) continue;
       this.dynamicRoot.remove(view.object);
@@ -305,7 +310,6 @@ export class SceneView {
       view.animator?.dispose();
       this.views.delete(entity);
     }
-    for (const event of this.game.events.all) this.onEvent(event);
   }
 
   /** Characters that made their gesture (`taunt`, `bow`). */
@@ -409,6 +413,7 @@ export class SceneView {
     this.readAttack(pv.shurikens);
     this.hero?.advance(dt, this.motion, this.game.status === 'dead', this.attack);
     this.effects.advance(dt);
+    this.woodwork.advance(dt);
   }
 
   /**
@@ -577,20 +582,9 @@ export class SceneView {
         if (view?.animator && staggers) view.animator.play('hit', 0.09, true);
         break;
       }
-      case 'prop-hit': {
-        const from = this.game.world.need(this.game.player, CTransform);
-        let dx = event.centre.x - from.x;
-        let dz = event.centre.z - from.z;
-        const length = Math.hypot(dx, dz) || 1;
-        dx /= length;
-        dz /= length;
-        // A prop on top of a different prop: the pieces fall to the ground where the player stands.
-        const floorY = Math.min(event.centre.y - event.size[1] / 2, from.y);
-        if (event.broken && event.material === 'vase') this.effects.potBreak(event.centre, event.size, dx, dz, floorY);
-        else if (event.broken) this.effects.woodBreak(event.centre.x, event.centre.y, event.centre.z, event.size, dx, dz, floorY);
-        else this.effects.woodChips(event.point.x, event.point.y, event.point.z, dx, dz, floorY);
+      case 'prop-hit':
+        this.woodwork.hit(event, this.views.get(event.entity)?.object);
         break;
-      }
       case 'blocked': {
         // A dodge leaves nothing in the way of the strike.
         if (event.act !== 'block' && event.act !== 'blockLow') break;
@@ -758,7 +752,7 @@ export class SceneView {
     return true;
   }
 
-  private readonly castSolid: Cast = (from, direction, length) =>
+  private readonly castSolid = (from: Vec3, direction: Vec3, length: number): RayHit | undefined =>
     this.game.physics.raycast(from, direction, length, undefined, Layer.World | Layer.Prop);
 
   /** Height of the ground below a place, or `fallback`. */
@@ -838,6 +832,8 @@ export class SceneView {
         );
         fitted.position.y = -renderable.sy / 2;
         object = new THREE.Group().add(fitted);
+        const thing = this.game.world.get(entity, CBreakable);
+        if (thing) this.woodwork.prepare(renderable.material, thing.size, fitted);
       } else {
         const map = getTexture(renderable.material) ?? null;
         const material = new THREE.MeshStandardMaterial({ color: renderable.color, map, roughness: 0.8 });

@@ -244,3 +244,9 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   near the line of the shoulders a change of 9 mm makes the arm jump (`npm run game -- smooth`).
 - `tint` of an enemy hand also colours its cloth: correct `cloth` after a change of `tint`.
 - Test scenes: do not spawn a person at exactly (0, 0, 0) in the arena, it sinks into the ground. Use a height of 0.02.
+
+## Breakable things (2027-01-01)
+
+- `Raycaster` and `DecalGeometry` on a model from a file take 10-40 ms (packed attributes, all triangles): use `ModelShell`.
+- A new breakable `material` needs its parts in `woodParts.ts` or `Joinery.wood` (test `woodParts.test.ts`), or it vanishes in a break.
+- Contact impulses at the corners, one after the other, let a flat piece rock for ever: `tumble` damps a piece on 3 or more corners.

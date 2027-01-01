@@ -171,6 +171,7 @@ export interface Ground {
 /** A prop that the katana can break (wooden barrel, crate, training post). At zero `hp` the entity is removed. */
 export interface Breakable {
   hp: number;
+  maxHp: number;
   /** Full size of the box, for the debris of the view. */
   size: [number, number, number];
   drop?: Drop;

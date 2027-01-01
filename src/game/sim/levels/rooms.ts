@@ -23,6 +23,12 @@ const SIZES: Record<string, { size: P3; hp: number }> = {
   vase: { size: [0.32, 0.9, 0.32], hp: 50 },
 };
 
+/** A piece of furniture on level ground, outside of a room. */
+export function furniture(material: string, x: number, z: number, yaw = 0): BoxDef {
+  const { size, hp } = SIZES[material]!;
+  return { pos: [x, size[1] / 2, z], size: [...size], color: 0xb07a48, material, yaw, hp };
+}
+
 /** `turn` = 0: the back of the piece is at the back wall. */
 function put(room: Room, material: string, across: number, along: number, turn = 0, up = 0): BoxDef {
   const { size, hp } = SIZES[material]!;

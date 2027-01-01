@@ -11,8 +11,16 @@ const TOUCH = 0.35;
 const SIDE_SPEED = 2.5;
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
 
+/** A strike on a breakable thing. Without `point` it hits the centre. */
+export interface Blow {
+  damage: number;
+  dir: Vec3;
+  by: 'blade' | 'blunt';
+  point?: Vec3;
+}
+
 /** Damage to a wooden thing. At zero hit points it breaks and leaves what is in it (`BoxDef.drop`) on the ground. */
-export function hitBreakable(ctx: GameContext, entity: Entity, damage: number, point?: Vec3): void {
+export function hitBreakable(ctx: GameContext, entity: Entity, { damage, dir, by, point }: Blow): void {
   const breakable = ctx.world.need(entity, CBreakable);
   const { x, y, z, yaw } = ctx.world.need(entity, CTransform);
   // Already broken in this tick: it leaves the world at the end of the tick.
@@ -22,7 +30,10 @@ export function hitBreakable(ctx: GameContext, entity: Entity, damage: number, p
   const look = ctx.world.get(entity, CRenderable);
   const material = look?.kind === 'box' ? look.material : 'wood';
   const at = point ?? { x, y, z };
-  ctx.events.push({ type: 'prop-hit', entity, point: { ...at }, broken, centre: { x, y, z }, size: breakable.size, material });
+  ctx.events.push({
+    type: 'prop-hit', entity, point: { ...at }, broken, centre: { x, y, z }, size: breakable.size, material,
+    dir: { ...dir }, by, damage, left: Math.max(0, breakable.hp / breakable.maxHp),
+  });
   if (!broken) return;
   ctx.world.destroy(entity);
   // Stars in the wood go with it, or they would hang in the air.
@@ -63,9 +74,11 @@ export function passBreakable(ctx: GameContext, entity: Entity, enemy: Enemy, at
 
 /** A strong enemy goes through wooden things: all of them with a side nearer than `reach` to the point break. */
 export function breakAround(ctx: GameContext, at: Vec3, reach: number): void {
-  for (const [entity, { hp, size }] of ctx.world.each(CBreakable)) {
+  for (const [entity, { maxHp, size }] of ctx.world.each(CBreakable)) {
     const t = ctx.world.need(entity, CTransform);
     if (Math.abs(t.y - at.y) > 2 || Math.hypot(t.x - at.x, t.z - at.z) > reach + Math.max(size[0], size[2]) / 2) continue;
-    hitBreakable(ctx, entity, hp);
+    const [dx, dz] = [t.x - at.x, t.z - at.z];
+    const flat = Math.hypot(dx, dz) || 1;
+    hitBreakable(ctx, entity, { damage: maxHp, dir: { x: dx / flat, y: 0, z: dz / flat }, by: 'blunt' });
   }
 }

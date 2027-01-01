@@ -260,7 +260,9 @@ export class Game implements GameContext {
     this.world.add(e, CProp, { dynamic });
     if (dynamic) this.physics.addDynamicBox(e, { x, y, z }, { x: sx, y: sy, z: sz }, box.yaw);
     else this.physics.addStaticBox(e, { x, y, z }, { x: sx, y: sy, z: sz }, box.yaw ?? 0, box.pitch ?? 0);
-    if (box.hp !== undefined) this.world.add(e, CBreakable, { hp: box.hp, size: [sx, sy, sz], ...(box.drop && { drop: { ...box.drop } }) });
+    if (box.hp !== undefined) {
+      this.world.add(e, CBreakable, { hp: box.hp, maxHp: box.hp, size: [sx, sy, sz], ...(box.drop && { drop: { ...box.drop } }) });
+    }
     return e;
   }
 

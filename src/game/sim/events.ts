@@ -23,8 +23,14 @@ export type GameEvent =
    * stick. `material` is known for boxes only. `fixed`: the thing does not move or break, so a mark on it can stay.
    */
   | { type: 'impact'; point: Vec3; normal: Vec3; by: 'blade' | 'point' | 'blunt'; material?: string; fixed: boolean }
-  /** The katana hit a breakable prop. `broken` = the prop is gone; `centre` and `size` describe it for the debris. */
-  | { type: 'prop-hit'; entity: Entity; point: Vec3; broken: boolean; centre: Vec3; size: [number, number, number]; material: string }
+  /**
+   * A strike on a breakable thing. `broken` = the thing is gone; `centre` and `size` describe it for the debris. `dir` is the
+   * direction of the strike, `damage` its force, `left` the part of the hit points that remains (0..1).
+   */
+  | {
+    type: 'prop-hit'; entity: Entity; point: Vec3; broken: boolean; centre: Vec3; size: [number, number, number]; material: string;
+    dir: Vec3; by: 'blade' | 'blunt'; damage: number; left: number;
+  }
   /** A dead enemy (`from`) left a thing on the ground. */
   | { type: 'pickup-dropped'; entity: Entity; from: Entity; kind: PickupKind }
   /** The player took a thing. `amount` is what the player got from it. */

@@ -320,7 +320,8 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void
     to.y = (bt.y - eye.y) / dist;
     const first = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (first && first.entity !== entity) continue;
-    hitBreakable(ctx, entity, cfg.damage, first?.point);
+    const way = down ? { x: dir.x * 0.4, y: -1, z: dir.z * 0.4 } : dir;
+    hitBreakable(ctx, entity, { damage: cfg.damage, dir: way, by: blade ? 'blade' : 'blunt', point: first?.point });
   }
 
   // The strike down from a jump ends on low things and on the ground.

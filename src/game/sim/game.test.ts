@@ -183,10 +183,16 @@ describe('Game simulation', () => {
       game.step({ ...idleAction(), attack: true });
       for (let i = 0; i < 40; i++) {
         game.step(idleAction());
-        for (const e of game.events.all) if (e.type === 'prop-hit') events.push(e.broken ? 'broken' : 'hit');
+        for (const e of game.events.all) {
+          if (e.type !== 'prop-hit') continue;
+          events.push(`${e.broken ? 'broken' : 'hit'} ${e.by} ${e.left}`);
+          // The player looks along -Z: so goes the strike.
+          expect(e.dir.z).toBeLessThan(-0.9);
+          expect(e.damage).toBe(50);
+        }
       }
     }
-    expect(events).toEqual(['hit', 'broken']);
+    expect(events).toEqual(['hit blade 0.5', 'broken blade 0']);
     expect(game.world.isAlive(barrel)).toBe(false);
     // Nothing blocks the way any more.
     run(game, 60, () => ({ ...idleAction(), moveZ: 1 }));

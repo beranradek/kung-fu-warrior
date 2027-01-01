@@ -12,8 +12,10 @@ const MAX_MARKS = 64;
 /** A mark lies this far in front of the surface (metres). */
 const MARK_GAP = 0.004;
 const BLOOD = 0x8a0d0a;
-const MAX_DEBRIS = 220;
+const MAX_DEBRIS = 320;
 const DEBRIS_FADE_SECONDS = 0.7;
+
+type Spot = Readonly<{ x: number; y: number; z: number }>;
 
 interface Particle {
   x: number; y: number; z: number;
@@ -195,7 +197,7 @@ interface Piece {
   resting: boolean;
 }
 
-/** Pool of wooden pieces (planks, splinters): they fly, turn, bounce on the ground, lie there and then go away. */
+/** Pool of small scraps (chips, shards, stones, paper): they fly, turn, bounce on the ground, lie there and then go away. */
 class Debris {
   readonly mesh: THREE.InstancedMesh;
   private readonly pieces: Piece[] = [];
@@ -275,6 +277,15 @@ class Debris {
       moved = true;
     }
     if (moved) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** What lay on a thing that is gone, or flew to it, falls to `floorY`. */
+  fall(x: number, z: number, reach: number, floorY: number): void {
+    for (const p of this.pieces) {
+      if (p.life <= 0 || p.floorY <= floorY + 0.02 || Math.hypot(p.x - x, p.z - z) > reach) continue;
+      p.floorY = floorY;
+      p.resting = false;
+    }
   }
 
   write(i: number, p: Piece): void {
@@ -425,62 +436,101 @@ export class HitEffects {
     }
   }
 
-  /** Splinters from a cut into wood at (x, y, z). The chips fly along (dx, dz), away from the blade. */
-  woodChips(x: number, y: number, z: number, dx: number, dz: number, floorY: number): void {
+  /**
+   * Chips from a strike on a thing, along `dir` and to both sides of it, with a little dust. `force` 1 = one cut with the katana.
+   * `pottery`: shards in place of wood.
+   */
+  chips(at: Spot, dir: Spot, floorY: number, count: number, force: number, pottery: boolean): void {
     const rand = this.rand;
-    for (let i = 0; i < 12; i++) {
-      const p = this.debris.spawn(rand());
-      this.launch(p, x, y, z, floorY);
-      const speed = 1 + rand() * 3;
-      p.vx = (dx * 0.6 + (rand() - 0.5) * 1.6) * speed;
-      p.vz = (dz * 0.6 + (rand() - 0.5) * 1.6) * speed;
-      p.vy = 1 + rand() * 3;
-      p.sx = 0.012 + rand() * 0.02;
-      p.sy = 0.05 + rand() * 0.12;
-      p.sz = 0.006 + rand() * 0.01;
-      p.life = 3 + rand() * 2;
+    for (let i = 0; i < count; i++) {
+      const p = this.debris.spawn(pottery ? rand() : 0.45 + rand() * 0.55, pottery ? 0x3d7488 : undefined);
+      // They start on the side of the player and go around the thing.
+      this.launch(p, at.x - dir.x * 0.06 + (rand() - 0.5) * 0.1, at.y + (rand() - 0.5) * 0.16, at.z - dir.z * 0.06 + (rand() - 0.5) * 0.1,
+        floorY);
+      const side = (rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 1.5);
+      const along = -0.3 + rand() * 2.6;
+      const speed = 0.7 + force * 0.6;
+      p.vx = (dir.x * along - dir.z * side) * speed;
+      p.vz = (dir.z * along + dir.x * side) * speed;
+      p.vy = (0.6 + rand() * 2.4) * speed;
+      // Most are small; some are long splinters.
+      const long = rand() < 0.3 && !pottery;
+      p.sx = 0.008 + rand() * 0.016;
+      p.sy = long ? 0.09 + rand() * 0.13 : 0.02 + rand() * 0.045;
+      p.sz = 0.005 + rand() * 0.007;
+      p.life = 4 + rand() * 4;
+    }
+    this.debris.flush();
+    this.tinted(this.puff(at.x, at.y, at.z, 0xcdb28c, 0.35 + force * 0.25, 0.3));
+  }
+
+  /** A thing at (x, z) is gone: scraps that lay on it fall. */
+  dropScraps(x: number, z: number, reach: number, floorY: number): void {
+    this.debris.fall(x, z, reach, floorY);
+  }
+
+  /** Dust of a wooden thing that breaks: clouds from its middle that go with the strike and out over the ground. */
+  woodDust(centre: Spot, size: readonly number[], dir: Spot, force: number): void {
+    const rand = this.rand;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rand();
+      const [u, v] = [Math.cos(a), Math.sin(a)];
+      const y = centre.y + (rand() - 0.6) * size[1]! * 0.5;
+      const mist = this.tinted(this.puff(centre.x + u * size[0]! * 0.3, y, centre.z + v * size[2]! * 0.3, 0xc4aa86,
+        0.7 + force * 0.35 + rand() * 0.3, 0.3));
+      mist.life = mist.seconds = 0.7 + rand() * 0.5;
+      mist.vx = u * 0.5 + dir.x * force * 0.9;
+      mist.vy = 0.15;
+      mist.vz = v * 0.5 + dir.z * force * 0.9;
+    }
+  }
+
+  /** Bowls, jars and books that were on a shelf. */
+  crockery(centre: Spot, size: readonly number[], dir: Spot, floorY: number): void {
+    this.scraps(centre, size, dir, floorY, 34, [0x3e6a78, 0xa8452e, 0xd8c8a4, 0x55683c], (p, rand) => {
+      const book = rand() < 0.25;
+      p.sx = book ? 0.04 : 0.03 + rand() * 0.05;
+      p.sy = book ? 0.2 : 0.03 + rand() * 0.05;
+      p.sz = book ? 0.15 : 0.007;
+    });
+  }
+
+  /** Torn paper of a folding screen. */
+  paper(centre: Spot, size: readonly number[], dir: Spot, floorY: number): void {
+    this.scraps(centre, size, dir, floorY, 24, [0xecdfc0, 0xe4d6b4, 0x8c9a98], (p, rand) => {
+      p.sx = 0.08 + rand() * 0.2;
+      p.sy = 0.1 + rand() * 0.26;
+      p.sz = 0.002;
+      p.vy *= 0.5;
+    });
+  }
+
+  private scraps(
+    centre: Spot, size: readonly number[], dir: Spot, floorY: number, count: number, colors: readonly number[],
+    shape: (p: Piece, rand: () => number) => void,
+  ): void {
+    const rand = this.rand;
+    for (let i = 0; i < count; i++) {
+      const p = this.debris.spawn(rand(), colors[i % colors.length]!);
+      this.launch(p, centre.x + (rand() - 0.5) * size[0]! * 0.8, centre.y + (rand() - 0.5) * size[1]! * 0.8, centre.z, floorY);
+      const along = 0.3 + rand() * 1.9;
+      p.vx = dir.x * along + (rand() - 0.5) * 1.6;
+      p.vz = dir.z * along + (rand() - 0.5) * 1.6;
+      p.vy = 0.3 + rand() * 1.6;
+      p.life = 8 + rand() * 5;
+      shape(p, rand);
     }
     this.debris.flush();
   }
 
-  /**
-   * A wooden prop breaks: its box (centre and full size) turns into planks and splinters that fly away from the blade.
-   */
-  woodBreak(cx: number, cy: number, cz: number, size: [number, number, number], dx: number, dz: number, floorY: number): void {
-    const rand = this.rand;
-    const [sx, sy, sz] = size;
-    const planks = 16;
-    for (let i = 0; i < planks + 26; i++) {
-      const plank = i < planks;
-      const p = this.debris.spawn(rand());
-      // Planks start on the shell of the prop, splinters anywhere in it.
-      const a = (i / planks) * Math.PI * 2 + rand() * 0.3;
-      const ox = plank ? Math.cos(a) * sx * 0.45 : (rand() - 0.5) * sx;
-      const oz = plank ? Math.sin(a) * sz * 0.45 : (rand() - 0.5) * sz;
-      this.launch(p, cx + ox, cy + (rand() - 0.5) * sy * (plank ? 0.3 : 0.9), cz + oz, floorY);
-      const out = 1.2 + rand() * 2.4;
-      p.vx = ox / (sx * 0.5) * out + dx * (1.5 + rand() * 2);
-      p.vz = oz / (sz * 0.5) * out + dz * (1.5 + rand() * 2);
-      p.vy = 1.5 + rand() * 3.5;
-      if (plank) {
-        p.sx = 0.07 + rand() * 0.05;
-        p.sy = sy * (0.35 + rand() * 0.45);
-        p.sz = 0.018 + rand() * 0.008;
-        p.ry = -a + Math.PI / 2;
-        p.life = 9 + rand() * 4;
-      } else {
-        p.sx = 0.015 + rand() * 0.03;
-        p.sy = 0.06 + rand() * 0.2;
-        p.sz = 0.008 + rand() * 0.012;
-        p.life = 4 + rand() * 4;
-      }
-    }
-    this.debris.flush();
-    this.puff(cx, cy, cz, 0x9a8468, Math.max(sx, sy) * 1.5, 0.5);
+  /** A cloud takes the light of the level. */
+  private tinted(mist: Mist): Mist {
+    (mist.sprite.material as THREE.SpriteMaterial).color.multiply(this.light);
+    return mist;
   }
 
   /** A pot breaks into shards. */
-  potBreak(centre: { x: number; y: number; z: number }, size: [number, number, number], dx: number, dz: number, floorY: number): void {
+  potBreak(centre: Spot, size: [number, number, number], dx: number, dz: number, floorY: number): void {
     const rand = this.rand;
     for (let i = 0; i < 34; i++) {
       const p = this.debris.spawn(rand(), i % 5 === 0 ? 0xe6d9b8 : 0x3d7488);
@@ -566,7 +616,7 @@ export class HitEffects {
       const oz = flat ? v : nx * u;
       const mist = this.puff(x + ox * 0.12 + nx * 0.08, y + oy * 0.12 + ny * 0.08, z + oz * 0.12 + nz * 0.08, color,
         (0.7 + rand() * 0.45) * (0.7 + amount * 0.5), 0.2 + amount * 0.22);
-      (mist.sprite.material as THREE.SpriteMaterial).color.multiply(this.light);
+      this.tinted(mist);
       const speed = (0.35 + rand() * 0.5) * (0.6 + amount * 0.6);
       mist.life = mist.seconds = DUST_SECONDS * (0.75 + rand() * 0.5);
       mist.vx = ox * speed + nx * 0.25;
