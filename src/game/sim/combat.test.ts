@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { idleAction } from './actions.ts';
 import type { ActionFrame } from './actions.ts';
-import { CEnemy, CHealth, CProjectile, CTransform } from './components.ts';
+import { CEnemy, CHealth, CPlayer, CProjectile, CTransform } from './components.ts';
 import type { StrikeKind } from './components.ts';
 import { Game } from './game.ts';
 import { arena } from './levels/index.ts';
