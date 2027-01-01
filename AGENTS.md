@@ -66,6 +66,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `tools/mpfb/villager.py` | Trial: villager from the MPFB2 base mesh (Blender without a window) with our bones; not in the game |
 | `tools/mpfb/hands.py` | Puts the hands of MPFB2 on a Meshy person, seam inside the sleeve (the three villagers) |
 | `tools/mpfb/hero_hand.py` | Makes the hand of the hero (MPFB2 skin, red wrap, finger bones) -> `assets-raw/mpfb/hero-hand.glb` |
+| `tools/hero_coat.py` | Cuts coat, sash and trouser legs of the hero apart, adds cloth bones -> `hero-elder/rig-coat.glb` |
 | `tools/backup.ts` | Backup of raw assets: manifest with checksums, push, verify, pull |
 | `public/` | Runtime assets served as they are (`/characters/<name>.glb`) |
 | `docs/research` | Research reports that the architecture is based on |
@@ -187,6 +188,8 @@ flowchart LR
   finger poses `HERO_POSES`, distance of the palm from a handle `heroHold`; sleeve in first person: `sleeve.ts`;
   enemies: `codeHand` and `HAND_POSES` in `hand.ts`) and
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
+- Coat and sash of the hero: bones `coat:<Chain>1/2/End` from `tools/hero_coat.py` (run it with `rig.glb` and `rig-coat.glb`, then
+  `npm run assets -- hero`), motion `ClothChains` (`src/engine/view/clothChains.ts`), sizes of legs and trunk `Coat` (`coat.ts`).
 - Each change of a pose goes through `PoseBlend` (`src/engine/view/poseBlend.ts`): `restore`, write the pose, `apply(dt)`; `start(seconds)`
   at a change. Never set a new clip or pose without it. After a new move run `npm run game -- smooth`.
 - Breakable things in the view: `Woodwork` (`woodwork.ts`: shake, cracks, pieces), parts of each thing `woodParts.ts` and `Joinery.wood`

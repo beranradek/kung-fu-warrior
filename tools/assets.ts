@@ -144,8 +144,10 @@ export const ASSETS: Record<string, AssetEntry> = {
     source: 'meshy/archer/anim.glb', target: 'characters/archer.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
     mocap: [...UP],
   },
+  /** The cloth is cut apart by `tools/hero_coat.py`. */
   hero: {
-    source: 'meshy/hero-elder/rig.glb', target: 'characters/hero.glb', textureSize: 1024, textureQuality: 86, surface: { outfit: 'cloth' },
+    source: 'meshy/hero-elder/rig-coat.glb', target: 'characters/hero.glb', textureSize: 1024, textureQuality: 86,
+    surface: { outfit: 'cloth' },
     mocap: ['Mocap_Side_Kick', 'Mocap_Backfist', 'Mocap_Footwork', 'Mocap_Hook', 'Mocap_Uppercut', 'Mocap_Crescent', 'Mocap_Axe_Kick',
       'Mocap_Back_Kick', 'Mocap_Block', 'Mocap_Front_Kick', 'Mocap_Roundhouse', 'Mocap_Sweep'],
     borrowedClips: ['meshy/hero/anim.glb', 'meshy/hero-moves/anim.glb', 'meshy/hero-kungfu/anim.glb', 'meshy/hero-nunchaku/anim.glb',

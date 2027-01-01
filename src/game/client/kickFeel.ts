@@ -36,7 +36,7 @@ export const KICK_FEEL: Record<KickKind, KickFeel> = {
   },
   side: {
     head: { pitch: -0.035, yaw: -0.02, roll: -0.05, up: -0.03, forward: -0.05 },
-    lead: [-0.13, -0.2, -0.36, 1.1, -0.5, 1.5], rear: [-0.26, -0.24, -0.6, 0.5, 0.15, 1.5], bend: 0.45, side: 0,
+    lead: [-0.13, -0.2, -0.36, 1.1, -0.5, 1.5], rear: [-0.5, -0.27, -0.42, 0.5, 0.3, 1.5], bend: 0.45, side: 0,
   },
   crescent: {
     head: { pitch: 0.02, yaw: -0.05, roll: -0.04, up: 0.01, forward: 0 },

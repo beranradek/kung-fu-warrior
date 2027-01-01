@@ -256,6 +256,14 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - `tint` of an enemy hand also colours its cloth: correct `cloth` after a change of `tint`.
 - Test scenes: do not spawn a person at exactly (0, 0, 0) in the arena, it sinks into the ground. Use a height of 0.02.
 
+## Cloth of the hero (2027-01-01)
+
+- The asset build removes end nodes without weights: a bone that code needs must be a joint of the skin (`coat:<Chain>End`).
+- A Meshy coat has two layers already. A lining on both layers sticks out through the outer one: remove the inner layer first. A lining in a
+  loud test colour shows such faults at once.
+- Contact in a position-based solver has no speed limit: cloth goes to the other side of a leg in one picture. Limit the way of each
+  step from the speed before (`slow` in `clothChains.ts`) and check with `npm run game -- smooth`.
+
 ## Breakable things (2027-01-01)
 
 - `Raycaster` and `DecalGeometry` on a model from a file take 10-40 ms (packed attributes, all triangles): use `ModelShell`.

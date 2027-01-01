@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2027-01-01
 
+- [x] [DONE 100%] Coat and sash of the hero on own bones with simple cloth motion, trouser legs apart: no tent between the legs in kicks,
+  sweep, crouch and jumps ([plan](completed/2027-01-01-hero-coat/plan.md))
 - [x] [DONE 100%] Nicer view of the sea: waves, foam, depth, sun path, coast with cliffs, village and mountains, islands, lighthouse, ships,
   pier, gulls ([plan](completed/2027-01-01-sea-view/plan.md))
 - [x] [DONE 100%] Better kicks in both views (real legs of the hero in first person, own look and weight of each kind), and a leg sweep

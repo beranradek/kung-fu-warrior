@@ -18,6 +18,7 @@ import { fitHands } from './handRig.ts';
 import { HERO_POSES, heroHand, heroHold } from './heroHand.ts';
 import { Nunchaku, OTHER_STICK } from './nunchaku.ts';
 import type { HandSide } from './nunchakuHands.ts';
+import { Coat, COAT_BONES } from './coat.ts';
 import { addBones, addPoint } from './poseTrack.ts';
 import type { PointSet } from './poseTrack.ts';
 import { createKatana } from './katana.ts';
@@ -25,6 +26,8 @@ import { KATANA_BLOCK, KATANA_HANDS, NUNCHAKU_BOTH, STAFF_BLOCK, STAFF_HANDS, WE
 import type { Grip } from './viewModel.ts';
 import { createWeapon } from './weapons.ts';
 
+/** Length of the scabbard (metres). */
+const SCABBARD = 0.76;
 /** Layers of the hero. Each plays a clip of the character (`source`); two layers can use one clip at different moments. */
 const CLIPS = {
   idle: { source: 'idle', root: { horizontal: 'centre', face: true } },
@@ -305,6 +308,9 @@ export class HeroView {
   private readonly neck: THREE.Object3D[];
   private readonly legs: LegBones[];
   private readonly footing: Footing;
+  private readonly coat: Coat;
+  private readonly scabbard: THREE.Object3D;
+  private readonly scabbardEnds: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   private readonly leftArm: ArmBones;
   private readonly rightArm: ArmBones;
   /** The right arm in the full turn with the staff: it can come together with a block. */
@@ -382,6 +388,7 @@ export class HeroView {
     this.legs = ['Left', 'Right'].map((s) => ({ thigh: bone(`${s}UpLeg`), shin: bone(`${s}Leg`), foot: bone(`${s}Foot`) }));
     // The model is in its rest pose here.
     this.footing = new Footing(this.root, this.hips, this.legs, this.spine);
+    this.coat = new Coat(this.root, this.hips, this.legs, this.spine[2]!);
     const arm = (side: string): ArmBones => ({
       upper: bone(`${side}Arm`), fore: bone(`${side}ForeArm`), hand: bone(`${side}Hand`),
       grip: new THREE.Group(), gripQuat: new THREE.Quaternion(), gripOffset: new THREE.Vector3(),
@@ -419,12 +426,13 @@ export class HeroView {
     rightHand.root.add(katana);
     // Scabbard across the back, the grip over the right shoulder (the model faces +Z, its right side is -X).
     const scabbard = new THREE.Mesh(
-      new THREE.BoxGeometry(0.024, 0.045, 0.76), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.35, metalness: 0.2 }),
+      new THREE.BoxGeometry(0.024, 0.045, SCABBARD), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.35, metalness: 0.2 }),
     );
     scabbard.position.z = -0.41;
     const carried = new THREE.Group().add(createKatana().group, scabbard);
     carried.traverse((o) => (o.castShadow = true));
     this.sheathed.add(carried);
+    this.scabbard = scabbard;
     const chest = this.spine[2]!;
     const chestScale = chest.getWorldScale(new THREE.Vector3()).x / this.scale;
     this.sheathed.scale.setScalar(1 / chestScale);
@@ -467,7 +475,7 @@ export class HeroView {
     this.leftHand.root.add(this.star);
     for (const hand of [rightHand, this.leftHand]) hand.root.traverse((o) => (o.castShadow = true));
 
-    const keep = new Set(SEEN_BONES.map(bone));
+    const keep = new Set([...SEEN_BONES.map(bone), ...COAT_BONES.map((name) => findBone(this.root, name))]);
     this.root.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
       if (mesh.isSkinnedMesh && mesh.skeleton.bones.includes(this.hips as THREE.Bone)) this.seen.push(mesh);
@@ -537,6 +545,7 @@ export class HeroView {
   /** Places of the bones and of the weapon tip in the space of the character (`trackPoses`). */
   points(out: PointSet): void {
     addBones(out, 'hero', this.root);
+    this.coat.points(out, this.root);
     // The held stick of the nunchaku is a different one in each hand.
     const stick = this.heldSide > 0 ? 'nunchaku' : 'nunchaku-left';
     for (const [name, weapon] of Object.entries({ katana: this.katana, staff: this.staff, [stick]: this.nunchaku.held })) {
@@ -558,6 +567,7 @@ export class HeroView {
     }
     for (const part of this.seen) part.visible = on;
     this.blend.reset();
+    this.coat.reset();
   }
 
   /** The player took a hit. */
@@ -837,6 +847,11 @@ export class HeroView {
     this.blend.apply(this.pending);
     this.aimForearm(this.rightArm, this.rightHand);
     this.aimForearm(this.leftArm, this.leftHand);
+    if (this.sheathed.visible) {
+      this.scabbard.updateWorldMatrix(true, false);
+      this.scabbardEnds.forEach((end, i) => this.scabbard.localToWorld(end.set(0, 0, i === 0 ? SCABBARD / 2 : -SCABBARD / 2)));
+    }
+    this.coat.update(this.pending, y, this.sheathed.visible ? this.scabbardEnds : undefined);
     if (sticks) {
       if (!this.nunchaku.loose.parent && root.parent) root.parent.add(this.nunchaku.loose);
       root.updateMatrixWorld(true);

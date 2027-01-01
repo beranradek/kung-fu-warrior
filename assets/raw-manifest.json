@@ -382,6 +382,11 @@
    "sha256": "d0f60579dbc2ebc260d75e1b14c22c1fe8a53b88e39d0e82c0fde93446f9d999"
   },
   {
+   "path": "meshy/hero-elder/rig-coat.glb",
+   "bytes": 6606296,
+   "sha256": "6252c70e39762744a0416d01f4d2eea010e893fa6d3b072edaa912f83b186616"
+  },
+  {
    "path": "meshy/hero-elder/rig.glb",
    "bytes": 6071936,
    "sha256": "5c0e574f8e84d4c45c189c4e5137aff4d80effcb381071dde4081e3e776c7dd8"
