@@ -77,7 +77,7 @@ p.decor.push(
   { shape: 'box', pos: [-3.5, SQUARE + 15, -52.96], size: [1.0, 2.4, 0.1], color: 0x15161a },
   // Well in the middle of the square.
   { shape: 'cylinder', pos: [4, SQUARE + 0.45, -42], size: [2.2, 0.9, 2.2], color: GRANITE_DARK, material: 'granite' },
-  { shape: 'cylinder', pos: [4, SQUARE + 0.88, -42], size: [1.7, 0.06, 1.7], color: 0x1c2a33, material: 'sea' },
+  { shape: 'cylinder', pos: [4, SQUARE + 0.88, -42], size: [1.7, 0.06, 1.7], color: 0x1c2a33, material: 'well' },
 );
 p.blockers.push({ pos: [4, SQUARE + 0.6, -42], size: [1.9, 1.2, 1.9] }, { pos: [4, SQUARE + 0.6, -42], size: [1.9, 1.2, 1.9], yaw: 0.78 });
 
@@ -92,7 +92,7 @@ torch(p, 10.75, TOP + 2.6, -67);
 torch(p, 8.4, SQUARE + 2.9, -34.4);
 
 rockUnder(p, [...STREET, { at: [4, SQUARE, -45] }, { at: [6, SQUARE, -62] }, ...STEPS], -32);
-bay(p, -32, 260);
+bay(p, { y: -32, flats: 250 });
 rockSilhouette(p, -40, -110, -190, 1.15, 0x66707c);
 
 // Green in the street: plants at the feet of the houses, ivy, trees and a statue on the square.

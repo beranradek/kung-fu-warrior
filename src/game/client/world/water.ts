@@ -17,8 +17,6 @@ export interface WaterLook {
   scale: number;
   speed: number;
   height: number;
-  /** Open sea: it goes over into the colour `far` between these distances, in place of the fog of the level. */
-  horizon?: [number, number];
 }
 
 /** Water surface: two layers of small waves that move against each other. Level water only (the normal is up). */
@@ -35,17 +33,7 @@ export function waterMaterial(look: WaterLook): THREE.MeshStandardNodeMaterial {
   material.normalNode = normal.transformDirection(cameraViewMatrix);
   const view = normalize(cameraPosition.sub(positionWorld));
   const grazing = float(1).sub(view.dot(normal).max(0)).pow(4);
-  const water = mix(color(look.color), color(look.far), grazing);
-  material.colorNode = water;
-  if (look.horizon) {
-    // The haze is light of the air, not a colour of the water: it is added without shade.
-    const haze = smoothstep(look.horizon[0], look.horizon[1], distance);
-    material.fog = false;
-    // Bright streaks of the wind on far water, where the waves are too small to see.
-    const streaks = texture(noiseTexture(), positionWorld.xz.mul(vec2(0.0021, 0.0083)).add(t.mul(0.02))).r;
-    material.colorNode = water.mul(mix(float(0.72), float(1.3), streaks)).mul(float(1).sub(haze));
-    material.emissiveNode = color(look.far).mul(haze).mul(0.92);
-  }
+  material.colorNode = mix(color(look.color), color(look.far), grazing);
   if (look.opacity < 1) {
     material.opacityNode = mix(float(look.opacity), float(0.9), grazing);
     material.depthWrite = false;

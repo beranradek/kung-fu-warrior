@@ -16,7 +16,9 @@ import type {
   VillagerState, WeaponDrop,
 } from '../sim/index.ts';
 import { Rain } from './rain.ts';
-import { buildStaticLevel } from './staticGeometry.ts';
+import { buildStaticLevel, materialFor } from './staticGeometry.ts';
+import { TILE_METRES } from './textures.ts';
+import { Sea, SEA_RANGE } from './world/sea/sea.ts';
 import { getTexture } from './textures.ts';
 import { HitEffects } from './effects.ts';
 import { Fall } from './fall.ts';
@@ -200,6 +202,7 @@ export class SceneView {
   private readonly halos: Halos;
   private readonly shafts: Shafts;
   private readonly waters: Waters;
+  private sea: Sea | undefined;
   private readonly key: THREE.DirectionalLight;
   /** Axes of the key light, to move the shadow map in steps of whole pixels. */
   private readonly keyAxes = { dir: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
@@ -258,6 +261,13 @@ export class SceneView {
     this.shafts = new Shafts(game.level.shafts ?? []);
     this.waters = new Waters(game.level);
     this.scene.add(this.sky.object, this.halos.object, this.shafts.object, this.waters.object);
+    if (game.level.sea) {
+      const material = materialFor('sand', 0.5, env.sky.horizon) as THREE.MeshStandardNodeMaterial;
+      this.sea = new Sea(game.level.sea, env, { material, tile: TILE_METRES.sand ?? 2 }, quality.sea);
+      this.scene.add(this.sea.object);
+      this.camera.far = SEA_RANGE;
+      this.camera.updateProjectionMatrix();
+    }
     if (env.petals) {
       this.petals = new Petals(env.petals);
       this.scene.add(this.petals.object);
@@ -295,6 +305,7 @@ export class SceneView {
     this.scene.add(this.lampField);
     this.key.shadow.mapSize.set(this.quality.shadowMap, this.quality.shadowMap);
     this.rain.setAmount(this.quality.particles);
+    this.sea?.setDetail(this.quality.sea);
     if (this.petals) this.petals.object.count = Math.round(this.game.level.environment.petals!.count * this.quality.particles);
   }
 
@@ -503,6 +514,7 @@ export class SceneView {
     this.halos.update(this.camera, this.lightLevel);
     this.shafts.update(this.camera.position, this.viewTime);
     this.waters.update(this.viewTime);
+    this.sea?.update(this.camera.position, this.viewTime);
     this.updateShadows();
     this.pipeline.render();
     return readRenderStats(this.handle.renderer);

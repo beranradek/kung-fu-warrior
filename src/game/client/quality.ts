@@ -1,5 +1,6 @@
 import type { PipelineQuality } from '../../engine/view/index.ts';
 import type { LanternShadowOptions } from './lanternShadows.ts';
+import type { SeaDetail } from './world/sea/water.ts';
 
 /** Picture quality. `medium` is the default and the reference for the frame rate; `low` is for weak GPUs. */
 export const QUALITY_NAMES = ['low', 'medium', 'high'] as const;
@@ -16,21 +17,22 @@ export interface Quality extends PipelineQuality {
   lanternShadows: LanternShadowOptions;
   /** Part of the rain and of the petals in the air. */
   particles: number;
+  sea: SeaDetail;
 }
 
 export const QUALITIES: Record<QualityName, Quality> = {
   low: {
-    renderScale: 0.8, maxPixelRatio: 0.8, shadowMap: 1024, particles: 0.5,
+    renderScale: 0.8, maxPixelRatio: 0.8, shadowMap: 1024, particles: 0.5, sea: 'low',
     lanternShadows: { count: 0, size: 0, every: 1, soft: false },
     antialias: 'fxaa', reflections: false, reflectionQuality: 0, occlusionSamples: 0,
   },
   medium: {
-    renderScale: 1, maxPixelRatio: 1.5, shadowMap: 2048, particles: 1,
+    renderScale: 1, maxPixelRatio: 1.5, shadowMap: 2048, particles: 1, sea: 'medium',
     lanternShadows: { count: 1, size: 256, every: 2, soft: false },
     antialias: 'smaa', reflections: true, reflectionQuality: 0.4, occlusionSamples: 8,
   },
   high: {
-    renderScale: 1.2, maxPixelRatio: 2, shadowMap: 4096, particles: 1,
+    renderScale: 1.2, maxPixelRatio: 2, shadowMap: 4096, particles: 1, sea: 'high',
     lanternShadows: { count: 3, size: 512, every: 1, soft: true },
     antialias: 'smaa', reflections: true, reflectionQuality: 0.7, occlusionSamples: 16,
   },

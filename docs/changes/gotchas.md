@@ -158,7 +158,10 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   before the next mixer update and must not add up when `pose` runs two times in a frame (`Animator.stand` starts from the saved pose).
 - In harness mode call `SceneView.pose` after each tick (the bridge does): motion that is smoothed per frame is then the same as
   in the real-time loop. Without it a screenshot after 40 ticks shows a half-way pose.
-- The camera far plane is 900 m and the fog hides the end of the sea. Far scenery is `backdrop` decor inside 450 m.
+- The camera far plane is 900 m, and `SEA_RANGE` (5000 m) in a level with `sea`. Things of the sea have no fog: `inHaze` (`sea/air.ts`)
+  brings them to the colour of the sky at the horizon.
+- A merged mesh without an index costs much GPU time on a small graphics chip (each corner is computed again): keep the index. GPU times of
+  two builds are only comparable in both orders (the second one is often 5-15 % slower).
 - zsh does not split `$var` into words: `for c in "a b"; do set -- $c` gives one argument. Use a shell function with arguments.
 - Tests of a level that goes down from its start: compare heights with `level.bounds.min`, not with 0.
 - three.js `q.slerpQuaternions(a, b, t)` gives `a` when `q` is the same object as `b` (it copies `a` first). Use a scratch

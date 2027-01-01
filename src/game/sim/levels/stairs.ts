@@ -1,7 +1,7 @@
 import type { LevelDef } from '../level.ts';
 import { addStatue, daySky, ivyWall, plant, plantRow } from './garden.ts';
 import {
-  bay, boundsOf, column, floor, gateWall, GRANITE, GRANITE_DARK, GRANITE_WARM, OAK, parapet, parts, path, rockEnvironment, rockLevel,
+  bay, boundsOf, column, floor, FOOT, gateWall, GRANITE, GRANITE_DARK, GRANITE_WARM, OAK, parapet, parts, path, rockEnvironment, rockLevel,
   rockUnder, SLATE, spot, torch, tower, wall,
 } from './rock.ts';
 import type { PathNode } from './rock.ts';
@@ -65,8 +65,8 @@ for (const [x, y] of [[8.5, 18.6], [15, 21.8]] as const) {
 floor(p, [25.5, -3], [51, -33], TOP, 'stone', 0x9a9488, 3);
 parapet(p, [26, -3.3], [50.7, -3.3], TOP, false);
 parapet(p, [50.7, -3.3], [50.7, -33], TOP, false);
-wall(p, [25.5, -3.5], [51, -3.5], SEA, TOP - 0.55, 0.8);
-wall(p, [50.9, -3.5], [50.9, -52], SEA, TOP - 0.55, 0.8);
+wall(p, [25.5, -3.5], [51, -3.5], SEA - FOOT, TOP - 0.55, 0.8);
+wall(p, [50.9, -3.5], [50.9, -52], SEA - FOOT, TOP - 0.55, 0.8);
 wall(p, [26, -3], [26, -16], TOP - 1, TOP + 11, 1, 'granite', GRANITE_DARK);
 wall(p, [26, -21], [26, -33], TOP - 1, TOP + 11, 1, 'granite', GRANITE_DARK);
 gateWall(p, [25.5, -33], [51, -33], TOP, TOP + 17, 3.8, 4.6, 1.6, GRANITE_WARM);
@@ -85,7 +85,7 @@ p.decor.push(
 for (const x of [31, 45.5]) {
   p.decor.push({ shape: 'box', pos: [x, TOP + 6, -32.15], size: [1.5, 5, 0.12], color: 0xffd9a0, material: 'glass' });
 }
-tower(p, 50.4, -3.6, 2.6, SEA, TOP + 3.2, 4);
+tower(p, 50.4, -3.6, 2.6, SEA - FOOT, TOP + 3.2, 4);
 floor(p, [36, -33], [40.5, -38], TOP, 'stone', 0x8f897c, 3);
 p.boxes.push({ pos: [38.25, TOP + 3, -38.2], size: [5, 6, 0.4], color: 0x0c0c10 });
 wall(p, [35.9, -33.8], [35.9, -38], TOP, TOP + 6, 0.4, 'default', 0x0c0c10);
@@ -100,8 +100,7 @@ torch(p, 35.6, TOP + 3.2, -32.2);
 torch(p, 40.9, TOP + 3.2, -32.2);
 
 rockUnder(p, [...OUTER, ...INNER], SEA, 11);
-bay(p, SEA, 220);
-p.decor.push({ shape: 'cone', pos: [300, SEA + 12, 120], size: [110, 26, 70], color: 0x6a7782, material: 'backdrop' });
+bay(p, { y: SEA, flats: 190 });
 
 // Beams of light through the gate of the hall, statues in the hall and on the terrace, a small garden at the church.
 addStatue(p, 'statue-swordsman', [-6.2, HALL, -7], 2.6, Math.PI / 2, 0.6);

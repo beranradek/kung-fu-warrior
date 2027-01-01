@@ -188,6 +188,16 @@ export interface EnemyPlaceDef {
   waits?: number;
 }
 
+/** The bay around the rock. The view makes sand, water, islands and boats from it; the same bay in each level. */
+export interface SeaDef {
+  /** Height of the sand near the rock. */
+  y: number;
+  /** Size of the sand flats in metres: large at low tide, small at high tide. */
+  flats: number;
+  /** A footbridge goes from this place to the mainland in the south (the part outside of the level). */
+  bridge?: [number, number, number];
+}
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -210,6 +220,7 @@ export interface LevelDef {
   /** Flights of stairs. */
   stairs?: StairsDef[];
   decor: DecorDef[];
+  sea?: SeaDef;
   models: ModelDef[];
   lights: LightDef[];
   bounds: BoundsDef;

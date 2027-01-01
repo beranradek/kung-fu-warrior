@@ -1,4 +1,4 @@
-import type { LevelDef } from '../level.ts';
+import type { LevelDef, ModelDef } from '../level.ts';
 import { addStatue, ivyWall, plant, plantRow } from './garden.ts';
 import { barrel } from './kit.ts';
 import {
@@ -15,17 +15,22 @@ const courtY = (z: number): number => (z > -4 ? 0 : z < -16 ? UPPER : ((-4 - z) 
 
 const p = parts();
 
-// Footbridge over the sand: planks, piles and rails.
+// Footbridge over the sand: planks, piles and rails. Its part outside of the level is only for the eye.
+const BRIDGE_END = 150;
 floor(p, [-3, 62], [3, 20.5], 0, 'wood', 0x8a6a48, 0.4);
-for (let z = 60; z > 21; z -= 4) {
+p.decor.push({ shape: 'box', pos: [0, -0.2, (62 + BRIDGE_END) / 2], size: [6, 0.4, BRIDGE_END - 62], color: 0x8a6a48, material: 'wood' });
+for (let z = BRIDGE_END - 2; z > 21; z -= 4) {
   for (const x of [-2.9, 2.9]) {
     p.decor.push({ shape: 'cylinder', pos: [x, (SAND - 0.4) / 2, z], size: [0.34, -SAND + 0.4, 0.34], color: BEAM, material: 'wood' });
     p.decor.push({ shape: 'box', pos: [x, 0.55, z], size: [0.14, 1.1, 0.14], color: BEAM, material: 'wood' });
   }
 }
 for (const x of [-2.9, 2.9]) {
-  p.decor.push({ shape: 'box', pos: [x, 1.05, 41], size: [0.1, 0.12, 41], color: OAK, material: 'wood' });
-  p.decor.push({ shape: 'box', pos: [x, 0.55, 41], size: [0.07, 0.08, 41], color: OAK, material: 'wood' });
+  for (const [y, w, h] of [[1.05, 0.1, 0.12], [0.55, 0.07, 0.08]] as const) {
+    p.decor.push({
+      shape: 'box', pos: [x, y, (20.5 + BRIDGE_END) / 2], size: [w, h, BRIDGE_END - 20.5], color: OAK, material: 'wood',
+    });
+  }
   fence(p, [x * 1.05, 62.5], [x * 1.05, 20], 0, 8);
 }
 fence(p, [-3.2, 62.3], [3.2, 62.3], 0, 8);
@@ -33,7 +38,7 @@ fence(p, [-3.2, 62.3], [3.2, 62.3], 0, 8);
 // Outer wall with the first gate and its towers.
 gateWall(p, [-46, 19], [46, 19], 0, 9, 4.4, 4.4, 2.2);
 wall(p, [-46, 19], [46, 19], SAND - 1, 0, 2.2);
-for (const x of [-9, 9, -30, 30]) tower(p, x, 20.4, Math.abs(x) > 10 ? 4.2 : 3.2, SAND, Math.abs(x) > 10 ? 11 : 12.5, 5);
+for (const x of [-9, 9, -30, 30]) tower(p, x, 20.4, Math.abs(x) > 10 ? 4.2 : 3.2, SAND - 1, Math.abs(x) > 10 ? 11 : 12.5, 5);
 for (let x = -44; x <= 44; x += 2.2) {
   if (Math.abs(Math.abs(x) - 9) < 3.4 || Math.abs(Math.abs(x) - 30) < 4.4) continue;
   p.decor.push({ shape: 'box', pos: [x, 9.45, 19.8], size: [1.1, 0.9, 0.6], color: 0x9a9488, material: 'granite' });
@@ -75,7 +80,7 @@ torch(p, -3, UPPER + 3.2, -24.4, 24, 14);
 torch(p, 3, UPPER + 3.2, -24.4, 24, 14);
 torch(p, 9.7, 4.6, 9);
 
-bay(p, SAND);
+bay(p, { y: SAND, flats: 230, bridge: [0, 0, BRIDGE_END] });
 // The rock with the abbey stands high above the walls.
 rockSilhouette(p, 0, -6, -165, 1.0, 0x5f6874);
 
@@ -83,9 +88,11 @@ rockSilhouette(p, 0, -6, -165, 1.0, 0x5f6874);
 addStatue(p, 'guardian-statue', [-4.2, 0, 15.4], 1.8, Math.PI, 0.5);
 addStatue(p, 'statue-swordsman', [9.2, 0, -8.6], 2.4, -Math.PI / 2, 0.7);
 addStatue(p, 'statue-dragon', [-7.8, UPPER, -23.4], 1.9, 0.6, 0.5);
+// Not in the channel below the bridge.
+const dry = (m: ModelDef): boolean => Math.abs(m.pos[2] - 42) > 9;
 p.models.push(
-  ...plantRow(['grass-tuft', 'reeds', 'grass-tuft'], [-6, 58], [-7, 26], SAND, 14, 0.9, 1.8),
-  ...plantRow(['reeds', 'grass-tuft', 'grass-tuft'], [6, 57], [7, 26.5], SAND, 14, 0.9, 1.8),
+  ...plantRow(['grass-tuft', 'reeds', 'grass-tuft'], [-6, 58], [-7, 26], SAND, 14, 0.9, 1.8).filter(dry),
+  ...plantRow(['reeds', 'grass-tuft', 'grass-tuft'], [6, 57], [7, 26.5], SAND, 14, 0.9, 1.8).filter(dry),
   ...plantRow(['bush', 'azalea', 'fern', 'hydrangea'], [-9.5, 16.8], [-9.5, 3.4], 0, 11, 0.8),
   ...plantRow(['bush', 'fern', 'azalea'], [9.4, 1], [9.4, -3.6], 0, 4, 0.8),
   ...plantRow(['lavender', 'bush', 'flowers'], [9.4, -17], [9.4, -23.8], UPPER, 6, 0.65),

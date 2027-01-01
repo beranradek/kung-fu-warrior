@@ -17,7 +17,6 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-- [ ] [WIP 0%] Nicer view of the sea: waves, foam, depth, coast, islands, ships, gulls
 
 ## Next: Characters and assets
 

@@ -56,6 +56,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `src/engine/view` | Reusable presentation: renderer set-up, mesh simplifier, characters (rig + clips), `Animator`, rig tools (layers, IK), debug draw |
 | `src/game/sim` | Game rules: components, levels, systems, `Game.step(action)`, bot |
 | `src/game/client/world` | World view: sky, air (petals, halos, light shafts), water and koi, plants, furniture, instanced scenery |
+| `src/game/client/world/sea` | The bay around the Tide Rock: ground and depth map (`seabed.ts`), water, coast and islands, ships |
 | `src/game/client` | Browser client: input, key bindings, help, `SceneView`, hands (`Hand`), weapons, hero model, effects, HUD, bridge |
 | `tools/game.ts` | Agent control CLI (screenshots, state, performance) |
 | `tools/meshy.ts` | Meshy API CLI (text/image -> rigged, animated GLB) |
@@ -154,7 +155,10 @@ flowchart LR
   definition gives the door, the zone, the next level and the way of the bot (`approach`, in order).
 - Height in a level: `ramp()` (sloped box, `pitch`), `stairs` (`StairsDef`: slope for the physics, steps for the eye), and
   `path()` in `rock.ts` (nodes with heights; sides `houses`, `wall`, `cliff`, `parapet`, `open`). Materials of the rock:
-  `granite`, `cobble`, `slate`, `timber`, `grass`, `sand`, `sea`, `glass`. Test ground: `--level hill`.
+  `granite`, `cobble`, `slate`, `timber`, `grass`, `sand`, `well` (still water), `glass`. Test ground: `--level hill`.
+- Sea of a level: `bay(p, { y, flats, bridge? })` in `rock.ts` -> `sea` (`SeaDef`) of the level. The bay is the same in all levels; `flats`
+  is the size of the dry sand (small = high tide). It is view only; islands are data (`ISLANDS`), boats too (`ships.ts`). Detail of the
+  water for each quality: field `sea` in `QUALITIES`.
 - Characters on slopes and stairs: `Footing` (`src/engine/view/footing.ts`) puts the feet on the visible ground; `Animator.stand`
   for enemies (`rig` in the character definition), `HeroView.update` for the hero. Ground data of the simulation: `CGround`.
 - Plants, statues, ivy, ponds, fountains, sky: kit `garden.ts` (`plant`, `plantRow`, `addStatue`, `addPond`, `daySky`, `withGarden`).

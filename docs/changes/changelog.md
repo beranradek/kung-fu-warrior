@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2027-01-01
 
+- [x] [DONE 100%] Nicer view of the sea: waves, foam, depth, sun path, coast with cliffs, village and mountains, islands, lighthouse, ships,
+  pier, gulls ([plan](completed/2027-01-01-sea-view/plan.md))
 - [x] [DONE 100%] Better kicks in both views (real legs of the hero in first person, own look and weight of each kind), and a leg sweep
   that throws enemies down; they get up again ([plan](completed/2027-01-01-kicks-and-sweep/plan.md))
 - [x] [DONE 100%] Weapons are earned: bare hands at the start, katana, nunchaku and staff from the first armed fighters; new enemies

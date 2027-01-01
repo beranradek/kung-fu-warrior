@@ -1,7 +1,7 @@
 import type { LevelDef } from '../level.ts';
 import { addStatue, daySky, ivyWall, plant, plantRow } from './garden.ts';
 import {
-  bay, boundsOf, floor, GRANITE_DARK, OAK, parapet, parts, path, rockEnvironment, rockLevel, rockUnder, spot, torch, tower, wall,
+  bay, boundsOf, floor, FOOT, GRANITE_DARK, OAK, parapet, parts, path, rockEnvironment, rockLevel, rockUnder, spot, torch, tower, wall,
 } from './rock.ts';
 import type { PathNode } from './rock.ts';
 
@@ -37,7 +37,7 @@ wall(p, [-3, 45.6], [3, 45.6], -2, 6, 1.2);
 p.decor.push({ shape: 'box', pos: [0, 1.8, 44.96], size: [3, 3.6, 0.12], color: OAK, material: 'door' });
 
 // Watch tower at the wall walk.
-tower(p, 5.4, 20.5, 3, SEA, -1.5, 5);
+tower(p, 5.4, 20.5, 3, SEA - FOOT, -1.5, 5);
 
 // The round bastion: a wide platform with merlons all around.
 floor(p, [25.5, -0.5], [44.5, -19.5], BASTION, 'cobble', 0x8d877a, 3);
@@ -48,7 +48,8 @@ parapet(p, [33.2, -19.2], [25.8, -19.2], BASTION);
 wall(p, [25.8, -0.5], [25.8, -8.2], BASTION - 1, BASTION + 9, 1, 'granite', GRANITE_DARK);
 wall(p, [25.8, -11.8], [25.8, -19.5], BASTION - 1, BASTION + 9, 1, 'granite', GRANITE_DARK);
 p.decor.push({
-  shape: 'cylinder', pos: [35, (BASTION + SEA) / 2 - 0.4, -10], size: [27, BASTION - SEA - 0.8, 27], color: 0x9a9488, material: 'granite',
+  shape: 'cylinder', pos: [35, (BASTION + SEA - FOOT) / 2 - 0.4, -10], size: [27, BASTION - SEA + FOOT - 0.8, 27],
+  color: 0x9a9488, material: 'granite',
 });
 // Signal fire in an iron basket.
 p.decor.push(
@@ -67,7 +68,7 @@ torch(p, 1.5, -3.6, -9.6);
 torch(p, 33.5, GATE + 2.9, -33);
 
 rockUnder(p, [...WALK, ...LAST], SEA, 9);
-bay(p, SEA, 280);
+bay(p, { y: SEA, flats: 150 });
 // The abbey on the top of the rock, behind the walker.
 p.decor.push(
   { shape: 'cylinder', pos: [-70, 10, 30], size: [120, 40, 110], color: 0x5d6670, material: 'backdrop' },

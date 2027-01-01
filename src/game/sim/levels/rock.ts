@@ -1,4 +1,4 @@
-import type { BlockerDef, BoxDef, DecorDef, EnvironmentDef, LevelDef, LightDef, ModelDef, StairsDef } from '../level.ts';
+import type { BlockerDef, BoxDef, DecorDef, EnvironmentDef, LevelDef, LightDef, ModelDef, SeaDef, StairsDef } from '../level.ts';
 import { ramp } from './kit.ts';
 import { daySky } from './garden.ts';
 
@@ -17,7 +17,6 @@ export const BEAM = 0x3a2a1e;
 export const OAK = 0x6a4a2e;
 export const GRASS = 0x5f8a45;
 export const SAND = 0xb9ab8c;
-export const SEA = 0x2f6a8c;
 
 /** Point on the map: x and z. */
 export type P2 = [number, number];
@@ -31,6 +30,7 @@ export interface Parts {
   stairs: StairsDef[];
   lights: LightDef[];
   models: ModelDef[];
+  sea?: SeaDef;
 }
 
 export const parts = (): Parts => ({ boxes: [], decor: [], blockers: [], stairs: [], lights: [], models: [] });
@@ -360,61 +360,10 @@ function hollowGround(
   box(h.depth / 2, 0, h.depth - 2 * t, inner, h.top - 0.03, h.top, 0x9a7a58, 'wood', false);
 }
 
-/**
- * The bay around the rock: sand flats near the rock, the sea around them and far hills of the coast.
- * `y` is the height of the sand; `sand` is the size of the flats in metres.
- */
-export function bay(p: Parts, y: number, sand = 300): void {
-  p.boxes.push({ pos: [0, y - 0.5, 0], size: [sand, 1, sand], color: SAND, material: 'sand' });
-  p.decor.push({ shape: 'box', pos: [0, y - 0.3, 0], size: [3000, 0.2, 3000], color: SEA, material: 'sea' });
-  // Long shallow channels of water in the sand.
-  const k = sand / 300;
-  for (const [x, z, sx, sz] of [[-95, -30, 90, 26], [80, 50, 100, 22], [20, -110, 150, 30], [-50, 105, 120, 24]] as const) {
-    p.decor.push({ shape: 'box', pos: [x * k, y + 0.03, z * k], size: [sx * k, 0.04, sz * k], color: SEA, material: 'sea' });
-  }
-  // Fishing boats at anchor and small rocks with grass.
-  for (let i = 0; i < 9; i++) {
-    const a = i * 0.7 + 0.35;
-    const d = sand * 0.62 + 35 + ((i * 37) % 70);
-    boat(p, Math.cos(a) * d, y - 0.2, Math.sin(a) * d, i * 1.3, 1 + (i % 3) * 0.25);
-  }
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.9 + 0.8;
-    const d = sand * 0.6 + 60 + ((i * 53) % 90);
-    const h = 5 + ((i * 3) % 4) * 2.5;
-    const at: P3 = [Math.cos(a) * d, y + h * 0.18, Math.sin(a) * d];
-    p.decor.push(
-      { shape: 'sphere', pos: at, size: [h * 2.6, h, h * 1.8], color: 0x6c675c, material: 'boulder', yaw: i },
-      { shape: 'sphere', pos: [at[0], at[1] + h * 0.22, at[2]], size: [h * 1.7, h * 0.66, h * 1.2], color: 0x5d7747,
-        material: 'boulder', yaw: i + 1 },
-    );
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + 0.3;
-    const d = 380 + (i % 3) * 40;
-    const h = 16 + ((i * 5) % 4) * 6;
-    p.decor.push({
-      shape: 'cone', pos: [Math.cos(a) * d, y + h / 2 - 3, Math.sin(a) * d], size: [h * 9, h, h * 6], color: 0x6f7f8c, material: 'backdrop',
-    });
-  }
-}
-
-/** Fishing boat with one sail. The water line is at `y`. */
-export function boat(p: Parts, x: number, y: number, z: number, yaw: number, scale = 1): void {
-  const put = (dx: number, dy: number, dz: number, size: P3, color: number, material?: string, pitch = 0): void => {
-    p.decor.push({
-      shape: 'box', pos: [x + (Math.cos(yaw) * dx + Math.sin(yaw) * dz) * scale, y + dy * scale, z
-        + (-Math.sin(yaw) * dx + Math.cos(yaw) * dz) * scale],
-      size: [size[0] * scale, size[1] * scale, size[2] * scale], color, material, yaw, pitch,
-    });
-  };
-  for (const side of [-1, 1]) put(side * 0.95, 0.45, 0, [0.14, 1.1, 5.4], 0x5a3f2a, 'wood');
-  put(0, 0.25, 0, [1.9, 0.2, 5.4], 0x7a5a3c, 'wood');
-  put(0, 0.75, -3.1, [1.5, 0.9, 1.2], 0x5a3f2a, 'wood', 0.5);
-  put(0, 0.6, 2.75, [1.9, 1.0, 0.16], 0x5a3f2a, 'wood');
-  put(0, 3.2, -0.5, [0.14, 6, 0.14], 0x4a3524);
-  put(0.06, 3.7, 0.95, [0.05, 3.9, 2.7], 0xd9c39a);
-  for (const h of [2.4, 3.7, 5.0]) put(0.1, h, 0.95, [0.06, 0.07, 2.8], 0x6a4a30);
+/** The bay around the rock (`SeaDef`): the view draws it. Here is only solid ground below the walls. */
+export function bay(p: Parts, sea: SeaDef): void {
+  p.sea = sea;
+  p.blockers.push({ pos: [0, sea.y - 0.5, 0], size: [300, 1, 300] });
 }
 
 /**
@@ -457,7 +406,10 @@ export function rockEnvironment(change: Partial<EnvironmentDef> = {}): Environme
 
 /** Makes the level definition from the parts. */
 export function rockLevel(p: Parts, rest: Omit<LevelDef, 'boxes' | 'decor' | 'blockers' | 'stairs' | 'lights' | 'models'>): LevelDef {
-  return { ...rest, boxes: p.boxes, decor: p.decor, blockers: p.blockers, stairs: p.stairs, lights: p.lights, models: p.models };
+  return {
+    ...rest, boxes: p.boxes, decor: p.decor, blockers: p.blockers, stairs: p.stairs, lights: p.lights, models: p.models,
+    sea: p.sea,
+  };
 }
 
 /** What stands at one side of a path. */
@@ -638,7 +590,10 @@ export function boundsOf(points: P3[], margin = 20): { min: P3; max: P3 } {
   return { min, max };
 }
 
-/** The rock below a path: terraces of dark granite and grass from the sand (`bottom`) up to the path. */
+/** Things that stand in the bay go this far below its level: the sand is not flat there, and the water is a little lower. */
+export const FOOT = 3;
+
+/** The rock below a path: terraces of dark granite and grass from the bay (`bottom`) up to the path. */
 export function rockUnder(p: Parts, nodes: PathNode[], bottom: number, radius = 9.5): void {
   nodes.forEach((node, i) => {
     const [x, , z] = node.at;
@@ -658,7 +613,8 @@ export function rockUnder(p: Parts, nodes: PathNode[], bottom: number, radius = 
     ];
     for (const [r, top, color, material] of tiers) {
       if (top <= bottom + 0.5) continue;
-      p.decor.push({ shape: 'cylinder', pos: [x, (top + bottom) / 2, z], size: [r * 2, top - bottom, r * 2], color, material });
+      const foot = bottom - FOOT;
+      p.decor.push({ shape: 'cylinder', pos: [x, (top + foot) / 2, z], size: [r * 2, top - foot, r * 2], color, material });
     }
   });
 }

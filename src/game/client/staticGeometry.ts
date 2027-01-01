@@ -166,15 +166,15 @@ export function embossed(material: THREE.MeshStandardNodeMaterial, name: string,
 }
 
 /** `wetness` 0..1 makes surfaces smoother; the ground also gets puddles. Glow materials are brighter than white so they bloom. */
-function materialFor(name: string, wetness: number, sky: number): THREE.Material {
+export function materialFor(name: string, wetness: number, sky: number): THREE.Material {
   if (name === 'glow') {
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
     glow.color.setScalar(3.2);
     return glow;
   }
-  if (name === 'sea') {
-    // The bay: long slow waves; far away it takes the colour of the sky at the horizon.
-    return waterMaterial({ color: 0x1f5a78, far: sky, opacity: 1, scale: 9, speed: 0.55, height: 1.0, horizon: [500, 1500] });
+  if (name === 'well') {
+    // Still water in a small basin.
+    return waterMaterial({ color: 0x1f4a58, far: sky, opacity: 1, scale: 1.3, speed: 0.06, height: 0.22 });
   }
   const matte = name === 'foliage' || name === 'backdrop' || name === 'grass';
   const dry = name === 'roof' || name === 'slate' ? 0.6 : matte ? 1 : 0.9;

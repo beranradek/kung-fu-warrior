@@ -138,7 +138,7 @@ p.decor.push(
   { shape: 'box', pos: [0, TOP + 0.045, -6], size: [G.east - G.west - 0.6, 0.03, 1.5], color: 0xcabfa6, material: 'sand' },
   { shape: 'box', pos: [0, TOP + 0.045, -6], size: [1.5, 0.03, G.south - G.north - 0.6], color: 0xcabfa6, material: 'sand' },
   { shape: 'cylinder', pos: [0, TOP + 0.4, -6], size: [1.9, 0.8, 1.9], color: GRANITE, material: 'granite' },
-  { shape: 'cylinder', pos: [0, TOP + 0.79, -6], size: [1.5, 0.05, 1.5], color: 0x1c2a33, material: 'sea' },
+  { shape: 'cylinder', pos: [0, TOP + 0.79, -6], size: [1.5, 0.05, 1.5], color: 0x1c2a33, material: 'well' },
 );
 p.blockers.push({ pos: [0, TOP + 0.5, -6], size: [1.7, 1, 1.7] }, { pos: [0, TOP + 0.5, -6], size: [1.7, 1, 1.7], yaw: 0.78 });
 for (const sx of [-1, 1]) {
@@ -202,12 +202,7 @@ torch(p, EAST - 0.6, TOP + 2.9, 0);
 torch(p, 0, TOP + 2.9, NORTH + 0.6);
 torch(p, 21, 1.6, EXIT_Z - 1.4);
 
-bay(p, SEA, 240);
-// A small island far out in the bay.
-p.decor.push(
-  { shape: 'cone', pos: [-330, SEA + 9, -120], size: [120, 24, 80], color: 0x6a7782, material: 'backdrop' },
-  { shape: 'box', pos: [-150, SEA + 0.05, -30], size: [220, 0.04, 260], color: 0x4f6f84, material: 'sea' },
-);
+bay(p, { y: SEA, flats: 130 });
 
 /**
  * Tide Rock 4: the top of the rock. From the nave of the abbey church, steps go up to the cloister: a garden in a

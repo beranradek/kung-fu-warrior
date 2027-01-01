@@ -32,19 +32,33 @@ export class Sky {
   }
 }
 
+/** Direction in the world as a shader node (unit length). */
+type Direction = THREE.Node<'vec3'>;
+
+/** Colour of the clear sky in a direction, with the glow of the light in the air; the sea and the haze take their colour from it. */
+export function skyColor(env: EnvironmentDef, dir: Direction) {
+  const height = max(dir.y, 0);
+  const { horizon, mid, zenith } = env.sky;
+  const sky = mix(mix(color(horizon), color(mid), smoothstep(0, 0.25, height)), color(zenith), smoothstep(0.22, 0.85, height));
+  if (!env.heaven) return sky;
+  const near = max(dir.dot(sunDirection(env)), 0);
+  const light = color(env.key.color);
+  const day = env.heaven.body === 'sun';
+  return sky.add(light.mul(near.pow(6).mul(day ? 0.16 : 0.03))).add(light.mul(near.pow(90).mul(day ? 0.5 : 0.22)));
+}
+
+const sunDirection = (env: EnvironmentDef) => uniform(new THREE.Vector3(...env.key.pos).normalize());
+
 function createDome(env: EnvironmentDef, heaven: SkyDef | undefined): THREE.Mesh {
   const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
   const dir = normalize(positionLocal);
   const height = max(dir.y, 0);
-  const { horizon, mid, zenith } = env.sky;
-  let sky = mix(mix(color(horizon), color(mid), smoothstep(0, 0.25, height)), color(zenith), smoothstep(0.22, 0.85, height));
+  let sky = skyColor(env, dir);
   if (heaven) {
-    const sun = uniform(new THREE.Vector3(...env.key.pos).normalize());
+    const sun = sunDirection(env);
     const near = max(dir.dot(sun), 0);
     const light = color(env.key.color);
     const day = heaven.body === 'sun';
-    // Glow of the light in the air around the body.
-    sky = sky.add(light.mul(near.pow(6).mul(day ? 0.16 : 0.03))).add(light.mul(near.pow(90).mul(day ? 0.5 : 0.22)));
     const disc = day ? smoothstep(0.9993, 0.9996, near) : smoothstep(0.99925, 0.9994, near);
     // Dark areas on the moon.
     const spots = texture(noiseTexture(), dir.xy.mul(9)).r;
@@ -107,7 +121,7 @@ const BIRD: [number, number, number][] = [
 ];
 
 /** Flock that flies in wide circles. All birds are one mesh; the wings beat and rest in turn. */
-class Birds {
+export class Birds {
   readonly object: THREE.Mesh;
   private readonly def: NonNullable<SkyDef['birds']>;
   private readonly position: THREE.BufferAttribute;
