@@ -17,14 +17,17 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-_Nothing in progress._
+- [ ] [WIP 0%] Wooden things break into their real parts: damage by steps, splinters, staves, planks, hoops
+- [ ] [WIP 0%] Weapons are earned: bare hands at the start, katana, nunchaku and staff from the first armed fighters
+- [ ] [WIP 0%] Better kicks, mainly in first person: full leg and foot, chamber, hit, pull back, weight, own look for each kind
+- [ ] [WIP 0%] Nicer view of the sea: waves, foam, depth, coast, islands, ships, gulls
 
 ## Next: Characters and assets
 
 - [ ] [BACKLOG 0%] Trim Meshy clips to the game timing in a build step (now done with playback speed and start offset)
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
 - [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
-- [ ] [BACKLOG 0%] Sleeve of the first-person view as cloth (now a rigid tube); first-person view of the low sweep (the leg is below the view)
+- [ ] [BACKLOG 0%] First-person view of the low sweep (the leg is below the view)
 - [ ] [BACKLOG 0%] Thrust attack (the Meshy thrust clip holds the blade up); mirrored backward run for the back-left direction
 
 ## Next: Visual quality (target: dense, detailed night scene with reflections)

@@ -62,8 +62,8 @@ export const HAND_POSES = {
   },
   /** Closed fist of an empty hand: the fingertips are in the palm, the thumb lies on the fingers. */
   fist: {
-    fingers: [[1.38, 1.72, 1.1, 0], [1.42, 1.74, 1.1, 0], [1.44, 1.74, 1.1, 0], [1.46, 1.7, 1.05, 0]],
-    thumb: [[0.72, 0.12, 0.75], [0.5, 0, 0], [0.62, 0, 0]],
+    fingers: [[1.45, 2.2, 1.2, 0.04], [1.46, 2.15, 1.2, 0], [1.48, 2.1, 1.1, 0], [1.5, 2.05, 1.05, 0]],
+    thumb: [[0.62, 0.45, 0.8], [0.8, 0, 0], [0.45, 0, 0]],
   },
 } satisfies Record<string, HandPose>;
 

@@ -364,7 +364,7 @@ export class HeroView {
 
     // The model has hands without finger bones. Hands with fingers take their place and hold the weapons.
     this.root.updateMatrixWorld(true);
-    const fitted = fitHands(this.root, { model: heroHand });
+    const fitted = fitHands(this.root, { model: heroHand, forearm: true });
     const rightHand = fitted.right;
     this.rightHand = rightHand;
     const katana = createKatana().group;
@@ -764,12 +764,20 @@ export class HeroView {
       turns.used = false;
     }
     this.blend.apply(this.pending);
+    this.aimForearm(this.rightArm, this.rightHand);
+    this.aimForearm(this.leftArm, this.leftHand);
     if (sticks) {
       if (!this.nunchaku.loose.parent && root.parent) root.parent.add(this.nunchaku.loose);
       root.updateMatrixWorld(true);
       this.nunchaku.step(this.pending, DOWN, (side > 0 ? this.leftArm : this.rightArm).grip, both);
     }
     this.pending = 0;
+  }
+
+  /** The wrap of the forearm goes from the hand to the elbow, inside the sleeve. */
+  private aimForearm(arm: ArmBones, hand: Hand): void {
+    hand.root.updateWorldMatrix(true, false);
+    hand.aimArm(hand.root.worldToLocal(arm.fore.getWorldPosition(this.v1)));
   }
 
   /** Moves the hands on the wrists away from the middle of the handle (`heroHold`). The arms and the weapons stay as they are. */

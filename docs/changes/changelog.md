@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2027-01-01
 
+- [x] [DONE 100%] Hands, part 2: the wrap of the hero goes into the sleeve in one piece, a sleeve that bends in first person, enemy fist
+  without a hole ([plan](completed/2027-01-01-hero-hands/plan.md))
 - [x] [DONE 100%] The hero has the hand of MPFB2 in both views: new grips for all weapons, skin tone of the face, skinned wrap on the
   forearm; enemies: closed fist and skin tone ([plan](completed/2027-01-01-hero-hands/plan.md))
 - [x] [DONE 100%] The three villagers have the hands of MPFB2 in the game; skin tone and size fit the person, no line at the wrist

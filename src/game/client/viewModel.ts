@@ -14,6 +14,7 @@ import type { HandSide } from './nunchakuHands.ts';
 import { addPoint } from './poseTrack.ts';
 import type { PointSet } from './poseTrack.ts';
 import { isCut, isKick, STRIKE_SECONDS, strikeBlend } from './strikes.ts';
+import { Sleeve } from './sleeve.ts';
 import { createWeapon } from './weapons.ts';
 
 /** Speed of the change into a block and out of it, per second, and the time of the shake when a strike lands on it. */
@@ -38,7 +39,6 @@ export const WEAPON_TIP: Triple = [0, 0, -0.7];
 /** Size of the star in the hand relative to the flying star (the flying one is larger, so that the player can see it). */
 const HAND_STAR_SCALE = 0.6;
 
-const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 const ONE = new THREE.Vector3(1, 1, 1);
 const SLEEVE = 0x1d2433;
@@ -194,6 +194,8 @@ const SWAP_DROP = 0.12;
 const SWAP_HIDDEN = 0.97;
 /** Time of the change from a strike into a block that stops it. */
 const STOP_BLEND = 0.1;
+/** Place of the right shoulder in camera space: below and behind the picture. */
+const SHOULDER: Triple = [0.2, -0.36, 0.2];
 /** Direction from the wrist to the elbow in camera space, for a hand at rest and for the elbow strike. */
 const ELBOW_REST: Triple = [0.3, -0.62, 0.72];
 const ELBOW_STRIKE: Triple = [0.85, -0.05, -0.35];
@@ -386,17 +388,6 @@ function createBladeBloodTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-/** Sleeve of the forearm. The wrist is the origin and the elbow is along -Y; the cloth between the two belongs to the hand. */
-function createSleeve(material: THREE.Material): THREE.Group {
-  const arm = new THREE.Group();
-  arm.add(mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.54, 16), material, 0, -0.4, 0));
-  const cuff = mesh(new THREE.TorusGeometry(0.05, 0.007, 6, 18), material, 0, -0.134, 0);
-  cuff.rotation.x = Math.PI / 2;
-  arm.add(cuff);
-  bake(arm);
-  return arm;
-}
-
 /** Katana model with its blood layer. The guard is at the origin, the blade goes along -Z, the grip along +Z. */
 export interface Katana {
   group: THREE.Group;
@@ -477,10 +468,10 @@ export class ViewModel {
   private readonly right = new THREE.Group();
   private readonly left = new THREE.Group();
   private readonly star: THREE.Mesh;
-  private readonly rightHand = new Hand(1, heroHand(1, true));
-  private readonly leftHand = new Hand(-1, heroHand(-1, true));
-  private readonly rightSleeve: THREE.Group;
-  private readonly leftSleeve: THREE.Group;
+  private readonly rightHand = new Hand(1, heroHand(1));
+  private readonly leftHand = new Hand(-1, heroHand(-1));
+  private readonly rightSleeve: Sleeve;
+  private readonly leftSleeve: Sleeve;
   /** Place of the right wrist in the frame of the katana. */
   private readonly wristAtKatana = new THREE.Vector3();
   private readonly bladeBlood: THREE.MeshStandardMaterial;
@@ -553,7 +544,7 @@ export class ViewModel {
 
   constructor(shurikenGeometry: THREE.BufferGeometry, shurikenMaterial: THREE.Material, motion: PlayerMotion) {
     this.motion = motion;
-    const sleeve = new THREE.MeshStandardMaterial({ color: SLEEVE, roughness: 0.95 });
+    const sleeve = new THREE.MeshStandardMaterial({ color: SLEEVE, roughness: 0.95, vertexColors: true, side: THREE.DoubleSide });
 
     const katana = createKatana();
     this.katana = katana.group;
@@ -564,19 +555,19 @@ export class ViewModel {
     const wrist = new THREE.Matrix4().compose(KATANA_IN_HAND.position, KATANA_IN_HAND.quaternion, ONE).invert();
     wrist.decompose(this.rightHand.root.position, this.rightHand.root.quaternion, this.rightHand.root.scale);
     this.wristAtKatana.copy(this.rightHand.root.position);
-    this.rightSleeve = createSleeve(sleeve);
+    this.rightSleeve = new Sleeve(sleeve, new THREE.Vector3(...SHOULDER), 1);
     this.staff.visible = false;
-    this.right.add(katana.group, this.nunchaku.held, this.staff, this.rightHand.root, this.rightSleeve);
+    this.right.add(katana.group, this.nunchaku.held, this.staff, this.rightHand.root);
 
     // `left` is the frame of the left hand: wrist at the origin, fingers along -Z.
     this.star = mesh(shurikenGeometry, shurikenMaterial);
     this.star.position.copy(STAR_IN_HAND.position);
     this.star.quaternion.copy(STAR_IN_HAND.quaternion);
     this.star.scale.setScalar(HAND_STAR_SCALE);
-    this.leftSleeve = createSleeve(sleeve);
+    this.leftSleeve = new Sleeve(sleeve, new THREE.Vector3(-SHOULDER[0], SHOULDER[1], SHOULDER[2]), 2);
     this.leftGrip.position.copy(KATANA_IN_LEFT_HAND.position);
     this.leftGrip.quaternion.copy(KATANA_IN_LEFT_HAND.quaternion);
-    this.left.add(this.leftHand.root, this.star, this.leftSleeve, this.leftGrip);
+    this.left.add(this.leftHand.root, this.star, this.leftGrip);
 
     // Light streak behind the blade during the cut.
     const trailGeometry = new THREE.BufferGeometry();
@@ -596,7 +587,7 @@ export class ViewModel {
     this.trail.frustumCulled = false;
     this.trail.visible = false;
 
-    this.root.add(this.right, this.left, this.trail, this.nunchaku.loose);
+    this.root.add(this.right, this.left, this.rightSleeve.mesh, this.leftSleeve.mesh, this.trail, this.nunchaku.loose);
     this.blend = new PoseBlend([this.right, this.left, ...this.rightHand.fingers, ...this.leftHand.fingers]);
     this.nunchaku.setVisible(false);
     this.root.traverse((o) => {
@@ -879,14 +870,13 @@ export class ViewModel {
     this.blend.apply(this.pending);
     // The forearm always goes from the wrist toward the player's right elbow (down, right, back in camera space),
     // whatever the weapon rotation is. This keeps the arm believable during the swing.
+    this.root.getWorldQuaternion(this.scratchQuat).invert();
+    this.gravity.set(0, -1, 0).applyQuaternion(this.scratchQuat);
     this.elbowDir.set(...ELBOW_REST).lerp(this.scratchDir.set(...ELBOW_STRIKE), fists ? this.elbowLead : 0);
     this.aimForearm(this.rightSleeve, this.rightHand, this.right, this.elbowDir);
     this.aimForearm(this.leftSleeve, this.leftHand, this.left, this.elbowDir.set(-ELBOW_REST[0], ELBOW_REST[1], ELBOW_REST[2]));
     if (sticks) {
-      this.root.getWorldQuaternion(this.scratchQuat).invert();
-      this.nunchaku.step(
-        this.pending, this.gravity.set(0, -1, 0).applyQuaternion(this.scratchQuat), leftHolds ? this.right : this.leftGrip, both,
-      );
+      this.nunchaku.step(this.pending, this.gravity, leftHolds ? this.right : this.leftGrip, both);
     }
     this.pending = 0;
   }
@@ -1155,15 +1145,14 @@ export class ViewModel {
   private makeRoom(room: number): void {
     const right = this.rightHand.root;
     right.position.copy(this.scratchDir.set(0, room, 0).applyQuaternion(right.quaternion)).add(this.wristAtKatana);
-    this.rightSleeve.position.copy(right.position);
     this.leftHand.root.position.set(0, room, 0);
-    this.leftSleeve.position.set(0, room, 0);
   }
 
   /** Turns a forearm so that it goes from the wrist toward the elbow. `elbow` is that direction in camera space. */
-  private aimForearm(sleeve: THREE.Group, hand: Hand, parent: THREE.Group, elbow: THREE.Vector3): void {
+  private aimForearm(sleeve: Sleeve, hand: Hand, parent: THREE.Group, elbow: THREE.Vector3): void {
+    this.scratchDir.copy(hand.root.position).applyQuaternion(parent.quaternion).add(parent.position);
+    sleeve.update(this.scratchDir, elbow, this.gravity, this.pending);
     this.scratchDir.copy(elbow).normalize().applyQuaternion(this.scratchQuat.copy(parent.quaternion).invert());
-    sleeve.quaternion.setFromUnitVectors(DOWN, this.scratchDir);
     hand.aimArm(this.scratchDir.applyQuaternion(this.scratchQuat.copy(hand.root.quaternion).invert()));
   }
 }

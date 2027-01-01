@@ -141,9 +141,9 @@ export async function loadHeroHand(): Promise<void> {
   }
 }
 
-/** The model of a hand for `Hand`. `arm` adds the wrap of the forearm: the first person has no other arm. */
-export function heroHand(side: 1 | -1, arm = false): HandModel {
+/** The model of a hand with the wrap of its forearm, for `Hand`. */
+export function heroHand(side: 1 | -1): HandModel {
   const model = models.get(side);
   if (!model) throw new Error('The hands of the hero are not loaded');
-  return arm ? model : { ...model, arm: undefined };
+  return model;
 }

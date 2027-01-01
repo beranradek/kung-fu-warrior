@@ -175,7 +175,8 @@ flowchart LR
   `enemyGear` (same file). Strikes of the player: `StrikeKind` (sim), `STRIKES` in `heroView.ts`, poses in `viewModel.ts`.
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
   (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` with the model `heroHand` (`heroHand.ts`:
-  finger poses `HERO_POSES`, distance of the palm from a handle `heroHold`; enemies: `codeHand` and `HAND_POSES` in `hand.ts`) and
+  finger poses `HERO_POSES`, distance of the palm from a handle `heroHold`; sleeve in first person: `sleeve.ts`;
+  enemies: `codeHand` and `HAND_POSES` in `hand.ts`) and
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
 - Each change of a pose goes through `PoseBlend` (`src/engine/view/poseBlend.ts`): `restore`, write the pose, `apply(dt)`; `start(seconds)`
   at a change. Never set a new clip or pose without it. After a new move run `npm run game -- smooth`.
