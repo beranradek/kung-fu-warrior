@@ -17,7 +17,6 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 
 ## In progress
 
-- [ ] [WIP 0%] Better kicks, mainly in first person: full leg and foot, chamber, hit, pull back, weight, own look for each kind
 - [ ] [WIP 0%] Nicer view of the sea: waves, foam, depth, coast, islands, ships, gulls
 
 ## Next: Characters and assets
@@ -25,7 +24,6 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Trim Meshy clips to the game timing in a build step (now done with playback speed and start offset)
 - [ ] [BACKLOG 0%] Asset pipeline: KTX2 textures (needs KTX-Software), gltf-validator, automatic rig checks
 - [ ] [BACKLOG 0%] Raw asset storage: choose the backup target and run `npm run backup -- push <dir>` (script is ready, not run)
-- [ ] [BACKLOG 0%] First-person view of the low sweep (the leg is below the view)
 - [ ] [BACKLOG 0%] Thrust attack (the Meshy thrust clip holds the blade up); mirrored backward run for the back-left direction
 
 ## Next: Visual quality (target: dense, detailed night scene with reflections)
@@ -46,11 +44,11 @@ here. Only a medium or larger finding (security, wrong behavior, a design decisi
 - [ ] [BACKLOG 0%] Tide Rock detail: lower rooms of the abbey (crypt of the big pillars, great wheel, knights' hall) as a level
   between `cloister` and `ramparts`; arches and vaults as models; walk and stair clips made for stairs (the Meshy clips
   `Climb_Stairs` and `Fast_Stair_Climb` are in `assets-raw/meshy/*-stairs`, not used: arms and knee lift do not fit)
-- [ ] [BACKLOG 0%] First-person body (`PlayerBody`) with feet on steps; turned landings for stairs in `path()` (now only straight)
-- [ ] [BACKLOG 0%] More kung-fu moves from the research: whirlwind kick, cancel windows, hit stop
-- [ ] [BACKLOG 0%] Weapons: own nunchaku clips for the hero (now parts of sword combos), nunchaku in the first-person body shadow
+- [ ] [BACKLOG 0%] Turned landings for stairs in `path()` (now only straight)
+- [ ] [BACKLOG 0%] More kung-fu moves from the research: whirlwind kick, cancel windows
+- [ ] [BACKLOG 0%] Weapons: own nunchaku clips for the hero (now parts of sword combos)
 - [ ] [BACKLOG 0%] Staff detail: own staff clips (Meshy has none; now axe, hammer and thrust clips with the left hand on the
-  staff by IK - it lets go when the staff is far from the body), staff in the first-person body shadow, bot that uses the staff
+  staff by IK - it lets go when the staff is far from the body), bot that uses the staff
 - [ ] [BACKLOG 0%] Level change without a page load; save of the reached level; gamepad
 - [ ] [BACKLOG 0%] Guns (hitscan + projectile), ammo and pickups
 - [ ] [BACKLOG 0%] Navmesh (recast-navigation) and enemy path following

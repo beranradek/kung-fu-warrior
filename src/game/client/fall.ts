@@ -18,7 +18,10 @@ const SINK_DEPTH = 0.12;
 /** The last strike that a person took: its direction over the ground, its height, and the push of the simulation. */
 export interface LastHit { dx: number; dz: number; height: number }
 
-/** Fall of a dead person: the start of the death clip, then a body without muscles. The weapon falls out of the hand. */
+/**
+ * Fall of a dead person: the start of the death clip, then a body without muscles. The weapon falls out of the hand.
+ * `low`: the person lay on the ground (with the body that fell there) or was on the way up.
+ */
 export class Fall {
   private readonly ragdoll: Ragdoll;
   private readonly hit: LastHit;
@@ -29,16 +32,21 @@ export class Fall {
   /** Gets the place of the hips near the ground. False = there is no ground below them. */
   private readonly onLand: (place: THREE.Vector3) => boolean;
   private rod: LooseRod | undefined;
+  /** Time of the death clip before the fall. A person on the ground has none. */
+  private readonly clipSeconds: number;
   private time = 0;
   private sunk = 0;
   private landed = false;
+  private released = false;
   private readonly place = new THREE.Vector3();
 
   constructor(
     root: THREE.Object3D, rig: RigBones, height: number, hit: LastHit, knock: number, weapon: THREE.Object3D | undefined,
     scene: THREE.Object3D, onRelease: () => void, onLand: (place: THREE.Vector3) => boolean,
+    low?: { ragdoll?: Ragdoll },
   ) {
-    this.ragdoll = new Ragdoll(root, rig, height);
+    this.ragdoll = low?.ragdoll ?? new Ragdoll(root, rig, height);
+    this.clipSeconds = low ? 0 : CLIP_SECONDS;
     this.hit = hit;
     this.knock = knock;
     this.weapon = weapon;
@@ -49,7 +57,7 @@ export class Fall {
 
   /** True when the death clip does not move the body any more. */
   get limp(): boolean {
-    return this.ragdoll.released;
+    return this.ragdoll.released || this.clipSeconds === 0;
   }
 
   /** Keeps the ground tidy. */
@@ -65,18 +73,20 @@ export class Fall {
   /** `floor` is the height where the person stood. */
   advance(dt: number, cast: Cast, floor: number): void {
     this.time += dt;
-    if (!this.ragdoll.released) {
-      if (this.time < CLIP_SECONDS) return;
+    if (!this.released) {
+      if (this.time < this.clipSeconds) return;
+      this.released = true;
       const { dx, dz, height } = this.hit;
       const speed = PUSH + this.knock * PUSH_OF_KNOCK;
       const push = new THREE.Vector3(dx * speed, 0.3 + this.knock * LIFT_OF_KNOCK, dz * speed);
-      this.ragdoll.release(this.time, push, height);
+      if (this.ragdoll.released) this.ragdoll.push(push, height);
+      else this.ragdoll.release(this.time, push, height);
       if (this.weapon?.visible) this.rod = new LooseRod(this.weapon, this.scene, push.multiplyScalar(0.6));
       this.onRelease();
     }
     this.ragdoll.advance(dt, cast);
     this.rod?.advance(dt, cast);
-    if (this.rod && this.time > CLIP_SECONDS + LIES) this.sink(dt);
+    if (this.rod && this.time > this.clipSeconds + LIES) this.sink(dt);
     if (this.landed) return;
     this.ragdoll.centre(this.place);
     if (this.ragdoll.resting || this.place.y < floor + DOWN) this.landed = this.onLand(this.place) || this.ragdoll.resting;

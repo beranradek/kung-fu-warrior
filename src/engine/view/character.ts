@@ -8,7 +8,7 @@ import { Footing } from './footing.ts';
 import type { FootingInput } from './footing.ts';
 import { createHumanoid, createHumanoidClips } from './humanoid.ts';
 import { animatedObjects, closeLoop, PoseBlend } from './poseBlend.ts';
-import { findBone } from './rig.ts';
+import { bendChain, findBone } from './rig.ts';
 import type { HumanoidPalette } from './humanoid.ts';
 
 /** Clip names that game code can ask for. Each character maps them to its own clips. */
@@ -22,6 +22,7 @@ export type ClipName =
   | 'swing1' | 'swing2' | 'swingSpin'
   | 'staffGuard' | 'staffSwing' | 'staffSlam' | 'staffThrust'
   | 'cleave' | 'whirl' | 'rise'
+  | 'upBack' | 'upFront' | 'upSide'
   | 'talk' | 'cower';
 
 /**
@@ -201,6 +202,8 @@ function attachProp(root: THREE.Object3D, prop: BoneProp, materials: Map<number,
   bone.add(mesh);
 }
 
+/** Time from a strike to the largest bend of the back, in seconds. */
+const FLINCH_PEAK = 0.085;
 const MAX_LOOK_YAW = 1.1;
 const MAX_LOOK_PITCH = 0.45;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -258,7 +261,7 @@ export function measureGroundSpeed(template: CharacterTemplate, clipName: ClipNa
 
 export const ONE_SHOT: ReadonlySet<ClipName> = new Set([
   'attack', 'attack2', 'attack3', 'attack4', 'attack5', 'throw', 'jump', 'hit', 'death', 'block', 'block2', 'block3', 'blockLow',
-  'dodge', 'dodge2', 'duck', 'duck2', 'taunt', 'bow',
+  'dodge', 'dodge2', 'duck', 'duck2', 'taunt', 'bow', 'upBack', 'upFront', 'upSide',
 ]);
 
 /** Plays named clips on one character instance. Each change of the clip is smooth, also in the middle of an earlier one. */
@@ -283,6 +286,12 @@ export class Animator {
    */
   private readonly touched: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
   private hips: THREE.Object3D | undefined;
+  private readonly spine: THREE.Object3D[] = [];
+  /** Bend of the back from a strike: axis in the world, largest angle, time since the strike, and time in which nothing moves. */
+  private readonly flinchAxis = new THREE.Vector3(1, 0, 0);
+  private flinchBend = 0;
+  private flinchTime = 0;
+  private held = 0;
   private readonly hipsPos = new THREE.Vector3();
   /** Speed of the walk and run clips against their normal speed: lower on a way uphill. */
   pace = 1;
@@ -297,9 +306,10 @@ export class Animator {
       const legs = rig.legs.map(([thigh, shin, foot]) => ({ thigh: bone(thigh), shin: bone(shin), foot: bone(foot) }));
       // The model is in its rest pose here.
       this.hips = bone(rig.hips);
-      this.footing = new Footing(this.root, this.hips, legs, rig.spine.map(bone));
+      this.spine.push(...rig.spine.map(bone));
+      this.footing = new Footing(this.root, this.hips, legs, this.spine);
       this.hipsPos.copy(this.hips.position);
-      for (const b of [this.hips, ...rig.spine.map(bone), ...legs.flatMap((l) => [l.thigh, l.shin, l.foot])]) {
+      for (const b of [this.hips, ...this.spine, ...legs.flatMap((l) => [l.thigh, l.shin, l.foot])]) {
         this.touched.push({ bone: b, q: b.quaternion.clone() });
       }
     }
@@ -354,17 +364,56 @@ export class Animator {
     this.current = name;
   }
 
+  /**
+   * A strike takes the back along with it: it bends by `bend` radians toward (`x`, `z`) in the world and comes back.
+   * For `hold` seconds after the strike the body stands still.
+   */
+  flinch(x: number, z: number, bend: number, hold = 0): void {
+    this.held = hold;
+    if (Math.hypot(x, z) < 1e-4) return;
+    this.flinchAxis.set(z, 0, -x).normalize();
+    this.flinchBend = bend;
+    this.flinchTime = 0;
+  }
+
+  /**
+   * Starts a clip from the pose that the bones have now, whoever wrote it (`Ragdoll`). In `update` the body goes from this pose
+   * into the clip in `seconds`.
+   */
+  playFromPose(name: ClipName, seconds: number): void {
+    this.blend.capture();
+    this.play(name, 0, true);
+    // The caller puts the model where the pose is: no turn of the last clip on top of it.
+    this.yawNow = this.tuning[name]?.yaw ?? 0;
+    // The pose has the turn of the head already; a bend of the back from before the fall is over.
+    this.lookWeight = 0;
+    this.flinchBend = 0;
+    this.held = 0;
+    this.blend.start(seconds);
+  }
+
   /** Turn of the model for the active clip (`ClipTuning.yaw`), smoothed. Add it to the yaw of the character. */
   get yaw(): number {
     return this.yawNow;
   }
 
-  update(dt: number): void {
+  update(seconds: number): void {
+    const dt = Math.max(0, seconds - this.held);
+    this.held = Math.max(0, this.held - seconds);
     const wanted = this.current ? (this.tuning[this.current]?.yaw ?? 0) : 0;
     this.yawNow += (wanted - this.yawNow) * Math.min(1, dt * 10);
     this.blend.restore();
     this.mixer.update(dt * this.rate * (this.current === 'walk' || this.current === 'run' ? this.pace : 1));
     this.blend.apply(dt);
+    if (this.flinchBend !== 0) {
+      this.flinchTime += dt;
+      const t = this.flinchTime / FLINCH_PEAK;
+      // Out quickly, back slowly; it starts and ends without a jump.
+      const k = t * t * Math.exp(2 - 2 * t);
+      if (t > 7) this.flinchBend = 0;
+      this.root.updateMatrixWorld(true);
+      bendChain(this.spine, this.flinchAxis, this.flinchBend * k);
+    }
     for (const t of this.touched) t.q.copy(t.bone.quaternion);
     if (this.hips) this.hipsPos.copy(this.hips.position);
     this.applyLook(dt);

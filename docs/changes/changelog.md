@@ -11,6 +11,8 @@ The date is the day the issue was closed (moved here from the backlog).
 
 ## 2027-01-01
 
+- [x] [DONE 100%] Better kicks in both views (real legs of the hero in first person, own look and weight of each kind), and a leg sweep
+  that throws enemies down; they get up again ([plan](completed/2027-01-01-kicks-and-sweep/plan.md))
 - [x] [DONE 100%] Weapons are earned: bare hands at the start, katana, nunchaku and staff from the first armed fighters; new enemies
   recruit, swordsman and chainman; enemies do not strike through posts and walls ([plan](completed/2027-01-01-earned-weapons/plan.md))
 - [x] [DONE 100%] Wooden things break into their real parts (staves, hoops, boards, legs) by the direction, force and weapon of the strike;

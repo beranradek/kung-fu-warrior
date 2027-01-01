@@ -14,8 +14,8 @@ import { dedup, mergeDocuments, meshopt, prune, resample, textureCompress } from
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { parseBvh, retarget } from './mocap.ts';
-import type { MotionOptions, Rig } from './mocap.ts';
+import { CMU_SKELETON, parseBvh, retarget } from './mocap.ts';
+import type { Bvh, MotionOptions, Rig } from './mocap.ts';
 import { islandMask, surfaceMaps } from './surface.ts';
 import type { SurfaceOptions } from './surface.ts';
 
@@ -47,7 +47,21 @@ const MOCAP = {
   Mocap_Victory: { file: 'D9_Victory1', from: 0.3, to: 4.3 },
   Mocap_Bow: { file: 'D7_WalkToBow', from: 2.9, to: 5.9 },
   Mocap_Footwork: { file: 'E8_Bounce', from: 3.7, to: 5.75, loop: 0.35, turn: 50 },
-} satisfies Record<string, MotionOptions & { file: string }>;
+  Mocap_Front_Kick: { file: 'G2_FrontKick', from: 0.3, to: 1.25, aim: { joint: 'RightFoot', time: 0.43 } },
+  Mocap_Roundhouse: { file: 'G9_RoundhouseRight', from: 0, to: 1.15, aim: { joint: 'RightFoot', time: 0.43 } },
+  // A low kick out of a long form, with the hands on the ground. The turn on the standing foot makes a sweep of it.
+  Mocap_Sweep: {
+    file: 'Extended_3', from: 22.8, to: 24, aim: { joint: 'LeftFoot', time: 0.3 }, shift: -0.25,
+    spin: { joint: 'RightFoot', from: 0, to: 0.95, degrees: -360 },
+  },
+  // Get up from the ground. These files are from CMU (`cmu`).
+  Mocap_Up_Back: { file: '140_08', from: 2, to: 5.1, toEnd: true, cmu: true },
+  Mocap_Up_Front: { file: '139_16', from: 1.4, to: 3.7, toEnd: true, cmu: true },
+  Mocap_Up_Side: { file: '139_18', from: 2, to: 4.7, toEnd: true, cmu: true },
+} satisfies Record<string, MotionOptions & { file: string; cmu?: boolean }>;
+
+/** Get up from the back, the front and the side: for all fighters that a leg sweep throws down. */
+const UP = ['Mocap_Up_Back', 'Mocap_Up_Front', 'Mocap_Up_Side'] as const;
 
 interface AssetEntry {
   /** Path below `assets-raw/`. */
@@ -100,7 +114,7 @@ export const ASSETS: Record<string, AssetEntry> = {
   guard: {
     source: 'meshy/guard/anim.glb', target: 'characters/guard.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
     extraClips: ['meshy/guard-moves/anim.glb'], inPlace: ['Hit_Reaction'],
-    mocap: ['Mocap_Look_Around', 'Mocap_Victory', 'Mocap_Push_Kick', 'Mocap_Footwork', 'Mocap_Taunt'],
+    mocap: ['Mocap_Look_Around', 'Mocap_Victory', 'Mocap_Push_Kick', 'Mocap_Footwork', 'Mocap_Taunt', ...UP],
     // The recruit (fists) and the swordsman have the same model.
     borrowedClips: ['meshy/brawler/anim.glb', 'meshy/hero/anim.glb'],
     clips: ['Idle', 'Casual_Walk', 'Run_02', 'Attack', 'Hit_Reaction', 'dying_backwards', 'Reaping_Swing',
@@ -109,7 +123,8 @@ export const ASSETS: Record<string, AssetEntry> = {
   ninja: {
     source: 'meshy/ninja/anim.glb', target: 'characters/ninja.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
     inPlace: ['Sneaky_Walk', 'Roundhouse_Kick'],
-    mocap: ['Mocap_Dodge', 'Mocap_Dodge_Right', 'Mocap_Duck', 'Mocap_Duck_Right', 'Mocap_Back_Kick', 'Mocap_Look_Around', 'Mocap_Taunt_2'],
+    mocap: ['Mocap_Dodge', 'Mocap_Dodge_Right', 'Mocap_Duck', 'Mocap_Duck_Right', 'Mocap_Back_Kick', 'Mocap_Look_Around', 'Mocap_Taunt_2',
+      ...UP],
   },
   brute: {
     source: 'meshy/brute/anim.glb', target: 'characters/brute.glb', textureSize: 1024, textureQuality: 82,
@@ -118,7 +133,7 @@ export const ASSETS: Record<string, AssetEntry> = {
   brawler: {
     source: 'meshy/brawler/anim.glb', target: 'characters/brawler.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
     mocap: ['Mocap_Push_Kick', 'Mocap_Block', 'Mocap_Footwork', 'Mocap_Block_Left', 'Mocap_Block_Right', 'Mocap_Block_Low',
-      'Mocap_Axe_Kick', 'Mocap_Look_Around', 'Mocap_Taunt'],
+      'Mocap_Axe_Kick', 'Mocap_Look_Around', 'Mocap_Taunt', ...UP],
     // The chainman (nunchaku) has the same model.
     borrowedClips: ['meshy/hero-nunchaku/anim.glb'],
     clips: ['Combat_Stance', 'Walk_Fight_Forward', 'Run_02', 'Left_Hook_from_Guard', 'Right_Uppercut_from_Guard', 'Face_Punch_Reaction_1',
@@ -127,18 +142,19 @@ export const ASSETS: Record<string, AssetEntry> = {
   },
   archer: {
     source: 'meshy/archer/anim.glb', target: 'characters/archer.glb', textureSize: 1024, textureQuality: 82, surface: { outfit: 'cloth' },
+    mocap: [...UP],
   },
   hero: {
     source: 'meshy/hero-elder/rig.glb', target: 'characters/hero.glb', textureSize: 1024, textureQuality: 86, surface: { outfit: 'cloth' },
     mocap: ['Mocap_Side_Kick', 'Mocap_Backfist', 'Mocap_Footwork', 'Mocap_Hook', 'Mocap_Uppercut', 'Mocap_Crescent', 'Mocap_Axe_Kick',
-      'Mocap_Back_Kick', 'Mocap_Block'],
+      'Mocap_Back_Kick', 'Mocap_Block', 'Mocap_Front_Kick', 'Mocap_Roundhouse', 'Mocap_Sweep'],
     borrowedClips: ['meshy/hero/anim.glb', 'meshy/hero-moves/anim.glb', 'meshy/hero-kungfu/anim.glb', 'meshy/hero-nunchaku/anim.glb',
       'meshy/hero-staff/anim.glb'],
     clips: [
       'Combat_Stance', 'Run_02', 'BackRight_Run', 'Cautious_Crouch_Walk_Forward', 'Regular_Jump', 'Right_Hand_Sword_Slash',
       'Charged_Slash', 'Charged_Upward_Slash', 'Weapon_Combo_2', 'Hit_Reaction', 'dying_backwards',
       'Left_Jab_from_Guard', 'Right_Jab_from_Guard', 'Elbow_Strike', 'Punch_Forward_with_Both_Fists',
-      'Boxing_Guard_Right_Straight_Kick', 'Roundhouse_Kick', 'Leg_Sweep', 'High_Kick', 'Lunge_Spin_Kick', 'Kung_Fu_Punch',
+      'Lunge_Spin_Kick', 'Kung_Fu_Punch',
       'Double_Blade_Spin', 'Double_Combo_Attack', 'Triple_Combo_Attack',
       'Reaping_Swing', 'Heavy_Hammer_Swing', 'Two_Handed_Parry', 'Thrust_Slash',
       'Attack', 'Axe_Spin_Attack', 'Weapon_Combo',
@@ -277,6 +293,12 @@ function addClips(doc: Document, extra: Document, borrowed = false): void {
   for (const other of others) other.dispose();
 }
 
+/** The same motion with 30 pictures per second, as in the other files. */
+function thirty(bvh: Bvh): Bvh {
+  const step = Math.max(1, Math.round(1 / 30 / bvh.frameTime));
+  return { ...bvh, frameTime: bvh.frameTime * step, frames: bvh.frames.filter((_, i) => i % step === 0) };
+}
+
 /** Adds clips from motion capture to the rig of `doc`. */
 function addMocap(doc: Document, names: (keyof typeof MOCAP)[]): void {
   const root = doc.getRoot();
@@ -302,8 +324,9 @@ function addMocap(doc: Document, names: (keyof typeof MOCAP)[]): void {
   const read = (file: string) => parseBvh(readFileSync(join(ROOT, 'assets-raw', `${ACCAD}${file}.bvh`), 'latin1'));
   const standing = read('A1_Stand');
   for (const name of names) {
-    const { file, ...options } = MOCAP[name];
-    const motion = retarget(read(file), standing, rig, options);
+    const { file, cmu, ...options }: MotionOptions & { file: string; cmu?: boolean } = MOCAP[name];
+    const bvh = cmu ? thirty(parseBvh(readFileSync(join(ROOT, 'assets-raw/cmu', `${file}.bvh`), 'latin1'))) : read(file);
+    const motion = cmu ? retarget(bvh, bvh, rig, options, CMU_SKELETON) : retarget(bvh, standing, rig, options);
     const animation = doc.createAnimation(name);
     const input = doc.createAccessor().setType('SCALAR').setArray(new Float32Array(motion.times)).setBuffer(buffer!);
     const add = (node: Node, path: 'rotation' | 'translation', values: number[]): void => {

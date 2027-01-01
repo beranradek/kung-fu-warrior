@@ -1,11 +1,15 @@
 import * as THREE from 'three/webgpu';
 import {
-  aimBone, animatedObjects, approach, bendChain, boneNamesBelow, cleanRootMotion, closeLoop, findBone, Footing, measureGroundSpeed,
+  aimBone, animatedObjects, approach, bendChain, bodyPart, boneNamesBelow, cleanRootMotion, closeLoop, findBone, Footing,
+  measureGroundSpeed,
   PoseBlend, rotateWorld, solveTwoBone, splitClip, SteadySlerp,
 } from '../../engine/view/index.ts';
 import type { CharacterTemplate, ClipName, GroundProbe, LegBones, RootMotionOptions } from '../../engine/view/index.ts';
+import { TICK_DT } from '../../engine/sim/index.ts';
 import { Tuning } from '../sim/index.ts';
 import type { StrikeKind, Weapon } from '../sim/index.ts';
+import { KICK_FEEL, KickOffset, kickWeight } from './kickFeel.ts';
+import { isKick } from './strikes.ts';
 import type { AttackState } from './strikes.ts';
 import type { PlayerMotion } from './playerMotion.ts';
 import { KATANA_IN_HAND, KATANA_IN_LEFT_HAND, STAR_IN_HAND } from './hand.ts';
@@ -42,14 +46,14 @@ const CLIPS = {
   backfist: { source: 'backfist', root: { horizontal: 'start', anchor: 0.15, face: true } },
   hook: { source: 'hook', root: { horizontal: 'start', anchor: 0.5, face: true } },
   uppercut: { source: 'uppercut', root: { horizontal: 'start', anchor: 0.2, face: true } },
-  kickCrescent: { source: 'kickCrescent', root: { horizontal: 'start', anchor: 0.62, face: true } },
-  kickAxe: { source: 'kickAxe', root: { horizontal: 'start', anchor: 0.7, face: true } },
-  kickBack: { source: 'kickBack', root: { horizontal: 'start', anchor: 0.6, face: true } },
-  kickSide: { source: 'kickSide', root: { horizontal: 'start', anchor: 0.25, face: true } },
-  kickFront: { source: 'kickFront', root: { horizontal: 'start', anchor: 0.48, face: true } },
-  kickRound: { source: 'kickRound', root: { horizontal: 'start', anchor: 1.18, face: true } },
-  kickSweep: { source: 'kickSweep', root: { horizontal: 'start', anchor: 0.42, face: true } },
-  kickFly: { source: 'kickFly', root: { horizontal: 'start', anchor: 1.02, face: true } },
+  kickCrescent: { source: 'kickCrescent', root: { horizontal: 'start', anchor: 0.5, face: true } },
+  kickAxe: { source: 'kickAxe', root: { horizontal: 'start', anchor: 0.58, face: true } },
+  kickBack: { source: 'kickBack', root: { horizontal: 'start', anchor: 0.5, face: true } },
+  kickSide: { source: 'kickSide', root: { horizontal: 'start', anchor: 0.2, face: true } },
+  kickFront: { source: 'kickFront', root: { horizontal: 'start', anchor: 0.12, face: true } },
+  kickRound: { source: 'kickRound', root: { horizontal: 'start', anchor: 0.04, face: true } },
+  kickSweep: { source: 'kickSweep', root: { horizontal: 'start', anchor: 0.04, face: true } },
+  kickFly: { source: 'kickFly', root: { horizontal: 'start', anchor: 0.92, face: true } },
   swingHigh: { source: 'swing1', root: { horizontal: 'start', anchor: 1.48, face: true } },
   swingAcross: { source: 'swing1', root: { horizontal: 'start', anchor: 0.46, face: true } },
   swingDown: { source: 'swing2', root: { horizontal: 'start', anchor: 2.18, face: true } },
@@ -91,6 +95,8 @@ const JUMP_FLIGHT = 0.6;
  */
 interface StrikeClip {
   clip: HeroClip;
+  /** For a kick, in place of `speed`: the moment of the hit and the last moment of the clip (seconds). */
+  path?: { hit: number; end: number };
   start: number;
   speed: number;
   hold: number;
@@ -102,6 +108,28 @@ interface StrikeClip {
    */
   aim?: { bone: string; time: number };
 }
+/** The leg stays out for this time after the hit (seconds). */
+const KICK_STOP = 0.05;
+const KICK_HIT = Tuning.kick.windup * TICK_DT;
+
+/** A kick: `start`, `hit` and `end` are moments of its clip, `seconds` is the time of the whole motion. */
+const kick = (clip: HeroClip, bone: string, start: number, hit: number, end: number, seconds = 0.52): StrikeClip =>
+  ({ clip, start, speed: 1, hold: seconds, legs: true, aim: { bone, time: hit }, path: { hit, end } });
+
+/** A kick comes from rest to the speed of its clip in this time (seconds). */
+const SOFT_START = 0.035;
+
+/** Moment of the clip at `since` seconds into the strike. */
+function clipTime(strike: StrikeClip, since: number): number {
+  const { start, speed, hold, path } = strike;
+  if (!path) return start + since * speed;
+  // It begins a little further on and slowly, so that the moment of the hit stays.
+  const seconds = since < SOFT_START ? (since * since / SOFT_START + SOFT_START) / 2 : since;
+  if (seconds < KICK_HIT) return start + (path.hit - start) * (seconds / KICK_HIT);
+  const back = clamp01((seconds - KICK_HIT - KICK_STOP) / (hold - KICK_HIT - KICK_STOP));
+  return path.hit + (path.end - path.hit) * back * back * (1.6 - 0.6 * back);
+}
+
 /**
  * Hand strikes and kicks. `start` and `speed` put the moment of the largest reach of the clip
  * (`npm run game -- asset --character hero`, field `reach`) on the hit tick of the simulation.
@@ -114,14 +142,15 @@ const STRIKES: Record<Exclude<StrikeKind, 'katana' | 'nunchaku' | 'staff'>, Stri
   backfist: { clip: 'backfist', start: 0.15, speed: 1.7, hold: 0.24, aim: { bone: 'LeftHand', time: 0.3 } },
   hook: { clip: 'hook', start: 0.5, speed: 1.6, hold: 0.26, aim: { bone: 'LeftHand', time: 0.63 } },
   uppercut: { clip: 'uppercut', start: 0.2, speed: 1.5, hold: 0.42, aim: { bone: 'RightHand', time: 0.5 } },
-  crescent: { clip: 'kickCrescent', start: 0.62, speed: 1.5, hold: 0.56, legs: true, aim: { bone: 'RightFoot', time: 0.87 } },
-  axe: { clip: 'kickAxe', start: 0.7, speed: 1.5, hold: 0.52, legs: true, aim: { bone: 'RightFoot', time: 0.95 } },
-  back: { clip: 'kickBack', start: 0.6, speed: 1.8, hold: 0.5, legs: true, aim: { bone: 'LeftFoot', time: 0.9 } },
-  side: { clip: 'kickSide', start: 0.25, speed: 1.5, hold: 0.52, legs: true, aim: { bone: 'RightFoot', time: 0.5 } },
-  front: { clip: 'kickFront', start: 0.48, speed: 1.5, hold: 0.46, legs: true, aim: { bone: 'RightFoot', time: 0.73 } },
-  roundhouse: { clip: 'kickRound', start: 1.18, speed: 1.5, hold: 0.5, legs: true, aim: { bone: 'RightFoot', time: 1.43 } },
-  sweep: { clip: 'kickSweep', start: 0.42, speed: 1.5, hold: 0.5, legs: true, aim: { bone: 'RightFoot', time: 0.67 } },
-  flying: { clip: 'kickFly', start: 1.02, speed: 1.5, hold: 0.4, legs: true, aim: { bone: 'LeftFoot', time: 1.27 } },
+  // Kicks come from the bent knee and go back over it (`path`).
+  front: kick('kickFront', 'RightFoot', 0.12, 0.43, 0.86),
+  roundhouse: kick('kickRound', 'RightFoot', 0.04, 0.43, 0.95),
+  side: kick('kickSide', 'RightFoot', 0.2, 0.5, 1.02),
+  crescent: kick('kickCrescent', 'RightFoot', 0.5, 0.87, 1.3),
+  axe: kick('kickAxe', 'RightFoot', 0.58, 0.95, 1.35),
+  back: kick('kickBack', 'LeftFoot', 0.5, 0.9, 1.4),
+  sweep: kick('kickSweep', 'LeftFoot', 0.04, 0.3, 1.18, 0.78),
+  flying: kick('kickFly', 'LeftFoot', 0.92, 1.27, 1.6),
   // Spin of the nunchaku: a turn of the whole body in a jump, with the arms out.
   spin: { clip: 'swingSpin', start: 1.03, speed: 1.5, hold: 0.5, legs: true },
   thrust: { clip: 'staffThrust', start: 1.72, speed: 1.5, hold: 0.45 },
@@ -236,6 +265,17 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const smooth = (v: number): number => v * v * (3 - 2 * v);
 
+/** Objects in this layer only cast a shadow: the camera does not see them, the sun does. */
+export const SHADOW_ONLY = 3;
+/** Bones whose part of the body the player sees in first person. The hands and arms are those of the view model. */
+const SEEN_BONES = ['Hips', ...['Left', 'Right'].flatMap((side) => ['UpLeg', 'Leg', 'Foot', 'ToeBase', 'Toe_End'].map((b) => side + b))];
+/**
+ * In first person the body stands this far behind the eye (metres). A person who looks down bends the neck and the head goes
+ * forward; the second number is this extra distance at a full look down. Without it the belly hides the feet.
+ */
+const FIRST_PERSON_BACK = 0.07;
+const LOOK_DOWN_BACK = 0.2;
+
 interface Layer {
   lower: THREE.AnimationAction;
   upper: THREE.AnimationAction;
@@ -257,6 +297,9 @@ export class HeroView {
   private readonly runGroundSpeed: number;
   private readonly backGroundSpeed: number;
 
+  /** The part of the body that first person shows, and all that it does not show. */
+  private readonly seen: THREE.SkinnedMesh[] = [];
+  private firstPerson = false;
   private readonly hips: THREE.Object3D;
   private readonly spine: THREE.Object3D[];
   private readonly neck: THREE.Object3D[];
@@ -266,6 +309,7 @@ export class HeroView {
   private readonly rightArm: ArmBones;
   /** The right arm in the full turn with the staff: it can come together with a block. */
   private readonly levelTurns = newArmTurns();
+  private readonly kickOffset = new KickOffset(2);
   private readonly mirror: MirrorBone[] = [];
   private readonly hipsRest = new THREE.Quaternion();
   /** The hand that the stick of the nunchaku is in; true when the body shows the mirror image (left hand). */
@@ -423,6 +467,19 @@ export class HeroView {
     this.leftHand.root.add(this.star);
     for (const hand of [rightHand, this.leftHand]) hand.root.traverse((o) => (o.castShadow = true));
 
+    const keep = new Set(SEEN_BONES.map(bone));
+    this.root.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (mesh.isSkinnedMesh && mesh.skeleton.bones.includes(this.hips as THREE.Bone)) this.seen.push(mesh);
+    });
+    this.seen.forEach((mesh, i) => {
+      const part = bodyPart(mesh, keep);
+      part.receiveShadow = true;
+      part.visible = false;
+      mesh.parent!.add(part);
+      this.seen[i] = part;
+    });
+
     // Each clip becomes two actions: legs with hips, and the body above the hips.
     const probe = template.instantiate();
     const upperBones = boneNamesBelow(this.spine[0]!);
@@ -487,11 +544,19 @@ export class HeroView {
     }
   }
 
-  /** Shows or hides the model with all that belongs to it. */
-  setVisible(visible: boolean): void {
-    this.root.visible = visible;
-    if (visible) return;
-    this.nunchaku.loose.visible = false;
+  /** First person: the camera sees the legs only; the whole body still casts the shadow. */
+  setFirstPerson(on: boolean): void {
+    if (on === this.firstPerson) return;
+    this.firstPerson = on;
+    for (const top of [this.root, this.nunchaku.loose]) {
+      top.traverse((o) => {
+        if (this.seen.includes(o as THREE.SkinnedMesh)) return;
+        if (on) o.layers.disable(0);
+        else o.layers.enable(0);
+        if (on) o.layers.enable(SHADOW_ONLY);
+      });
+    }
+    for (const part of this.seen) part.visible = on;
     this.blend.reset();
   }
 
@@ -550,6 +615,9 @@ export class HeroView {
     if (starts) {
       // A new strike, also in the middle of the last one: its clip has the body at once, `blend` makes the way to it.
       this.blend.start(attack.blend);
+      // The arms go to the katana on the short way again; `blend` hides the change. The sticks of the nunchaku are
+      // not in `blend` during a change of hands: their arms keep the way.
+      if (attack.shown === 'katana') for (const { turns } of [this.leftArm, this.rightArm]) this.letGo(turns);
     } else if (this.striking && !cutting) {
       // Not a fade between two clips: after a full turn they are half a turn apart, and the mixer then jumps from side to side.
       this.blend.start(attack.block > 0 ? GUARD_BLEND : RETURN_BLEND);
@@ -562,7 +630,7 @@ export class HeroView {
       if (this.lastShown) this.blend.start(WEAPON_BLEND);
       this.lastShown = attack.shown;
     }
-    if (swingSeconds >= 0) L[cut.clip].time = Math.min(L[cut.clip].duration - 0.01, cut.start + swingSeconds * cut.speed);
+    if (swingSeconds >= 0) L[cut.clip].time = Math.min(L[cut.clip].duration - 0.01, clipTime(cut, swingSeconds));
 
     if (this.hitTime >= 0 && (this.hitTime += dt) > HIT_SECONDS) this.hitTime = -1;
     if (this.hitTime >= 0) L.hit.time = 0.1 + this.hitTime * 1.5;
@@ -651,7 +719,8 @@ export class HeroView {
     dt = 0,
   ): void {
     const root = this.root;
-    root.position.set(x, y, z);
+    const back = this.firstPerson ? FIRST_PERSON_BACK + LOOK_DOWN_BACK * Math.max(0, Math.sin(-pitch)) + 0.1 * motion.crouch : 0;
+    root.position.set(x + Math.sin(yaw) * back, y, z + Math.cos(yaw) * back);
     // The model faces +Z; simulation yaw 0 looks along -Z.
     root.rotation.y = yaw + Math.PI;
 
@@ -667,6 +736,7 @@ export class HeroView {
     for (const t of this.touched) t.q.copy(t.bone.quaternion);
     this.hipsPos.copy(this.hips.position);
     root.updateMatrixWorld(true);
+    if (this.firstPerson) this.showKick(attack, dt);
     // The nunchaku in the left hand: the body above the hips does the mirror image of the clips.
     if (this.leftSide) {
       this.mirrorUpper();
@@ -761,7 +831,7 @@ export class HeroView {
       this.holdInTwoHands(both * alive, right);
     }
     for (const turns of [this.leftArm.turns, this.rightArm.turns, this.levelTurns]) {
-      if (!turns.used) for (const t of [turns.upper, turns.fore, turns.hand]) t.release();
+      if (!turns.used) this.letGo(turns);
       turns.used = false;
     }
     this.blend.apply(this.pending);
@@ -773,6 +843,24 @@ export class HeroView {
       this.nunchaku.step(this.pending, DOWN, (side > 0 ? this.leftArm : this.rightArm).grip, both);
     }
     this.pending = 0;
+  }
+
+  /** First person: moves the body so that a low kick is in the picture (`KickFeel.show`). */
+  private showKick({ strike, seconds }: AttackState, dt: number): void {
+    const show = isKick(strike) ? KICK_FEEL[strike].show : undefined;
+    const k = show && isKick(strike) ? kickWeight(strike, seconds) : 0;
+    const { root } = this;
+    const right = this.v1.set(-1, 0, 0).applyQuaternion(root.quaternion);
+    const aside = this.hips.getWorldPosition(this.v2).sub(root.position).dot(right);
+    const [side, ahead] = this.kickOffset.update(seconds, show ? [(show[0] - aside) * k, show[1] * k] : [0, 0], dt) as [number, number];
+    if (side === 0 && ahead === 0) return;
+    root.position.addScaledVector(right, side);
+    root.position.addScaledVector(this.v1.set(0, 0, 1).applyQuaternion(root.quaternion), ahead);
+    root.updateMatrixWorld(true);
+  }
+
+  private letGo({ upper, fore, hand }: ArmTurns): void {
+    for (const turn of [upper, fore, hand]) turn.release();
   }
 
   /** The wrap of the forearm goes from the hand to the elbow, inside the sleeve. */

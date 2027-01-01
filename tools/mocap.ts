@@ -104,28 +104,38 @@ export interface Rig {
   space: Matrix4;
 }
 
+/** Joints of a skeleton that the fit needs by name, and the joint of each bone of the rig. */
+export interface Skeleton {
+  bones: Record<string, { joint: string; along?: [string, string] }>;
+  /** The calibration pose is not at its real height: the height of the hips is their distance to this joint. */
+  ground?: string;
+}
+
 /**
  * Bone of the rig -> joint of the ACCAD skeleton. With `along` (child bone, child joint) the bone takes the direction of the
  * joint in the calibration pose: the arms of the rig are away from the body, the person has them down.
  */
-const BONES: Record<string, { joint: string; along?: [string, string] }> = {
+const bonesOf = (spine: [string, string, string], handEnd: string): Skeleton['bones'] => ({
   Hips: { joint: 'Hips' },
-  Spine: { joint: 'ToSpine' },
-  Spine1: { joint: 'Spine' },
-  Spine2: { joint: 'Spine1' },
+  Spine: { joint: spine[0] },
+  Spine1: { joint: spine[1] },
+  Spine2: { joint: spine[2] },
   Neck: { joint: 'Neck' },
   Head: { joint: 'Head' },
   ...Object.fromEntries(['Left', 'Right'].flatMap((side) => [
     [`${side}Shoulder`, { joint: `${side}Shoulder` }],
     [`${side}Arm`, { joint: `${side}Arm`, along: [`${side}ForeArm`, `${side}ForeArm`] }],
     [`${side}ForeArm`, { joint: `${side}ForeArm`, along: [`${side}Hand`, `${side}Hand`] }],
-    [`${side}Hand`, { joint: `${side}Hand`, along: [`${side}HandMiddle4`, `${side}Hand_End`] }],
+    [`${side}Hand`, { joint: `${side}Hand`, along: [`${side}HandMiddle4`, `${side}${handEnd}`] }],
     [`${side}UpLeg`, { joint: `${side}UpLeg`, along: [`${side}Leg`, `${side}Leg`] }],
     [`${side}Leg`, { joint: `${side}Leg`, along: [`${side}Foot`, `${side}Foot`] }],
     [`${side}Foot`, { joint: `${side}Foot` }],
     [`${side}ToeBase`, { joint: `${side}ToeBase` }],
   ] as [string, { joint: string; along?: [string, string] }][])),
-};
+});
+export const ACCAD_SKELETON: Skeleton = { bones: bonesOf(['ToSpine', 'Spine', 'Spine1'], 'Hand_End') };
+/** CMU files (BVH of B. Hahne): the first picture of each file is the calibration pose, with the hips at height 0. */
+export const CMU_SKELETON: Skeleton = { bones: bonesOf(['LowerBack', 'Spine', 'Spine1'], 'HandIndex1'), ground: 'LeftToeBase' };
 
 const UP = new Vector3(0, 1, 0);
 
@@ -150,6 +160,13 @@ export interface MotionOptions {
   shift?: number;
   /** Without `aim` the chest looks along +Z in the first pose; this turns the clip more (degrees, positive = to the left). */
   turn?: number;
+  /** The clip ends at the place of the character, with the chest along +Z (a person who gets up). */
+  toEnd?: boolean;
+  /**
+   * The whole body turns on the foot `joint` by `degrees` between the two times (seconds from the start of the clip).
+   * At the time of `aim` the turn is zero.
+   */
+  spin?: { joint: string; from: number; to: number; degrees: number };
 }
 
 export interface Motion {
@@ -161,7 +178,7 @@ export interface Motion {
 }
 
 /** Fits a part of a BVH file to the rig. */
-export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOptions = {}): Motion {
+export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOptions = {}, skeleton = ACCAD_SKELETON): Motion {
   const standing = bvhPose(calibration, 0);
   const front = toFront(standing, 'RightUpLeg', 'LeftUpLeg');
   const bind = new Map(rig.bones.map((bone) => [bone.name, bone]));
@@ -169,13 +186,13 @@ export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOp
 
   // For each bone: rotation in the calibration pose of the person, moved into the frame of the rig.
   const start = new Map<string, Quaternion>();
-  for (const [name, { along }] of Object.entries(BONES)) {
+  for (const [name, { along }] of Object.entries(skeleton.bones)) {
     const bone = bind.get(name);
     if (!bone) throw new Error(`The rig has no bone "${name}"`);
     const rest = bone.rotation.clone();
     if (along) {
       const own = direction(bone.position, bind.get(along[0])!.position);
-      const { joint } = BONES[name]!;
+      const { joint } = skeleton.bones[name]!;
       const wanted = direction(standing.position.get(joint)!, standing.position.get(along[1])!).applyQuaternion(front);
       rest.premultiply(new Quaternion().setFromUnitVectors(own, wanted));
     }
@@ -186,7 +203,9 @@ export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOp
   const last = Math.min(bvh.frames.length - 1, options.to === undefined ? Infinity : Math.round(options.to / bvh.frameTime));
   if (last <= first) throw new Error('The part of the clip is empty');
   const firstPose = bvhPose(bvh, first);
-  const turn = toFront(firstPose, 'RightArm', 'LeftArm');
+  // The clip is at the place of the character in this pose.
+  const anchor = options.toEnd ? bvhPose(bvh, last) : firstPose;
+  const turn = toFront(anchor, 'RightArm', 'LeftArm');
   if (options.aim) {
     const pose = bvhPose(bvh, first + Math.round(options.aim.time / bvh.frameTime));
     const way = pose.position.get(options.aim.joint)!.clone().sub(pose.position.get('Hips')!);
@@ -194,17 +213,27 @@ export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOp
   } else turn.premultiply(new Quaternion().setFromAxisAngle(UP, (options.turn ?? 0) * RAD));
 
   const hipsRest = bind.get('Hips')!.position;
-  const scale = hipsRest.y / standing.position.get('Hips')!.y;
+  const hipsHeight = standing.position.get('Hips')!.y - (skeleton.ground ? standing.position.get(skeleton.ground)!.y : 0);
+  const scale = hipsRest.y / hipsHeight;
   const toSpace = rig.space.clone().invert();
   const spaceTurn = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(rig.space));
   const motion: Motion = { times: [], rotations: new Map(), hips: [] };
+  const spinAt = (time: number): number => {
+    const { from, to, degrees } = options.spin!;
+    return Math.min(1, Math.max(0, (time - from) / (to - from))) * degrees * RAD;
+  };
   for (let frame = first; frame <= last; frame++) {
     const pose = bvhPose(bvh, frame);
+    const spin = new Quaternion();
+    if (options.spin) {
+      const angle = spinAt((frame - first) * bvh.frameTime) - spinAt(options.aim?.time ?? 0);
+      spin.setFromAxisAngle(UP, angle);
+    }
     motion.times.push((frame - first) * bvh.frameTime);
     const world = new Map<string, Quaternion>();
     for (const bone of rig.bones) {
       const parent = bone.parent === undefined ? spaceTurn : world.get(bone.parent)!;
-      const source = BONES[bone.name];
+      const source = skeleton.bones[bone.name];
       if (!source) {
         // A bone without a joint (ends of chains) keeps its bind pose against its parent.
         const own = bone.parent === undefined ? new Quaternion() : bind.get(bone.parent)!.rotation;
@@ -213,7 +242,7 @@ export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOp
       }
       // Turn of the joint since the calibration pose, seen in the world of the clip.
       const change = pose.rotation.get(source.joint)!.clone().multiply(standing.rotation.get(source.joint)!.clone().invert());
-      const q = turn.clone().multiply(change).multiply(front.clone().invert()).multiply(start.get(bone.name)!).normalize();
+      const q = spin.clone().multiply(turn).multiply(change).multiply(front.clone().invert()).multiply(start.get(bone.name)!).normalize();
       world.set(bone.name, q);
       const local = parent.clone().invert().multiply(q).normalize();
       const track = motion.rotations.get(bone.name) ?? [];
@@ -222,7 +251,13 @@ export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOp
       track.push(local);
       motion.rotations.set(bone.name, track);
     }
-    const way = pose.position.get('Hips')!.clone().sub(firstPose.position.get('Hips')!).applyQuaternion(turn).multiplyScalar(scale);
+    const place = (joint: string): Vector3 =>
+      pose.position.get(joint)!.clone().sub(anchor.position.get('Hips')!).applyQuaternion(turn).multiplyScalar(scale);
+    const way = place('Hips');
+    if (options.spin) {
+      const foot = place(options.spin.joint);
+      way.sub(foot).applyQuaternion(spin).add(foot);
+    }
     if (options.aim && options.shift) {
       const time = (frame - first) * bvh.frameTime;
       const strike = options.aim.time;
@@ -230,7 +265,7 @@ export function retarget(bvh: Bvh, calibration: Bvh, rig: Rig, options: MotionOp
       const k = time < strike ? time / strike : (end - time) / (end - strike);
       way.z += options.shift * k * k * (3 - 2 * k);
     }
-    const height = (pose.position.get('Hips')!.y - standing.position.get('Hips')!.y) * scale;
+    const height = (pose.position.get('Hips')!.y - hipsHeight) * scale;
     motion.hips.push(new Vector3(hipsRest.x + way.x, hipsRest.y + height, hipsRest.z + way.z).applyMatrix4(toSpace));
   }
   if (options.loop) closeLoop(motion, options.loop);

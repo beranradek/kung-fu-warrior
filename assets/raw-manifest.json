@@ -172,6 +172,11 @@
    "sha256": "8af9c36343fdbe30aae7bf4de5052503009b8fc1f700fcbbf4124c12d525e3a4"
   },
   {
+   "path": "accad/male2/Male2_Extended_3.bvh",
+   "bytes": 935152,
+   "sha256": "37fc2ccc7c3d9de19d84dd42869e8f1c23ffc5e8232c795140579199c02c3e6a"
+  },
+  {
    "path": "accad/male2/Male2_G12_CrescentLeft.bvh",
    "bytes": 52730,
    "sha256": "c1d1b3fca87ea1e77a9b4ecfcb9093d53fa6ad605b174b42e22d34a8df45e0eb"
@@ -202,6 +207,11 @@
    "sha256": "4b3f04e20fcbb67ab734c9714284d1e8899c503cc82770d0619acec70857ab63"
   },
   {
+   "path": "accad/male2/Male2_G2_FrontKick.bvh",
+   "bytes": 44313,
+   "sha256": "2a811aed679dca3df98bf4dc1cdd39ae1353aa49dd64210ab7df32ec02dd8592"
+  },
+  {
    "path": "accad/male2/Male2_G3_SidekickLeadingRight.bvh",
    "bytes": 38631,
    "sha256": "0d21dd0f27a88b95b4b475eb33915113ad47f598945db7b0f5daa2c845269f33"
@@ -215,6 +225,26 @@
    "path": "accad/male2/Male2_G6_AxeKick.bvh",
    "bytes": 54703,
    "sha256": "ccd85384cc0de73caa18911f7d35051c1694d2ad4ee65bb4b94d788fb5423062"
+  },
+  {
+   "path": "accad/male2/Male2_G9_RoundhouseRight.bvh",
+   "bytes": 35775,
+   "sha256": "65d00dae836f0ac567883ce940c9c7329ebb105d2c3003f56acfac275c718519"
+  },
+  {
+   "path": "cmu/139_16.bvh",
+   "bytes": 503990,
+   "sha256": "ed3b10df446bc12caa2666f625f1fdb190f63b12c0caae9daaddfa7748fb135e"
+  },
+  {
+   "path": "cmu/139_18.bvh",
+   "bytes": 653380,
+   "sha256": "32bda531c094690b86e7aad23312a2e839afe2a621452d2bab2c99fdbe2a553d"
+  },
+  {
+   "path": "cmu/140_08.bvh",
+   "bytes": 679448,
+   "sha256": "70e80d6da7acbbf840eeb0b149715e5668dff0d18b15168d2a1ad82d3de8d30c"
   },
   {
    "path": "meshy/archer-stairs/anim.glb",

@@ -75,7 +75,8 @@ export type StrikeKind =
   | 'jab' | 'cross' | 'elbow' | 'palms' | 'backfist'
   | 'hook' | 'uppercut' | 'front' | 'roundhouse' | 'side' | 'crescent' | 'axe' | 'back' | 'sweep' | 'flying';
 
-export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'guard' | 'search' | 'dead';
+export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'recover' | 'stagger' | 'guard' | 'search'
+  | 'down' | 'rise' | 'dead';
 
 export interface Enemy {
   kind: string;
@@ -90,6 +91,8 @@ export interface Enemy {
   /** Speed from a push (kick), in metres per second. It fades in some ticks. */
   knockX: number;
   knockZ: number;
+  /** Ticks in which a sweep of the legs only staggers it: it got up a moment ago and looks out for the next one. */
+  steady: number;
   /** Number of attacks made; the view uses it to change the attack motion. */
   attacks: number;
   /** Number of hits that the enemy took. Fewer hits give more points. */

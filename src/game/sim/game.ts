@@ -141,7 +141,7 @@ export class Game implements GameContext {
     this.world.add(e, CEnemy, {
       kind, state, stateTicks: 0, velY: 0, grounded: false, patrol: patrol.map(([px, pz]) => [px, pz]), patrolIndex: 0, knockX: 0,
       knockZ: 0, attacks: 0, hits: 0, threats: 0, guard: 0, guards: 0, move: 0, raged: false, lastX: x, lastZ: z,
-      around: 0, tries: 0,
+      around: 0, tries: 0, steady: 0,
       ...(drop && { drop }), ...(waits !== undefined && { waits }),
     });
     this.world.add(e, CHealth, { hp: def.hp, max: def.hp });

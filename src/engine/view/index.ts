@@ -1,5 +1,6 @@
 export * from './renderer.ts';
 export * from './humanoid.ts';
+export * from './bodyPart.ts';
 export * from './character.ts';
 export * from './debug.ts';
 export * from './pipeline.ts';

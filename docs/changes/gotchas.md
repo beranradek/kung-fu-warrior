@@ -237,6 +237,11 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 - Close a loop (`closeLoop`) only after `cleanRootMotion`: on a raw clip that travels it pulls the body back and the treadmill step finds
   no travel. `template.clips` stay raw; `Animator` closes its own copies.
 
+- A pose that another writer made (`Ragdoll`) has the turn of the head and of the model in it: `Animator.playFromPose` sets these to
+  zero, else they come twice and the head or the body jumps.
+- A solver with a fixed step needs a pose between two steps for the picture (`LimpBody.seen`), or the fall stutters above its step rate.
+- CMU motion capture (BVH of B. Hahne): picture 0 is a T pose with the hips at height 0, 120 pictures per second. Use `CMU_SKELETON`.
+
 ## MPFB2 (2027-01-01)
 
 - The bone weights of the `mixamo` rig of MPFB2 do not add up to 1 (0.2 in the palm): divide by the sum before you select vertices.

@@ -32,6 +32,11 @@ function villager(id: string, walk: string, talk: string, walkRate: number, runR
   };
 }
 
+/** Get up from the ground, for the fighters that a leg sweep throws down (motion capture, `MOCAP` in tools/assets.ts). */
+const GET_UP = { upBack: 'Mocap_Up_Back', upFront: 'Mocap_Up_Front', upSide: 'Mocap_Up_Side' } as const;
+/** They take as long as the get-up in the game (`Tuning.sweep.riseTicks`, 1.5 s). */
+const GET_UP_SPEED = { upBack: { speed: 2.07 }, upFront: { speed: 1.53 }, upSide: { speed: 1.8 } };
+
 /**
  * Character catalogue. GLB characters come from Meshy (`npm run meshy -- character ...`); the file goes to `public/characters/`.
  * `clips` maps engine clip names to clip names in the file.
@@ -48,7 +53,7 @@ export const characters: Record<string, CharacterDef> = {
       back: 'BackRight_Run',
       attack3: 'Charged_Slash', attack4: 'Charged_Upward_Slash', attack5: 'Weapon_Combo_2',
       jab: 'Left_Jab_from_Guard', cross: 'Right_Jab_from_Guard', palms: 'Punch_Forward_with_Both_Fists', elbow: 'Elbow_Strike',
-      kickFront: 'Boxing_Guard_Right_Straight_Kick', kickRound: 'Roundhouse_Kick', kickSweep: 'Leg_Sweep', kickFly: 'Lunge_Spin_Kick',
+      kickFront: 'Mocap_Front_Kick', kickRound: 'Mocap_Roundhouse', kickSweep: 'Mocap_Sweep', kickFly: 'Lunge_Spin_Kick',
       // Motion capture (`MOCAP` in tools/assets.ts).
       kickSide: 'Mocap_Side_Kick', backfist: 'Mocap_Backfist', ready: 'Mocap_Footwork',
       hook: 'Mocap_Hook', uppercut: 'Mocap_Uppercut', kickCrescent: 'Mocap_Crescent', kickAxe: 'Mocap_Axe_Kick',
@@ -66,12 +71,14 @@ export const characters: Record<string, CharacterDef> = {
     source: 'glb',
     url: '/characters/guard.glb',
     clips: {
+      ...GET_UP,
       idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Attack', hit: 'Hit_Reaction', death: 'dying_backwards',
       attack2: 'Reaping_Swing', look: 'Mocap_Look_Around', taunt: 'Mocap_Victory',
     },
     // Attack clips: `start` and `speed` put the strike of the clip (`reach` of `npm run game -- asset`) on the hit tick.
     // Walk and run speeds stop foot sliding: simulation speed / ground speed of the clip (field `groundSpeed`).
     tuning: {
+      ...GET_UP_SPEED,
       walk: { speed: 1.34 }, run: { speed: 0.88 }, attack: { start: 0.3, speed: 2.2 }, attack2: { start: 1.53, speed: 2.0 },
       hit: { speed: 2.4 }, death: { speed: 1.4 },
     },
@@ -82,11 +89,13 @@ export const characters: Record<string, CharacterDef> = {
   recruit: {
     id: 'recruit', source: 'glb', url: '/characters/guard.glb', cloth: 0x8a7f68,
     clips: {
+      ...GET_UP,
       idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Left_Hook_from_Guard', attack2: 'Right_Uppercut_from_Guard',
       attack3: 'Mocap_Push_Kick', ready: 'Mocap_Footwork', hit: 'Hit_Reaction', death: 'dying_backwards', look: 'Mocap_Look_Around',
       taunt: 'Mocap_Taunt',
     },
     tuning: {
+      ...GET_UP_SPEED,
       walk: { speed: 1.34 }, run: { speed: 0.82 }, attack: { speed: 0.7 }, attack2: { start: 0.24, speed: 1 },
       attack3: { start: 0.34, speed: 1.4 }, hit: { speed: 2.4 }, death: { speed: 1.4 },
     },
@@ -96,10 +105,12 @@ export const characters: Record<string, CharacterDef> = {
   swordsman: {
     id: 'swordsman', source: 'glb', url: '/characters/guard.glb', cloth: 0x7a1f1a,
     clips: {
+      ...GET_UP,
       idle: 'Idle', walk: 'Casual_Walk', run: 'Run_02', attack: 'Right_Hand_Sword_Slash', attack2: 'Attack', ready: 'Combat_Stance',
       hit: 'Hit_Reaction', death: 'dying_backwards', look: 'Mocap_Look_Around', taunt: 'Mocap_Victory',
     },
     tuning: {
+      ...GET_UP_SPEED,
       walk: { speed: 1.34 }, run: { speed: 0.88 }, attack: { start: 0.1, speed: 1.35 }, attack2: { start: 0.3, speed: 2.0 },
       hit: { speed: 2.4 }, death: { speed: 1.4 },
     },
@@ -110,10 +121,12 @@ export const characters: Record<string, CharacterDef> = {
   chainman: {
     id: 'chainman', source: 'glb', url: '/characters/brawler.glb', cloth: 0x80601c,
     clips: {
+      ...GET_UP,
       idle: 'Combat_Stance', walk: 'Walk_Fight_Forward', run: 'Run_02', attack: 'Double_Combo_Attack', attack2: 'Triple_Combo_Attack',
       hit: 'Face_Punch_Reaction_1', death: 'Knock_Down_1', ready: 'Mocap_Footwork', look: 'Mocap_Look_Around', taunt: 'Mocap_Taunt',
     },
     tuning: {
+      ...GET_UP_SPEED,
       walk: { speed: 1.27 }, run: { speed: 0.93 }, attack: { start: 0.27, speed: 1.0 }, attack2: { start: 1.75, speed: 1.3 },
       hit: { start: 2.4, speed: 2.2 }, death: { speed: 1.3 },
     },
@@ -123,12 +136,14 @@ export const characters: Record<string, CharacterDef> = {
   ninja: {
     id: 'ninja', source: 'glb', url: '/characters/ninja.glb',
     clips: {
+      ...GET_UP,
       idle: 'Combat_Stance', walk: 'Sneaky_Walk', run: 'RunFast', attack: 'Right_Hand_Sword_Slash', attack2: 'Roundhouse_Kick',
       hit: 'Hit_Reaction_1', death: 'Shot_and_Fall_Forward', dodge: 'Mocap_Dodge',
       dodge2: 'Mocap_Dodge_Right', duck: 'Mocap_Duck', duck2: 'Mocap_Duck_Right', attack3: 'Mocap_Back_Kick',
       look: 'Mocap_Look_Around', taunt: 'Mocap_Taunt_2',
     },
     tuning: {
+      ...GET_UP_SPEED,
       walk: { speed: 1.83 }, run: { speed: 0.88 }, attack: { start: 0.55, speed: 1.6 }, attack2: { start: 1.04, speed: 1.8 },
       dodge: { start: 0.2, speed: 2.4 }, dodge2: { start: 0.1, speed: 2.4 }, duck: { start: 0.48, speed: 2.4 },
       duck2: { start: 0.05, speed: 2.4 }, attack3: { start: 0.51, speed: 1.8 },
@@ -153,6 +168,7 @@ export const characters: Record<string, CharacterDef> = {
   brawler: {
     id: 'brawler', source: 'glb', url: '/characters/brawler.glb',
     clips: {
+      ...GET_UP,
       idle: 'Combat_Stance', walk: 'Walk_Fight_Forward', run: 'Run_02', attack: 'Left_Hook_from_Guard',
       attack2: 'Right_Uppercut_from_Guard', hit: 'Face_Punch_Reaction_1', death: 'Knock_Down_1',
       attack3: 'Mocap_Push_Kick', block: 'Mocap_Block', ready: 'Mocap_Footwork',
@@ -160,6 +176,7 @@ export const characters: Record<string, CharacterDef> = {
       look: 'Mocap_Look_Around', taunt: 'Mocap_Taunt',
     },
     tuning: {
+      ...GET_UP_SPEED,
       walk: { speed: 1.27 }, run: { speed: 1 }, attack: { start: 0, speed: 1.4 }, attack2: { start: 0.33, speed: 1.6 },
       attack3: { start: 0.5, speed: 1.7 }, block: { start: 0.12, speed: 1.5 },
       block2: { start: 0.45, speed: 1.5 }, block3: { start: 0.55, speed: 1.5 }, blockLow: { start: 0.5, speed: 1.6 },
@@ -173,12 +190,14 @@ export const characters: Record<string, CharacterDef> = {
   archer: {
     id: 'archer', source: 'glb', url: '/characters/archer.glb',
     clips: {
+      ...GET_UP,
       idle: 'Archery_Aim_with_Lateral_Scan', walk: 'Walk_Forward_with_Bow_Aimed', run: 'Run_02', attack: 'Archery_Shot',
       hit: 'Hit_Reaction_with_Bow', death: 'Shot_and_Fall_Backward',
     },
     // The shot clip is 5 s long (take an arrow, draw, aim, let go at about 4.1 s); the game plays its last part.
     // The archery clips stand side-on, with the bow arm to the left of the model: `yaw` turns the bow to the target.
     tuning: {
+      ...GET_UP_SPEED,
       idle: { yaw: -Math.PI / 2 }, walk: { speed: 0.94, yaw: -Math.PI / 2 }, run: { speed: 0.8 },
       attack: { start: 3.3, speed: 1.0, yaw: -Math.PI / 2 }, hit: { speed: 2.0 }, death: { speed: 1.5 },
     },

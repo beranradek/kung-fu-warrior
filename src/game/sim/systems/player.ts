@@ -9,10 +9,12 @@ import { gradeAlong, slopeSpeed, updateGround, verticalStep } from '../ground.ts
 import { enemyKind, eyeHeight, Tuning } from '../tuning.ts';
 import { hurtPlayer } from './block.ts';
 import { hitBreakable } from './breakable.ts';
-import { applyDamage } from './damage.ts';
+import { applyDamage, isLow, sweepLegs } from './damage.ts';
 import { activeGuard, raiseGuards, throughGuard } from './defence.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.05;
+/** An enemy on the ground this much higher or lower is out of reach (metres). */
+const LYING_DROP = 0.9;
 /** Direction of the end of the strike down from a jump. */
 const PLUNGE_PITCH = -0.75;
 
@@ -22,6 +24,8 @@ export const playerMoveSystem: System = (ctx, action) => {
   const p = ctx.world.need(ctx.player, CPlayer);
   const alive = ctx.status !== 'dead';
   const cfg = Tuning.player;
+  // A sweep holds the player on the ground.
+  const sweeps = p.strike === 'sweep' && p.meleeCooldown > 0;
 
   let wishX = 0;
   let wishZ = 0;
@@ -40,7 +44,7 @@ export const playerMoveSystem: System = (ctx, action) => {
       wishX /= len;
       wishZ /= len;
     }
-    if (p.grounded && action.jump && p.crouch === 0) {
+    if (p.grounded && action.jump && p.crouch === 0 && !sweeps) {
       p.velY = cfg.jumpSpeed;
       ctx.events.push({ type: 'jumped', entity: ctx.player });
     }
@@ -56,7 +60,8 @@ export const playerMoveSystem: System = (ctx, action) => {
   const ground = updateGround(ctx.world, ctx.physics, ctx.player, t.x, t.y, t.z);
   const slope = p.grounded ? slopeSpeed(gradeAlong(ground, wishX, wishZ)) : 1;
   p.air = p.grounded ? 0 : p.air + 1;
-  const speed = (p.block > 0 ? Tuning.block.speed : 1) * cfg.speed * (1 + (cfg.crouchSpeed - 1) * p.crouch) * slope;
+  const held = sweeps ? Tuning.sweep.speed : p.block > 0 ? Tuning.block.speed : 1;
+  const speed = held * cfg.speed * (1 + (cfg.crouchSpeed - 1) * p.crouch) * slope;
 
   const delta = scratch.a;
   delta.x = wishX * speed * TICK_DT;
@@ -145,6 +150,8 @@ function strikeDef(kind: StrikeKind, weapon: Weapon): StrikeDef {
     case 'backfist':
     case 'hook':
       return { ...fists, knock: 0 };
+    case 'sweep':
+      return Tuning.sweep;
     case 'flying':
       return { ...kick, damage: kick.damage * kick.flyingFactor };
     default:
@@ -209,7 +216,7 @@ export const meleeSystem: System = (ctx, action) => {
   if (p.meleeCooldown === 0 && p.block === 0 && (action.kick || attack)) {
     let kind: StrikeKind;
     if (action.kick) {
-      kind = !p.grounded ? 'flying' : p.crouch > 0.5 ? 'sweep' : KICK_ROW[p.kicks % KICK_ROW.length]!;
+      kind = !p.grounded ? 'flying' : p.crouch > 0.5 ? 'sweep' : lyingInReach(ctx) ? 'axe' : KICK_ROW[p.kicks % KICK_ROW.length]!;
       p.kicks++;
     } else {
       kind = weaponStrike(p, action);
@@ -224,7 +231,8 @@ export const meleeSystem: System = (ctx, action) => {
   }
   if (p.meleeHitIn > 0 && --p.meleeHitIn === 0) {
     p.meleeHitIn = -1;
-    resolveStrike(ctx, p.strike, p.strikeWeapon);
+    const hit = resolveStrike(ctx, p.strike, p.strikeWeapon);
+    if (!hit && p.strike === 'sweep') p.meleeCooldown += Tuning.sweep.missTicks;
   }
 };
 
@@ -236,6 +244,8 @@ interface StrikeTarget {
   height: number;
   /** How much of a push moves the target. */
   knock: number;
+  /** It lies on the ground. Only the direction over the ground counts, where the player looks or not. */
+  lies: boolean;
 }
 
 /** All living characters that a strike of the player can hit: enemies, and villagers (which costs points). */
@@ -244,17 +254,35 @@ function strikeTargets(ctx: GameContext): StrikeTarget[] {
   for (const [entity, enemy] of ctx.world.each(CEnemy)) {
     if (enemy.state === 'dead') continue;
     const { radius, height, knock } = enemyKind(enemy.kind);
-    out.push({ entity, body: enemy, radius, height, knock });
+    const lies = isLow(enemy);
+    out.push({ entity, body: enemy, radius, height: lies ? Tuning.sweep.lyingHeight : height, knock, lies });
   }
   for (const [entity, villager] of ctx.world.each(CVillager)) {
     if (villager.state === 'dead') continue;
     const { radius, height } = Tuning.villager;
-    out.push({ entity, body: villager, radius, height, knock: 1 });
+    out.push({ entity, body: villager, radius, height, knock: 1, lies: false });
   }
   return out;
 }
 
-function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void {
+/** True when a kick would reach an enemy on the ground: the kick then comes from above. */
+function lyingInReach(ctx: GameContext): boolean {
+  const t = ctx.world.need(ctx.player, CTransform);
+  return strikeTargets(ctx).some(({ entity, lies, radius }) => {
+    if (!lies) return false;
+    const et = ctx.world.need(entity, CTransform);
+    const [dx, dz] = [et.x - t.x, et.z - t.z];
+    const dist = Math.hypot(dx, dz) || 1e-4;
+    if (Math.abs(et.y - t.y) > LYING_DROP || dist > Tuning.kick.range + radius - 0.35) return false;
+    if ((-Math.sin(t.yaw) * dx - Math.cos(t.yaw) * dz) / dist < Tuning.kick.halfAngleCos) return false;
+    const knee = { x: t.x, y: t.y + 0.5, z: t.z };
+    return !ctx.physics.raycast(knee, { x: dx / dist, y: 0, z: dz / dist }, dist, ctx.player, Layer.World | Layer.Prop);
+  });
+}
+
+/** Returns true when the strike landed on a person. */
+function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): boolean {
+  let landed = false;
   const cfg = strikeDef(kind, weapon);
   const blade = kind === 'katana' || kind === 'cleave' || (weapon === 'katana' && (kind === 'dash' || kind === 'plunge'));
   // A strike down from a jump finds its target below: only the direction over the ground counts.
@@ -266,10 +294,11 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void
   eye.z = t.z;
   // A sweep goes flat along the ground, where the player looks or not.
   const dir = lookDirection(t.yaw, kind === 'sweep' || down ? 0 : t.pitch, scratch.b);
+  const level = lookDirection(t.yaw, 0, { x: 0, y: 0, z: 0 });
   const to = scratch.c;
 
   for (const target of strikeTargets(ctx)) {
-    const { entity, body, radius, height } = target;
+    const { entity, body, radius, height, lies } = target;
     const et = ctx.world.need(entity, CTransform);
     to.x = et.x - eye.x;
     to.y = kind === 'sweep' ? 0 : et.y + height * 0.6 - eye.y;
@@ -279,26 +308,30 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void
     const dist = Math.hypot(to.x, to.y, to.z);
     const flat = Math.hypot(to.x, to.z);
     if (down && Math.abs(to.y) > Tuning.plunge.drop) continue;
+    // Not on another floor: a sweep and a strike at a lying enemy count only the way over the ground.
+    if ((lies || kind === 'sweep') && Math.abs(et.y - t.y) > LYING_DROP) continue;
     // The range is to the surface of the body, so a wide enemy is not harder to reach.
-    if ((down ? flat : dist) > cfg.range + radius - 0.35 || dist < 1e-4) continue;
+    if ((down || lies ? flat : dist) > cfg.range + radius - 0.35 || dist < 1e-4) continue;
     to.x /= dist;
     to.y /= dist;
     to.z /= dist;
-    if (facingOf(to, dir, down) < cfg.halfAngleCos) continue;
+    if (facingOf(to, lies ? level : dir, down || lies) < cfg.halfAngleCos) continue;
     // Walls and crates between the strike and the target stop the hit.
     const block = ctx.physics.raycast(eye, to, dist, ctx.player, Layer.World | Layer.Prop);
     if (block) continue;
-    const point = { x: et.x, y: et.y + (kind === 'sweep' ? 0.4 : 1.2), z: et.z };
+    const point = { x: et.x, y: et.y + (kind === 'sweep' || lies ? 0.4 : 1.2), z: et.z };
     const through = throughGuard(ctx, entity, kind);
     const guard = activeGuard(ctx.world.get(entity, CEnemy));
     if (guard && through < 1) ctx.events.push({ type: 'blocked', entity, point, act: guard.act });
     if (through === 0) continue;
+    landed = true;
     if (cfg.knock > 0 && through === 1) {
       const push = (cfg.knock * target.knock) / (Math.hypot(to.x, to.z) || 1);
       body.knockX = to.x * push;
       body.knockZ = to.z * push;
     }
     applyDamage(ctx, entity, ctx.player, Math.round(cfg.damage * through), point, through < 1);
+    if (kind === 'sweep' && (ctx.world.get(entity, CHealth)?.hp ?? 0) > 0) sweepLegs(ctx, entity);
   }
 
   // Wooden props in the arc of the strike take damage and break at zero hit points.
@@ -312,6 +345,7 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void
     const reach = cfg.range + Math.max(breakable.size[0], breakable.size[2]) * 0.5;
     const flat = Math.hypot(to.x, to.z);
     if (down && Math.abs(to.y) > Tuning.plunge.drop) continue;
+    if (kind === 'sweep' && Math.abs(bt.y - breakable.size[1] / 2 - t.y) > LYING_DROP) continue;
     if ((down ? flat : dist) > reach || dist < 1e-4) continue;
     to.x /= dist;
     to.y /= dist;
@@ -327,12 +361,13 @@ function resolveStrike(ctx: GameContext, kind: StrikeKind, weapon: Weapon): void
   // The strike down from a jump ends on low things and on the ground.
   if (down) lookDirection(t.yaw, PLUNGE_PITCH, dir);
   const hit = ctx.physics.raycast(eye, dir, cfg.range, ctx.player, Layer.World | Layer.Prop);
-  if (!hit) return;
+  if (!hit) return landed;
   // A breakable prop has its own event (`prop-hit`).
   if (!ctx.world.has(hit.entity, CBreakable)) pushImpact(ctx, hit, blade ? 'blade' : 'blunt');
   if (ctx.world.get(hit.entity, CProp)?.dynamic) {
     ctx.physics.applyImpulse(hit.entity, { x: dir.x * cfg.pushImpulse, y: cfg.pushImpulse * 0.3, z: dir.z * cfg.pushImpulse }, hit.point);
   }
+  return landed;
 }
 
 /** Cosine of the angle between a target and the strike; `down` counts only the direction over the ground. */

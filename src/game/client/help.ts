@@ -80,7 +80,9 @@ export class HelpPanel {
       + '(a potion: half of your health) and the barrels with stars in the wood; a rest of the potion or of the stars stays on the ground. '
       + 'Bare hands: hold Attack for a row - left fist, right fist, two palms, elbow; then backfist, right fist, hook, uppercut. '
       + 'Kick (with each weapon): front, roundhouse, side, crescent, axe '
-      + 'and back kick in turn; from a crouch a sweep; in the air a flying kick. '
+      + 'and back kick in turn; in the air a flying kick. Crouch and kick: a low sweep that takes the legs away. The enemy falls, '
+      + 'lies and gets up again - hit it on the ground (a kick goes down from above). The brute only staggers, the shogun stands, '
+      + 'and who just got up stands firm for 4 seconds. A sweep that hits nobody makes you slow. '
       + 'Crouch to crawl below low beams. Hide: no enemy sees you for 15 seconds; you can do it again after 5 minutes. '
       + 'Brawlers block bare hands and some straight kicks - use round kicks or a weapon. Ninjas step aside and duck: a spin, a '
       + 'thrust, a strike out of a run, a sweep, an uppercut or a back kick catches them. '
@@ -88,7 +90,9 @@ export class HelpPanel {
       + 'villager costs many. When all enemies are down, a door opens - go through it to the next place.';
     const credits = document.createElement('p');
     credits.className = 'help-credits';
-    credits.append('Motion data: Open Motion Project by ACCAD/The Ohio State University, ', link('CC BY 3.0', LICENSE), ', modified.');
+    credits.append('Motion data: Open Motion Project by ACCAD/The Ohio State University, ', link('CC BY 3.0', LICENSE),
+      ', modified. Get-up motions: ',
+      'CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), modified.');
     box.append(title, intro, this.rows, this.status, tips, credits, footer);
     this.panel.append(box);
     this.panel.addEventListener('mousedown', (e) => {

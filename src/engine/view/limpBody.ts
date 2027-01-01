@@ -53,6 +53,7 @@ export class LimpBody {
   private readonly links: LimpLink[];
   private readonly hinges: LimpHinge[];
   private readonly old: { x: number; y: number; z: number }[];
+  private readonly between: { x: number; y: number; z: number }[];
   private readonly from = { x: 0, y: 0, z: 0 };
   private readonly dir = { x: 0, y: 0, z: 0 };
   private time = 0;
@@ -64,10 +65,30 @@ export class LimpBody {
     this.links = links;
     this.hinges = hinges;
     this.old = points.map(({ x, y, z }) => ({ x, y, z }));
+    this.between = points.map(({ x, y, z }) => ({ x, y, z }));
   }
 
   get resting(): boolean {
     return this.quiet >= REST_SECONDS || this.time >= LIMIT;
+  }
+
+  /** Places of the points for the picture: between the last two steps, so that the motion is even at each frame rate. */
+  seen(): readonly { x: number; y: number; z: number }[] {
+    const k = this.resting ? 1 : Math.min(1, this.rest / STEP);
+    this.points.forEach((p, i) => {
+      const from = this.old[i]!;
+      const to = this.between[i]!;
+      to.x = from.x + (p.x - from.x) * k;
+      to.y = from.y + (p.y - from.y) * k;
+      to.z = from.z + (p.z - from.z) * k;
+    });
+    return this.between;
+  }
+
+  /** The body moves again, for example after a push. */
+  wake(): void {
+    this.time = Math.min(this.time, STEP);
+    this.quiet = 0;
   }
 
   advance(dt: number, cast: Cast): void {

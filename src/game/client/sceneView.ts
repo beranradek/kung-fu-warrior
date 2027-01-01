@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Layer, lerp, lerpAngle, lookDirection } from '../../engine/sim/index.ts';
+import { Layer, lerp, lerpAngle, lookDirection, TICK_DT } from '../../engine/sim/index.ts';
 import type { Entity, RayHit, Vec3 } from '../../engine/sim/index.ts';
 import {
   Animator, ColliderDebugView, createEnvironmentMap, createSkeletonHelpers, FramePipeline, LampField, readRenderStats,
@@ -8,7 +8,7 @@ import type {
   CharacterTemplate, ClipName, GroundProbe, GroundSample, Lamp, ModelTemplate, RendererHandle, RenderStats,
 } from '../../engine/view/index.ts';
 import {
-  activeGuard, CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight,
+  activeGuard, CBreakable, CEnemy, CGround, CPlayer, CProjectile, CProp, CRenderable, CTransform, CVillager, enemyKind, eyeHeight, isLow,
   gradeAlong, groundBelow, slopeSpeed, Tuning,
 } from '../sim/index.ts';
 import type {
@@ -21,20 +21,21 @@ import { getTexture } from './textures.ts';
 import { HitEffects } from './effects.ts';
 import { Fall } from './fall.ts';
 import type { LastHit } from './fall.ts';
+import { Knockdown } from './knockdown.ts';
 import { bake } from './shapes.ts';
 import { surfaceOf } from './surfaces.ts';
-import { HeroView } from './heroView.ts';
-import { PlayerBody } from './playerBody.ts';
+import { KICK_FEEL, KickOffset, kickWeight } from './kickFeel.ts';
+import { HeroView, SHADOW_ONLY } from './heroView.ts';
 import { enemyGear } from './characters.ts';
 import { HAND_POSES } from './hand.ts';
 import { fitHands } from './handRig.ts';
 import type { Quality } from './quality.ts';
-import { newAttackState } from './strikes.ts';
+import { isKick, newAttackState } from './strikes.ts';
 import { Nunchaku } from './nunchaku.ts';
 import { animatePickup, createPickup, dropFrom } from './pickups.ts';
 import { createArrow, createWeapon, hold } from './weapons.ts';
 import { PlayerMotion } from './playerMotion.ts';
-import { addBones } from './poseTrack.ts';
+import { addBones, addPoint } from './poseTrack.ts';
 import type { PointSet } from './poseTrack.ts';
 import { createShurikenGeometry, ViewModel } from './viewModel.ts';
 import { Ghost } from './ghost.ts';
@@ -77,6 +78,8 @@ interface EntityView {
   lastHit?: LastHit;
   /** Fall of a dead body without muscles. */
   fall?: Fall;
+  /** From a sweep of the legs until the enemy stands again. */
+  knock?: Knockdown;
   /** 0 = stands, 1 = lies on the ground (dead): the body then tilts with the slope below it. */
   lying: number;
   spin: number;
@@ -96,7 +99,7 @@ function looseWeapon(view: EntityView): THREE.Object3D | undefined {
 
 const STATE_CLIP: Record<EnemyState, ClipName> = {
   idle: 'idle', patrol: 'walk', chase: 'run', windup: 'attack', recover: 'idle', stagger: 'hit', guard: 'idle', search: 'walk',
-  dead: 'death',
+  down: 'death', rise: 'idle', dead: 'death',
 };
 const VILLAGER_CLIP: Record<VillagerState, ClipName> = {
   idle: 'idle', walk: 'walk', flee: 'run', cower: 'cower', hurt: 'hit', dead: 'death',
@@ -116,6 +119,15 @@ const SHADOW_HALF = 30;
 const SHADOW_AHEAD = 14;
 /** Time of the exit door to slide open, in seconds. */
 const DOOR_SECONDS = 1.6;
+/** The kick and the enemy stop for this time when the foot lands (seconds). */
+const KICK_STALL = 0.05;
+/**
+ * How far a sweep takes the feet away from the player, against the way to the side. To the player: the enemy falls on the back;
+ * away: on the belly. In turn, so that two falls are not the same.
+ */
+const FEET_AWAY = [-0.75, -0.3, 0.45];
+/** Speed of a body on the ground from a strike (metres per second). */
+const LYING_PUSH = 1.1;
 const FORWARD = new THREE.Vector3(0, 0, -1);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 /** Farther from the camera than this, the feet of an enemy follow the clip only. */
@@ -160,7 +172,6 @@ export class SceneView {
   private cameraOverride: CameraOverride | undefined;
   private readonly viewModel: ViewModel;
   private readonly motion = new PlayerMotion();
-  private readonly body: PlayerBody;
   /** The hero model, for the camera behind the player and outside cameras. Missing only if the character is not loaded. */
   private readonly hero: HeroView | undefined;
   private readonly attack = newAttackState();
@@ -226,14 +237,11 @@ export class SceneView {
     this.viewModel = new ViewModel(this.shurikenGeometry, this.shurikenMaterial, this.motion);
     this.viewModel.setWeapon(game.world.need(game.player, CPlayer).weapon, true);
     this.camera.add(this.viewModel.root);
-    this.body = new PlayerBody(this.shurikenGeometry, this.shurikenMaterial);
-    this.scene.add(this.body.root);
-    // People and loose things only: they move. The level and the plants have most of the triangles.
-    markLanternCasters(this.body.root);
     const heroTemplate = characters.get('hero');
     if (heroTemplate) {
       this.hero = new HeroView(heroTemplate, this.shurikenGeometry, this.shurikenMaterial);
       this.scene.add(this.hero.root);
+      // People and loose things only: they move. The level and the plants have most of the triangles.
       markLanternCasters(this.hero.root);
     }
     this.sky = new Sky(game.level.environment);
@@ -340,6 +348,11 @@ export class SceneView {
   }
 
   private animateEnemy(enemy: Enemy, t: Transform, animator: Animator): void {
+    // The body lies, or gets up with a clip that it has already (`Knockdown`).
+    if (isLow(enemy) && animator.has('upBack')) {
+      animator.lookAt(null);
+      return;
+    }
     const kind = enemyKind(enemy.kind);
     // In a fight some kinds have a stance of their own.
     const rest: ClipName = animator.has('ready') ? 'ready' : 'idle';
@@ -398,7 +411,11 @@ export class SceneView {
     this.ghost.update();
     this.frameDt = dt;
     for (const view of this.views.values()) {
-      if (!view.fall?.limp) view.animator?.update(dt);
+      if (!view.fall?.limp && !view.knock?.limp) view.animator?.update(dt);
+      if (view.knock && !view.fall) {
+        view.knock.advance(dt, this.castSolid);
+        if (view.knock.landsNow(view.curr.y)) this.dustOnGround(view.curr.x, view.curr.y, view.curr.z, 0.9);
+      }
       view.fall?.advance(dt, this.castSolid, view.curr.y);
       view.swing += dt;
       if (view.kind === 'shuriken') {
@@ -441,8 +458,11 @@ export class SceneView {
    */
   pose(alpha: number): void {
     for (const view of this.views.values()) {
-      this.applyTransform(view, alpha);
-      if (view.animator && !view.fall) this.standOnGround(view, view.animator);
+      if (!view.knock?.limp) {
+        this.applyTransform(view, alpha);
+        view.knock?.place();
+      }
+      if (view.animator && !view.fall && !view.knock?.limp) this.standOnGround(view, view.animator);
       if (view.chain) {
         view.chain.step(view.swing, DOWN);
         view.swing = 0;
@@ -453,13 +473,21 @@ export class SceneView {
 
   /** Places of all bones, hands and weapon tips that the picture shows, for the check of smooth moves (`trackPoses`). */
   points(out: PointSet): void {
-    if (this.thirdPerson) this.hero?.points(out);
-    else {
+    this.hero?.points(out);
+    if (!this.thirdPerson) {
       this.viewModel.update();
       this.viewModel.points(out);
+      // The camera and the body below it: a jump of these moves all of the picture.
+      this.camera.updateMatrixWorld();
+      addPoint(out, 'camera:eye', this.camera, this.dynamicRoot);
+      addPoint(out, 'camera:view', this.camera, this.dynamicRoot, [0, 0, -1]);
+      if (this.hero) addPoint(out, 'camera:body', this.hero.root, this.dynamicRoot);
     }
     for (const view of this.views.values()) {
-      if (view.kind === 'character' && !view.fall) addBones(out, `person${view.entity}`, view.object);
+      if (view.kind !== 'character' || view.fall) continue;
+      // The root of a body on the ground changes its place when it starts to get up; the body must not.
+      if (view.knock) addBones(out, `low${view.entity}`, view.object, this.dynamicRoot);
+      else addBones(out, `person${view.entity}`, view.object);
     }
   }
 
@@ -565,7 +593,7 @@ export class SceneView {
   }
 
   private playerRoots(): THREE.Object3D[] {
-    return [this.viewModel.root, this.body.root, ...(this.hero ? [this.hero.root] : [])];
+    return [this.viewModel.root, ...(this.hero ? [this.hero.root] : [])];
   }
 
   private onEvent(event: GameEvent): void {
@@ -577,6 +605,7 @@ export class SceneView {
       case 'enemy-state': {
         const enemy = event.state === 'guard' ? this.game.world.get(event.entity, CEnemy) : undefined;
         if (activeGuard(enemy)?.act === 'dodge') this.dustAt(event.entity, 0.5);
+        this.knockDown(event.entity, event.state);
         break;
       }
       case 'exit-open':
@@ -600,6 +629,12 @@ export class SceneView {
         } else if (!event.blocked) this.bleed(event.target, event.source, event.amount, event.point);
         const view = this.views.get(event.target);
         if (view) view.lastHit = this.hitOf(event.source, event.point);
+        if (view?.knock?.limp && view.lastHit && this.game.world.get(event.target, CEnemy)?.state === 'down') {
+          const { dx, dz, height } = view.lastHit;
+          // Not the hit of the sweep itself: the fall has its own push.
+          if (view.knock.lies) view.knock.ragdoll.push(this.lookTarget.set(dx * LYING_PUSH, 0.5, dz * LYING_PUSH), height);
+        }
+        if (event.source === this.game.player) this.feelKick(view);
         const staggers = this.game.world.get(event.target, CEnemy)?.state === 'stagger'
           || this.game.world.get(event.target, CVillager)?.state === 'hurt';
         if (view?.animator && staggers) view.animator.play('hit', 0.09, true);
@@ -670,6 +705,21 @@ export class SceneView {
       default:
         break;
     }
+  }
+
+  /** The kick of the player landed: the leg and the enemy stop for a moment, then the back of the enemy goes with the kick. */
+  private feelKick(view: EntityView | undefined): void {
+    const strike = this.viewModel.strikeKind;
+    // Not a star that lands while the leg is on its way.
+    const late = this.viewModel.strikeSeconds - Tuning.kick.windup * TICK_DT;
+    if (!isKick(strike) || !view?.lastHit || Math.abs(late) > 0.05) return;
+    this.viewModel.stall(KICK_STALL);
+    const { bend, side } = KICK_FEEL[strike];
+    const { dx, dz, height } = view.lastHit;
+    const [cos, sin] = [Math.cos(side), Math.sin(side)];
+    view.animator?.flinch(dx * cos + dz * sin, dz * cos - dx * sin, bend, KICK_STALL);
+    const { x, z } = view.object.position;
+    this.effects.guardHit(x, height, z, -dx, -dz);
   }
 
   /**
@@ -756,15 +806,39 @@ export class SceneView {
     return { dx: x / length, dz: z / length, height: point.y };
   }
 
+  private knocks = 0;
+  private readonly kickHead = new KickOffset(5);
+
+  /** Fall, get-up and end of an enemy whose legs a sweep took away. */
+  private knockDown(entity: Entity, state: EnemyState): void {
+    const view = this.views.get(entity);
+    const template = this.templateOf(entity);
+    const rig = template?.def.source === 'glb' ? template.def.rig : undefined;
+    if (!view?.animator || !template || !rig || state === 'dead') return;
+    if (state === 'down' && view.animator.has('upBack')) {
+      // The leg goes from the left of the player to the right and takes the feet along.
+      const { yaw } = this.game.world.need(this.game.player, CTransform);
+      const away = FEET_AWAY[(entity + this.knocks++) % FEET_AWAY.length]!;
+      const dx = Math.cos(yaw) * 0.9 - Math.sin(yaw) * away;
+      const dz = -Math.sin(yaw) * 0.9 - Math.cos(yaw) * away;
+      view.knock = new Knockdown(view.animator, template, rig, enemyKind(this.game.world.need(entity, CEnemy).kind).height, dx, dz);
+    } else if (state === 'rise') view.knock?.rise(view.curr.x, view.curr.y, view.curr.z, view.curr.yaw + Math.PI);
+    else view.knock = undefined;
+  }
+
+  private templateOf(entity: Entity): CharacterTemplate | undefined {
+    const look = this.game.world.get(entity, CRenderable);
+    return look?.kind === 'character' ? this.characters.get(look.character) : undefined;
+  }
+
   /** A dead person falls as a body without muscles. The boss keeps its own death clip. */
   private startFall(entity: Entity): boolean {
     const world = this.game.world;
     const view = this.views.get(entity);
-    const look = world.get(entity, CRenderable);
     const enemy = world.get(entity, CEnemy);
     const being = enemy ?? world.get(entity, CVillager);
     const kind = enemy ? enemyKind(enemy.kind) : undefined;
-    const def = look?.kind === 'character' ? this.characters.get(look.character)?.def : undefined;
+    const def = this.templateOf(entity)?.def;
     if (!view || !being || kind?.boss || def?.source !== 'glb' || !def.rig || !view.lastHit) return false;
     view.fall = new Fall(
       view.object, def.rig, kind?.height ?? Tuning.villager.height, view.lastHit, Math.hypot(being.knockX, being.knockZ), looseWeapon(view),
@@ -774,7 +848,7 @@ export class SceneView {
         this.effects.pool(place.x, hit.stepY, place.z);
         this.dustOnGround(place.x, place.y, place.z, 1);
         return true;
-      },
+      }, view.knock && { ragdoll: view.knock.limp ? view.knock.ragdoll : undefined },
     );
     return true;
   }
@@ -826,6 +900,7 @@ export class SceneView {
       const template = this.characters.get(renderable.character);
       if (!template) throw new Error(`Character "${renderable.character}" is not loaded`);
       animator = new Animator(template);
+      if (template.def.source === 'glb' && template.def.rig) Knockdown.prepare(template, template.def.rig);
       object = animator.root;
       // Hands with fingers and the weapon of the kind. The model is in its rest pose here.
       const gear = enemyGear[renderable.character];
@@ -983,21 +1058,19 @@ export class SceneView {
     const yaw = lerpAngle(prev.yaw, t.yaw, alpha);
     const pitch = lerp(prev.pitch, t.pitch, alpha);
     this.readAttack(world.need(this.game.player, CPlayer).shurikens);
-    // First person: the simple body gives belly, legs and the shadow. Other cameras show the hero model.
-    const simpleBody = firstPerson || !this.hero;
-    this.body.root.visible = simpleBody;
-    if (simpleBody) this.body.update(m, x, y, z, yaw, pitch, firstPerson, this.attack);
+    // First person: the same body, but the camera sees only its legs. At death the camera lies on the ground, where the body is.
     if (this.hero) {
-      this.hero.setVisible(!firstPerson);
+      this.hero.setFirstPerson(firstPerson);
+      this.hero.root.visible = !(firstPerson && m.death > 0);
       this.probeY = y;
-      if (!firstPerson) this.hero.update(m, x, y, z, yaw, pitch, this.attack, this.groundProbe, this.frameDt);
+      this.hero.update(m, x, y, z, yaw, pitch, this.attack, this.groundProbe, this.frameDt);
     }
     if (o) {
       this.camera.position.set(...o.pos);
       this.camera.lookAt(this.lookTarget.set(...o.target));
       return;
     }
-    const standing = eyeHeight(world.need(this.game.player, CPlayer).crouch);
+    const standing = eyeHeight(lerp(this.crouchPrev, world.need(this.game.player, CPlayer).crouch, alpha));
     if (this.thirdPerson) {
       this.updateChaseCamera(x, y + standing, z, yaw, pitch);
       this.shakeCamera();
@@ -1006,14 +1079,21 @@ export class SceneView {
     // The head moves with the body: step bob and weight shift, landing dip, breath. At death it falls to the ground.
     const fall = m.death * m.death * (3 - 2 * m.death);
     const alive = 1 - fall;
-    const eye = lerp(standing + (m.bobY + m.landing + m.breathWave * 0.003) * alive, 0.3, fall);
+    // In a kick the head goes with the body, a little and different for each kind.
+    const { strike } = this.attack;
+    const k = isKick(strike) ? kickWeight(strike, this.attack.seconds) * alive : 0;
+    const { head } = KICK_FEEL[isKick(strike) ? strike : 'front'];
+    const [up, ahead, headPitch, headYaw, headRoll] = this.kickHead.update(
+      this.attack.seconds, [head.up * k, head.forward * k, head.pitch * k, head.yaw * k, head.roll * k], this.frameDt,
+    ) as [number, number, number, number, number];
+    const eye = up + lerp(standing + (m.bobY + m.landing + m.breathWave * 0.003) * alive, 0.3, fall);
     const side = m.bobX * alive;
-    this.camera.position.set(x + Math.cos(yaw) * side, y + eye, z - Math.sin(yaw) * side);
+    this.camera.position.set(x + Math.cos(yaw) * side - Math.sin(yaw) * ahead, y + eye, z - Math.sin(yaw) * side - Math.cos(yaw) * ahead);
     this.camera.rotation.set(
-      pitch + m.kickPitch + m.landing * 0.12 * alive + fall * 0.3,
-      yaw,
+      pitch + m.kickPitch + m.landing * 0.12 * alive + fall * 0.3 + headPitch,
+      yaw + headYaw,
       // Lean into a side step, sway with the steps, roll over at death.
-      (-m.strafe * 0.022 + Math.cos(m.stridePhase) * 0.004 * m.stride) * alive + m.kickRoll + fall * 1.15,
+      (-m.strafe * 0.022 + Math.cos(m.stridePhase) * 0.004 * m.stride) * alive + m.kickRoll + fall * 1.15 + headRoll,
     );
     this.shakeCamera();
   }
@@ -1056,6 +1136,8 @@ export class SceneView {
 
   private playerPrev: Transform | undefined;
   private playerCurr: Transform | undefined;
+  private crouchPrev = 0;
+  private crouchCurr = 0;
   private frameDt = 1 / 60;
   private probeY = 0;
   private readonly groundHit: GroundHit = { y: 0, stepY: 0, gx: 0, gz: 0, stairs: false };
@@ -1066,6 +1148,8 @@ export class SceneView {
     this.playerPrev = this.playerCurr ? { ...this.playerCurr } : { ...t };
     this.playerCurr = { ...t };
     const pv = this.game.world.need(this.game.player, CPlayer);
+    this.crouchPrev = this.crouchCurr;
+    this.crouchCurr = pv.crouch;
     const stairs = this.game.world.get(this.game.player, CGround)?.stairs ?? false;
     // A real fall, not a small step down.
     if (pv.grounded && !this.motion.grounded && this.motion.velY < -2) this.dustAt(this.game.player, 0.8);
@@ -1104,6 +1188,7 @@ export class SceneView {
     cam.right = cam.top = SHADOW_HALF;
     cam.near = 1;
     cam.far = 130;
+    cam.layers.enable(SHADOW_ONLY);
     key.shadow.bias = -0.0006;
     key.shadow.normalBias = 0.03;
     this.scene.add(key, key.target);

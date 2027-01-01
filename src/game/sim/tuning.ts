@@ -92,6 +92,18 @@ export const Tuning = {
     /** A kick in the air hits harder by this factor. */
     flyingFactor: 1.5,
   },
+  /**
+   * Kick from a crouch: a turn on the ground with the leg out. It does little damage, but it throws an enemy down (`EnemyKindDef.swept`).
+   * The enemy lies for `downTicks` and gets up in `riseTicks`; strikes hit it all this time, but they do not keep it down.
+   * After it the enemy only staggers from a sweep for `steadyTicks`. The player is slow in a sweep, and `missTicks` slower to
+   * strike again when it hits nobody.
+   */
+  sweep: {
+    damage: 16, range: 2.15, halfAngleCos: Math.cos((65 * Math.PI) / 180), windup: 10, cooldown: 50, pushImpulse: 200, knock: 1.5,
+    missTicks: 16, speed: 0.25, downTicks: 64, riseTicks: 90, steadyTicks: 240,
+    /** Height of an enemy that lies: a star flies over it. */
+    lyingHeight: 0.75,
+  },
   /** Values for all enemy kinds. The values of one kind are in `EnemyKinds`. */
   enemy: {
     sightRange: 18,
@@ -193,6 +205,8 @@ export interface EnemyKindDef {
   staggerFrom: number;
   /** How much of a push (kick) moves the enemy: 1 = all, 0 = none. */
   knock: number;
+  /** What a sweep of the legs does: without a value the enemy falls. */
+  swept?: 'staggers' | 'stands';
   /** Shoots arrows from `attackRange` when it sees the player. */
   arrowSpeed?: number;
   /** Base points for the player who kills it. */
@@ -248,7 +262,7 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
   },
   brute: {
     radius: 0.48, height: 2.05, hp: 240, speed: 2.8, patrolSpeed: 0.5, attackRange: 2.0, hitRange: 2.6, damage: 28,
-    windup: 34, recover: 52, stagger: 14, staggerFrom: 40, knock: 0.3, points: 300,
+    windup: 34, recover: 52, stagger: 14, staggerFrom: 40, knock: 0.3, points: 300, swept: 'staggers',
   },
   brawler: {
     radius: 0.35, height: 1.85, hp: 90, speed: 3.9, patrolSpeed: 1.0, attackRange: 1.25, hitRange: 1.65, damage: 8,
@@ -267,6 +281,7 @@ export const EnemyKinds: Record<string, EnemyKindDef> = {
   shogun: {
     radius: 0.6, height: 2.5, hp: 1000, speed: 3.1, patrolSpeed: 0.6, attackRange: 2.6, hitRange: 3.2, damage: 22,
     windup: 34, recover: 34, stagger: 10, staggerFrom: 10000, knock: 0, points: 2000, boss: 'THE BLACK SHOGUN', starDamage: 0.5,
+    swept: 'stands',
     moves: [
       { id: 'cut', minRange: 0, range: 2.6, hitRange: 3.3, damage: 20, windup: 34, recover: 34 },
       { id: 'slam', minRange: 0, range: 3.4, hitRange: 4.6, damage: 30, windup: 58, recover: 62, ground: true },

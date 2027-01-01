@@ -137,8 +137,9 @@ flowchart LR
   (`LampField`; shadows of the nearest ones: `lanternShadows.ts`).
 - Surface maps of a model: `surface` of the asset entry (`outfit`: cloth, armour, stone, wood or bronze, `relief`, `grain`).
   Level materials: `RELIEFS` in `textures.ts` (made in the browser by `relief.ts`; normal in red and green, roughness in blue, one texture read per pixel).
-- Clips from motion capture: entry in `MOCAP` (`tools/assets.ts`: file, part, `aim` of a strike, `turn`, `loop`, `shift`) -> `mocap` of
-  the character -> `clips` in `characters.ts`. Raw files: `assets-raw/accad/`. License and credit: `CREDITS.md` and the help panel.
+- Clips from motion capture: entry in `MOCAP` (`tools/assets.ts`: file, part, `aim` of a strike, `turn`, `loop`, `shift`, `spin` on a
+  foot, `toEnd`) -> `mocap` of the character -> `clips` in `characters.ts`. Raw files: `assets-raw/accad/`, `assets-raw/cmu/`.
+  License and credit: `CREDITS.md` and the help panel.
 - Picture quality: `QUALITIES` in `quality.ts` (low, medium = default, high). The player selects it in the help panel; address
   `quality=low`, CLI `--quality low`. New effects need a value for each preset. Medium must not get slower.
 - Clips from other rigged models: `borrowedClips`. Clips that move the body: `inPlace` or `fromRoot` (gotchas). Prompts of generated
@@ -173,8 +174,12 @@ flowchart LR
   `surfaces.ts` (event `impact` has the material of level boxes).
 - Enemy kinds: numbers in `EnemyKinds` (`src/game/sim/tuning.ts`), model and clips in `characters.ts`, weapon and hands in
   `enemyGear` (same file). Strikes of the player: `StrikeKind` (sim), `STRIKES` in `heroView.ts`, poses in `viewModel.ts`.
-- The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
-  (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` with the model `heroHand` (`heroHand.ts`:
+- Kicks: clips and times in `STRIKES` (`heroView.ts`, `kick()`), weight of the camera, hands and the enemy in `kickFeel.ts`. Sweep
+  (crouch and kick): numbers in `Tuning.sweep`, states `down` and `rise` of an enemy, `swept` of a kind (`staggers`, `stands`); view in
+  `knockdown.ts` (fall as `Ragdoll`, then the get-up clip that fits how the body lies).
+- The player model is the character `hero`. `HeroView` runs in both views: the camera behind the player sees all of it; first person
+  sees only its legs (`bodyPart`), the rest casts the shadow (`SHADOW_ONLY`), and `ViewModel` has the hands. The two
+  views use the same `Hand` with the model `heroHand` (`heroHand.ts`:
   finger poses `HERO_POSES`, distance of the palm from a handle `heroHold`; sleeve in first person: `sleeve.ts`;
   enemies: `codeHand` and `HAND_POSES` in `hand.ts`) and
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).

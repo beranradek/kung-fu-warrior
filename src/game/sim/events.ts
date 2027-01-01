@@ -1,6 +1,6 @@
 import type { Entity, Vec3 } from '../../engine/sim/index.ts';
 import type { Weapon } from './actions.ts';
-import type { PickupKind, StrikeKind } from './components.ts';
+import type { EnemyState, PickupKind, StrikeKind } from './components.ts';
 import type { Guard } from './tuning.ts';
 import type { ScoreReason } from './score.ts';
 
@@ -44,7 +44,7 @@ export type GameEvent =
   /** An enemy with `rage` fell below its limit. */
   | { type: 'rage'; entity: Entity }
   | { type: 'villager-state'; entity: Entity; state: string }
-  | { type: 'enemy-state'; entity: Entity; state: string }
+  | { type: 'enemy-state'; entity: Entity; state: EnemyState }
   | { type: 'jumped'; entity: Entity }
   | { type: 'out-of-bounds'; entity: Entity }
   | { type: 'game-over'; result: 'won' | 'dead' };

@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bvhPose, parseBvh, retarget } from './mocap.ts';
+import { bvhPose, CMU_SKELETON, parseBvh, retarget } from './mocap.ts';
 import type { Rig, RigBone } from './mocap.ts';
 
 const OFFSETS: [string, string | undefined, number, number, number][] = [
@@ -113,5 +113,47 @@ describe('Motion capture', () => {
     expect(motion.hips.at(-1)!.distanceTo(motion.hips[0]!)).toBeCloseTo(0);
     expect(motion.rotations.get('Head')!.at(-1)!.angleTo(motion.rotations.get('Head')![0]!)).toBeCloseTo(0);
     expect(motion.rotations.get('Head')![6]!.angleTo(motion.rotations.get('Head')![0]!)).toBeGreaterThan(0.3);
+  });
+
+  it('ends at the place of the character when the person gets up', () => {
+    const r = rig();
+    const clip = parseBvh(person([
+      { hips: [-80, 20, 30], turns: { Hips: [0, -90, 0] } }, { hips: [10, 100, 5], turns: { Hips: [0, 0, 60] } },
+    ]));
+    const at = places(r, retarget(clip, standing, r, { toEnd: true }), 1);
+    const hips = at.get('Hips')!;
+    const across = at.get('LeftArm')!.clone().sub(at.get('RightArm')!);
+    expect([hips.x, hips.z].map((v) => Math.abs(v) < 1e-6)).toEqual([true, true]);
+    expect(across.z).toBeCloseTo(0);
+    expect(across.x).toBeGreaterThan(0);
+  });
+
+  it('turns the whole body on one foot, with no turn at the time of the strike', () => {
+    const r = rig();
+    const clip = parseBvh(person([{}, {}, {}, {}, {}]));
+    const spin = { joint: 'RightFoot', from: 0, to: 0.4, degrees: -360 };
+    const motion = retarget(clip, standing, r, { aim: { joint: 'LeftFoot', time: 0.2 }, spin });
+    const still = retarget(clip, standing, r, { aim: { joint: 'LeftFoot', time: 0.2 } });
+    const [start, strike] = [places(r, motion, 1), places(r, motion, 2)];
+    expect(start.get('RightFoot')!.distanceTo(strike.get('RightFoot')!)).toBeCloseTo(0);
+    expect(start.get('LeftFoot')!.distanceTo(strike.get('LeftFoot')!)).toBeGreaterThan(0.1);
+    expect(strike.get('LeftHand')!.distanceTo(places(r, still, 2).get('LeftHand')!)).toBeCloseTo(0);
+    // After the full turn the body is where it began.
+    expect(places(r, motion, 4).get('LeftHand')!.distanceTo(places(r, motion, 0).get('LeftHand')!)).toBeCloseTo(0);
+  });
+
+  it('reads the CMU skeleton: other names, and a calibration pose with the hips at height 0', () => {
+    const names: [RegExp, string][] = [[/ToSpine/g, 'LowerBack']];
+    const cmu = (text: string): string => names.reduce((t, [from, to]) => t.replace(from, to), text)
+      .replace(/(JOINT (Left|Right)Hand\n\{\nOFFSET [^\n]*\n[^\n]*\n)End Site\n\{\nOFFSET 0 -10 0\n\}\n/g,
+        '$1JOINT $2HandIndex1\n{\nOFFSET 0 -10 0\nCHANNELS 3 Zrotation Xrotation Yrotation\nEnd Site\n{\nOFFSET 0 -2 0\n}\n}\n');
+    // The two new joints take three numbers each; all joints stand still.
+    const frame = (y: number): string => ['0', String(y), '0', ...Array.from({ length: 24 * 3 }, () => '0')].join(' ');
+    const file = cmu(person([{}])).replace(/Frames: 1\nFrame Time: 0.1\n.*/s, `Frames: 2\nFrame Time: 0.1\n${frame(0)}\n${frame(95)}\n`);
+    const r = rig();
+    const clip = parseBvh(file);
+    const at = places(r, retarget(clip, clip, r, {}, CMU_SKELETON), 1);
+    // Calibration: 95 units from the hips to the toes. The rig stands with its hips at their own height.
+    expect(at.get('Hips')!.y).toBeCloseTo(r.bones.find((b) => b.name === 'Hips')!.position.y);
   });
 });

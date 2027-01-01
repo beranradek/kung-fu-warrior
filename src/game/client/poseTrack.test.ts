@@ -42,6 +42,10 @@ describe('trackPoses', () => {
     expect(jumps(strike)).toBe(0);
   });
 
+  it('accepts a motion that goes on after one picture of rest (`PoseBlend` at a change of the motion)', () => {
+    expect(jumps((i) => 0.04 * Math.min(i, 100) + 0.04 * Math.max(0, Math.min(i, 102) - 101))).toBe(0);
+  });
+
   it('finds a smaller jump and a flicker in the same part as a fast strike', () => {
     expect(jumps((i) => strike(i) + (i >= 200 ? 0.2 : 0))).toBe(1);
     expect(jumps((i) => strike(i) + (i === 200 ? 0.2 : 0))).toBe(1);

@@ -8,7 +8,7 @@ export const STRIKE_SECONDS: Record<StrikeKind, number> = {
   katana: 0.5, cleave: 0.72, dash: 0.56, plunge: 0.6, whirl: 0.7,
   nunchaku: 0.4, spin: 0.62, staff: 0.46, thrust: 0.55, jab: 0.26, cross: 0.26, palms: 0.36, elbow: 0.58,
   backfist: 0.32, hook: 0.32, uppercut: 0.58, front: 0.55, roundhouse: 0.58, side: 0.6, crescent: 0.6, axe: 0.62, back: 0.6,
-  sweep: 0.6, flying: 0.58,
+  sweep: 0.8, flying: 0.58,
 };
 
 const KICKS = ['front', 'roundhouse', 'side', 'crescent', 'axe', 'back', 'sweep', 'flying'] as const;
@@ -54,12 +54,15 @@ export const newAttackState = (): AttackState => (
 
 /** Longest change from one motion into the next strike, in seconds. */
 const MAX_BLEND = 0.16;
+/** The same for a kick: the player must see the bent knee before the leg goes out. */
+const KICK_BLEND = 0.1;
 
 /**
  * Time in which the body goes from the pose of the moment into a new strike. It is over when the simulation resolves the hit,
  * so the hand or the weapon is at its target then.
  */
-export const strikeBlend = (strike: StrikeKind, weapon: Weapon): number => Math.min(MAX_BLEND, strikeWindup(strike, weapon) * TICK_DT);
+export const strikeBlend = (strike: StrikeKind, weapon: Weapon): number =>
+  Math.min(isKick(strike) ? KICK_BLEND : MAX_BLEND, strikeWindup(strike, weapon) * TICK_DT);
 
 /** Strikes that the katana can make. `dash` and `plunge` are also strikes of other weapons. */
 export function isCut(strike: StrikeKind, shown: Weapon): boolean {

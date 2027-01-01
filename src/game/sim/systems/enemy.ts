@@ -1,4 +1,4 @@
-import { Layer, TICK_DT, wrapAngle, yawTowards } from '../../../engine/sim/index.ts';
+import { clamp, Layer, TICK_DT, wrapAngle, yawTowards } from '../../../engine/sim/index.ts';
 import type { Entity } from '../../../engine/sim/index.ts';
 import { CEnemy, CHealth, CPlayer, CProjectile, CRenderable, CTransform, transform } from '../components.ts';
 import type { Enemy, Transform } from '../components.ts';
@@ -11,11 +11,35 @@ import { hurtPlayer } from './block.ts';
 import { breakAround, passBreakable } from './breakable.ts';
 import { losePlayer, setEnemyState } from './damage.ts';
 
+/** An enemy that gets up: the part of the time after which its body comes up, and its way out from below the player (metres per second). */
+const RISE_FROM = 0.6;
+const LEAVE_SPEED = 2.2;
+const LEAVE_TICKS = 18;
+
+/** Height of an enemy that gets up: it lies first, and its body comes up in the last part of the time. */
+function risingHeight(height: number, ticks: number): number {
+  const { lyingHeight, riseTicks } = Tuning.sweep;
+  const up = clamp((ticks / riseTicks - RISE_FROM) / (1 - RISE_FROM), 0, 1);
+  return lyingHeight + (height - lyingHeight) * up;
+}
+
+/** The player can stand on an enemy that lies. Before its body comes up it goes out from below the player; at a wall it tries each side. */
+function leavePlayer(enemy: Enemy, t: Transform, player: Transform, radius: number): void {
+  const [dx, dz] = [t.x - player.x, t.z - player.z];
+  const dist = Math.hypot(dx, dz);
+  if (dist > radius + Tuning.player.radius || Math.abs(player.y - t.y) > Tuning.player.height) return;
+  const quarter = Math.floor(enemy.stateTicks / LEAVE_TICKS) * (Math.PI / 2);
+  const angle = (dist > 0.05 ? Math.atan2(dx, dz) : t.yaw) + quarter;
+  enemy.knockX = Math.sin(angle) * LEAVE_SPEED;
+  enemy.knockZ = Math.cos(angle) * LEAVE_SPEED;
+}
+
 /**
  * Enemy state machine:
  * idle or patrol (walks its waypoints) -> chase (sees the player) -> windup (in range) -> recover -> chase.
  * Damage gives stagger; zero health gives dead. The numbers of each kind are in `EnemyKinds`.
  * Kinds with a `defence` go from chase or recover to guard when the player strikes (`systems/defence.ts`), then back to chase.
+ * A sweep of the legs gives down, then rise, then chase (`Tuning.sweep`).
  * An archer stops at its range and shoots when it sees the player.
  * An enemy that knows the player loses them when they hide (`Player.stealth`): it goes to the last place that it knows and
  * looks around (search), then it is idle or walks its waypoints again.
@@ -31,6 +55,7 @@ export const enemySystem: System = (ctx) => {
   for (const [entity, enemy] of ctx.world.each(CEnemy)) {
     if (enemy.state === 'dead') continue;
     enemy.stateTicks++;
+    if (enemy.steady > 0) enemy.steady--;
     const kind = enemyKind(enemy.kind);
     const t = ctx.world.need(entity, CTransform);
     const dist = Math.hypot(pt.x - t.x, pt.z - t.z);
@@ -136,6 +161,20 @@ export const enemySystem: System = (ctx) => {
         if (hidden) losePlayer(ctx, entity, enemy);
         else if (enemy.stateTicks >= (kind.defence?.ticks ?? 0)) setEnemyState(ctx, entity, 'chase');
         else t.yaw = yawTowards(t, pt);
+        break;
+      case 'down':
+        if (enemy.stateTicks >= Tuning.sweep.downTicks) setEnemyState(ctx, entity, 'rise');
+        break;
+      case 'rise':
+        if (enemy.stateTicks < Tuning.sweep.riseTicks) {
+          ctx.physics.setCharacterHeight(entity, risingHeight(kind.height, enemy.stateTicks));
+          leavePlayer(enemy, t, pt, kind.radius);
+          break;
+        }
+        ctx.physics.setCharacterHeight(entity, kind.height);
+        enemy.steady = Tuning.sweep.steadyTicks;
+        if (hidden) losePlayer(ctx, entity, enemy);
+        else setEnemyState(ctx, entity, 'chase');
         break;
       case 'stagger':
         if (enemy.stateTicks < kind.stagger) break;

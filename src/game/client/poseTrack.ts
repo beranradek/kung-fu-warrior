@@ -18,17 +18,17 @@ export function addPoint(
   out.set(name, new THREE.Vector3(...local).applyMatrix4(object.matrixWorld).applyMatrix4(_inverse));
 }
 
-/** Adds all bones below `root`, and a side point for each hand. */
-export function addBones(out: PointSet, owner: string, root: THREE.Object3D): void {
+/** Adds all bones below `root`, and a side point for each hand. `space`: see `addPoint`. */
+export function addBones(out: PointSet, owner: string, root: THREE.Object3D, space = root): void {
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     if (!(o as THREE.Bone).isBone) return;
     const name = o.name.replace('mixamorig', '');
-    addPoint(out, `${owner}:${name}`, o, root);
+    addPoint(out, `${owner}:${name}`, o, space);
     if (!/Hand$/.test(name)) return;
     // The scale of the bones is not 1: give the side point in metres.
     const size = SIDE / o.getWorldScale(new THREE.Vector3()).x;
-    addPoint(out, `${owner}:${name}-side`, o, root, [size, 0, 0]);
+    addPoint(out, `${owner}:${name}-side`, o, space, [size, 0, 0]);
   });
 }
 
@@ -39,7 +39,8 @@ export function addBones(out: PointSet, owner: string, root: THREE.Object3D): vo
 export interface TrackPart { label: string; ticks: number; action: Partial<ActionFrame>; stays?: number }
 
 /**
- * One step of a point between two pictures. `back`: distance from the place before this step to the place after the next one.
+ * One step of a point between two pictures. `before`: the longer one of the two steps before it. `back`: distance from the place
+ * before this step to the place after the next one.
  */
 export interface TrackStep { point: string; metres: number; before: number; after: number; back: number }
 
@@ -108,7 +109,9 @@ export function trackPoses(parts: TrackPart[], frameSeconds: number, hooks: Trac
       if (metres < minimum && !left) return;
       const next = list[i + 1];
       const back = next && i > 0 ? next.place.distanceTo(list[i - 1]!.place) : metres;
-      const step = { point, metres, before: list[i - 1]?.metres ?? 0, after: next?.metres ?? 0, back };
+      // `PoseBlend` holds the pose for one picture at a change: the speed of the picture before it counts too.
+      const before = Math.max(list[i - 1]?.metres ?? 0, list[i - 2]?.metres ?? 0);
+      const step = { point, metres, before, after: next?.metres ?? 0, back };
       const jump = left || isJump(step);
       const old = best.get(label);
       if (!old || (jump === old.jump ? metres > old.metres : jump)) best.set(label, { ...step, label, at, jump });

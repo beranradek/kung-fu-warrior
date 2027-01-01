@@ -2,7 +2,7 @@ import type { Entity, Vec3 } from '../../../engine/sim/index.ts';
 import { CEnemy, CHealth, CPlayer, CTransform, CVillager } from '../components.ts';
 import type { Enemy, EnemyState } from '../components.ts';
 import type { GameContext } from '../context.ts';
-import { enemyKind } from '../tuning.ts';
+import { enemyKind, Tuning } from '../tuning.ts';
 import { scoreKill, scoreVillager } from '../score.ts';
 import { dropLoot } from './pickup.ts';
 import { setVillagerState } from './villager.ts';
@@ -13,6 +13,23 @@ export function setEnemyState(ctx: GameContext, entity: Entity, state: EnemyStat
   enemy.state = state;
   enemy.stateTicks = 0;
   ctx.events.push({ type: 'enemy-state', entity, state });
+}
+
+/** True for an enemy on the ground or on its way up: it has no guard, and a hit does not change what it does. */
+export const isLow = (enemy: Enemy): boolean => enemy.state === 'down' || enemy.state === 'rise';
+
+/** A sweep takes the legs of an enemy away, if its kind can fall. It is alive. */
+export function sweepLegs(ctx: GameContext, entity: Entity): void {
+  const enemy = ctx.world.get(entity, CEnemy);
+  if (!enemy || isLow(enemy)) return;
+  const { swept } = enemyKind(enemy.kind);
+  if (swept === 'stands') return;
+  if (swept === 'staggers' || enemy.steady > 0) {
+    setEnemyState(ctx, entity, 'stagger');
+    return;
+  }
+  setEnemyState(ctx, entity, 'down');
+  ctx.physics.setCharacterHeight(entity, Tuning.sweep.lyingHeight);
 }
 
 /** The enemy does not see the player any more. It keeps the place where the player is at this moment. */
@@ -64,6 +81,7 @@ export function applyDamage(ctx: GameContext, target: Entity, source: Entity, am
       enemy.raged = true;
       ctx.events.push({ type: 'rage', entity: target });
     }
+    if (isLow(enemy)) return;
     // A strong enemy takes a light hit without a stop.
     if (amount >= kind.staggerFrom) setEnemyState(ctx, target, 'stagger');
     else if (byPlayer) feelHit(ctx, target, enemy);

@@ -53,6 +53,15 @@ export class PoseBlend {
     this.seconds = seconds;
   }
 
+  /** Something else moved the objects: their pose of this moment is the one that is shown. */
+  capture(): void {
+    for (const n of this.nodes) {
+      n.shownQ.copy(n.object.quaternion);
+      n.shownP.copy(n.object.position);
+    }
+    this.shown = true;
+  }
+
   /** Forgets the shown pose, for example when nobody saw the object for a time. */
   reset(): void {
     this.shown = false;

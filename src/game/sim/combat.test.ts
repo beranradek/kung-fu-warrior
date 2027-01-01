@@ -103,7 +103,10 @@ describe('Unarmed combat', () => {
     strikes(game, 12, () => idleAction());
     strikes(game, 12, () => ({ ...idleAction(), crouch: true }));
     expect(strikes(game, 1, () => ({ ...idleAction(), crouch: true, kick: true }))).toEqual(['sweep']);
-    strikes(game, 60, () => idleAction());
+    // No jump before the sweep is over.
+    strikes(game, 40, () => ({ ...idleAction(), jump: true }));
+    expect(game.world.need(game.player, CPlayer).grounded).toBe(true);
+    strikes(game, Tuning.sweep.cooldown + Tuning.sweep.missTicks - 40, () => idleAction());
     game.step({ ...idleAction(), jump: true });
     strikes(game, 5, () => idleAction());
     expect(strikes(game, 1, () => ({ ...idleAction(), kick: true }))).toEqual(['flying']);

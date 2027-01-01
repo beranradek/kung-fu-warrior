@@ -19,6 +19,7 @@ const PERSON = 1.8;
 const CLIP_SPEED = 0.6;
 const MAX_CLIP_SPEED = 1.3;
 
+interface Place { x: number; y: number; z: number }
 interface Limb { upper: THREE.Object3D; middle: THREE.Object3D; end: THREE.Object3D; at: number; to: number }
 
 const X = new THREE.Vector3();
@@ -27,7 +28,7 @@ const Z = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 
 /** Turn of a part of the body: `left` and `right` are a pair of points, the up axis goes from the hips to the shoulders. */
-function turnOf(points: LimpPoint[], left: number, right: number, out: THREE.Quaternion): THREE.Quaternion {
+function turnOf(points: readonly Place[], left: number, right: number, out: THREE.Quaternion): THREE.Quaternion {
   const [hl, hr, sl, sr] = [points[P.hipL]!, points[P.hipR]!, points[P.shoulderL]!, points[P.shoulderR]!];
   const l = points[left]!;
   const r = points[right]!;
@@ -112,14 +113,15 @@ export class Ragdoll {
 
   /**
    * The muscles let go. `seconds` is the time since the constructor call, `push` a speed (metres per second) from the
-   * strike, and `height` where it hit: the parts of the body near this height take more of the push.
+   * strike, and `height` where it hit: the parts of the body near this height take more of the push. `rest` is the part of the push
+   * that all other parts take; a negative one sends them the other way, as in a sweep of the legs.
    */
-  release(seconds: number, push: THREE.Vector3, height: number): void {
+  release(seconds: number, push: THREE.Vector3, height: number, rest = 0.55): void {
     const now = this.places();
     const points = now.map((p, i): LimpPoint => {
       const [radius, give] = SHAPE[i]!;
       const v = p.clone().sub(this.start[i]!).multiplyScalar(CLIP_SPEED / Math.max(seconds, 1 / 60)).clampLength(0, MAX_CLIP_SPEED);
-      v.addScaledVector(push, 0.55 + 0.8 * Math.exp(-(((p.y - height) / (0.4 * this.size)) ** 2)));
+      v.addScaledVector(push, this.shareOf(p.y, height, rest));
       return { x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, radius: radius * this.size, give };
     });
     const distance = (a: number, b: number): number => now[a]!.distanceTo(now[b]!);
@@ -174,14 +176,31 @@ export class Ragdoll {
     }
   }
 
+  /** Part of a push at `height` that a point at the height `y` takes. */
+  private shareOf(y: number, height: number, rest: number): number {
+    return rest + (1.35 - rest) * Math.exp(-(((y - height) / (0.4 * this.size)) ** 2));
+  }
+
+  /** A strike on a body that already lies. */
+  push(speed: THREE.Vector3, height: number): void {
+    if (!this.body) return;
+    for (const p of this.body.points) {
+      const k = this.shareOf(p.y, height, 0.55);
+      p.vx += speed.x * k;
+      p.vy += speed.y * k;
+      p.vz += speed.z * k;
+    }
+    this.body.wake();
+  }
+
   advance(dt: number, cast: Cast): void {
     if (!this.body || this.body.resting) return;
     this.body.advance(dt, cast);
-    this.write(this.body.points);
+    this.write(this.body.seen());
   }
 
   /** Puts the bones on the points. */
-  private write(points: LimpPoint[]): void {
+  private write(points: readonly Place[]): void {
     const { q1, q2, q3, v } = this;
     for (const { bone, local } of this.bones) bone.quaternion.copy(local);
     const hipTurn = turnOf(points, P.hipL, P.hipR, q1).multiply(this.hipTurn);
@@ -271,7 +290,7 @@ export class LooseRod {
   advance(dt: number, cast: Cast): void {
     if (this.resting) return;
     this.body.advance(dt, cast);
-    const [a, b] = this.body.points as [LimpPoint, LimpPoint];
+    const [a, b] = this.body.seen() as [Place, Place];
     this.q.setFromUnitVectors(this.axis, this.v.set(b.x - a.x, b.y - a.y, b.z - a.z).normalize());
     this.object.position.copy(this.offset).applyQuaternion(this.q).add(this.v.set(a.x, a.y, a.z));
     this.object.quaternion.copy(this.q).multiply(this.turn);

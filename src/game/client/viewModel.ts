@@ -13,6 +13,7 @@ import { NunchakuHands } from './nunchakuHands.ts';
 import type { HandSide } from './nunchakuHands.ts';
 import { addPoint } from './poseTrack.ts';
 import type { PointSet } from './poseTrack.ts';
+import { KICK_FEEL, kickWeight } from './kickFeel.ts';
 import { isCut, isKick, STRIKE_SECONDS, strikeBlend } from './strikes.ts';
 import { Sleeve } from './sleeve.ts';
 import { createWeapon } from './weapons.ts';
@@ -179,9 +180,6 @@ const BLOCK_LEAD: Pose = [-0.09, -0.07, -0.44, 1.35, -0.35, 1.5];
 const BLOCK_REAR: Pose = [-0.07, -0.13, -0.36, 1.3, -0.3, 1.5];
 const ELBOW_WIND: Pose = [-0.34, -0.2, -0.3, 0.55, -0.4, 1.1];
 const ELBOW_END: Pose = [0.07, -0.13, -0.36, 0.15, -1.45, 0.2];
-/** In a kick the arms open for balance. */
-const KICK_LEAD: Pose = [-0.3, -0.24, -0.44, 0.8, 0.1, 1.5];
-const KICK_REAR: Pose = [-0.34, -0.3, -0.34, 0.7, 0.2, 1.5];
 /**
  * Time to put a weapon away and to draw the next one, in seconds. The arms go down below the view and come back: a turn about the
  * shoulders (radians) and a drop (metres). The tip of the staff must be out of the picture when the weapon changes.
@@ -339,6 +337,7 @@ export class ViewModel {
   private swingTime = -1;
   private strike: StrikeKind = 'katana';
   private strikeTime = -1;
+  private stalled = 0;
   /** The weapon that the player wants, the one that the hands show, and the progress of the change (-1 = none). */
   private weapon: Weapon = 'katana';
   private shown: Weapon = 'katana';
@@ -440,6 +439,7 @@ export class ViewModel {
   swing(strike: StrikeKind, weapon: Weapon): void {
     this.strike = strike;
     this.strikeTime = 0;
+    this.stalled = 0;
     this.newStrikeBlend = strikeBlend(strike, weapon);
     this.blend.start(this.newStrikeBlend);
     this.whirlTurn.release();
@@ -448,6 +448,11 @@ export class ViewModel {
     if (strike === 'staff') this.staffStrike = (this.staffStrike + 1) % STAFF_STRIKES.length;
     if (strike === 'katana') this.cut = (this.cut + 1) % CUT_COUNT;
     this.swingTime = isCut(strike, weapon) ? 0 : -1;
+  }
+
+  /** The strike that runs stops for this time: the moment of a hit. */
+  stall(seconds: number): void {
+    this.stalled = seconds;
   }
 
   /** The player holds the block up. */
@@ -566,8 +571,10 @@ export class ViewModel {
 
   /** `ammo` is the number of stars that remain. */
   advance(dt: number, ammo: number): void {
-    if (this.swingTime >= 0 && (this.swingTime += dt) > STRIKE_SECONDS[this.strike]) this.swingTime = -1;
-    if (this.strikeTime >= 0 && (this.strikeTime += dt) > STRIKE_SECONDS[this.strike]) this.strikeTime = -1;
+    const moves = Math.max(0, dt - this.stalled);
+    this.stalled = Math.max(0, this.stalled - dt);
+    if (this.swingTime >= 0 && (this.swingTime += moves) > STRIKE_SECONDS[this.strike]) this.swingTime = -1;
+    if (this.strikeTime >= 0 && (this.strikeTime += moves) > STRIKE_SECONDS[this.strike]) this.strikeTime = -1;
     this.sway += ((this.strikeTime >= 0 ? 0.3 : 1 - 0.6 * this.block) - this.sway) * approach(dt, BUSY_RATE);
     this.blockBlend = clamp01(this.blockBlend + (this.blocking ? dt : -dt * 0.6) * BLOCK_RATE);
     if (this.jolt >= 0 && (this.jolt += dt) > JOLT_SECONDS) this.jolt = -1;
@@ -848,9 +855,9 @@ export class ViewModel {
         if (k > 0) mix(right, UPPERCUT_OUT, k, right);
         mix(GUARD_LEAD, GUARD_REAR, k * 0.8, left);
       } else if (isKick(strike)) {
-        const k = out(0, 0.3, 0.6);
-        mix(GUARD_LEAD, KICK_LEAD, k, left);
-        mix(GUARD_REAR, KICK_REAR, k, right);
+        const k = kickWeight(strike, t);
+        mix(GUARD_LEAD, KICK_FEEL[strike].lead, k, left);
+        mix(GUARD_REAR, KICK_FEEL[strike].rear, k, right);
       }
     }
     if (this.blockBlend > 0) {

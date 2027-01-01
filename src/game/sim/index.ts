@@ -13,3 +13,4 @@ export * from './ground.ts';
 export * from './stairs.ts';
 export { activeGuard } from './systems/defence.ts';
 export { strikeWindup } from './systems/player.ts';
+export { isLow } from './systems/damage.ts';

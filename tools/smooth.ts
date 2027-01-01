@@ -26,6 +26,8 @@ export function heroMoves(weapon: Weapon, others: readonly Weapon[]): TrackPart[
   add('combo in a run', 150, { attack: true, moveZ: -1 });
   add('stop', 50);
   add('kicks', 200, { kick: true });
+  add('kicks in a run', 70, { kick: true, moveZ: 1 });
+  add('stop', 40);
   for (const gap of [30, 34]) {
     add('strike, then kick', 3, { attack: true });
     add('strike, then kick', gap);
@@ -52,7 +54,12 @@ export function heroMoves(weapon: Weapon, others: readonly Weapon[]): TrackPart[
   }
   add('crouch', 20, { crouch: true });
   add('strikes in a crouch', 40, { crouch: true, attack: true });
-  add('sweep', 40, { crouch: true, kick: true });
+  add('sweep', 60, { crouch: true, kick: true });
+  add('sweep, then block', 30);
+  add('sweep, then block', 40);
+  add('sweep, then block', 20, { crouch: true });
+  add('sweep, then block', 12, { crouch: true, kick: true });
+  add('sweep, then block', 30, { crouch: true, block: true });
   add('stand up', 30);
   add('crouch', 60, { crouch: true });
   for (const way of [{ moveX: 1 }, { moveZ: 1 }, { moveZ: -1 }]) {
@@ -71,6 +78,11 @@ export function heroMoves(weapon: Weapon, others: readonly Weapon[]): TrackPart[
 /** A fight that brings an enemy (or a villager) into its states: strikes, guards, hits, search, fall. The hero takes hits. */
 export function fightMoves(): TrackPart[] {
   const parts: TrackPart[] = [{ label: 'the enemy attacks', ticks: 260, action: { weapon: 'fists' } }];
+  // A sweep of the legs: the enemy falls, takes a hit on the ground and gets up.
+  for (const [label, ticks, action] of [
+    ['before a sweep', 12, { crouch: true }], ['sweep', 12, { crouch: true, kick: true }], ['fall', 60, {}],
+    ['hit on the ground', 4, { kick: true }], ['get up', 130, {}],
+  ] as [string, number, Held][]) parts.push({ label, ticks, action: { weapon: 'fists', ...action } });
   for (let i = 0; i < 6; i++) {
     parts.push({ label: 'strikes', ticks: 4, action: { weapon: 'fists', attack: true } });
     parts.push({ label: 'after a strike', ticks: 26 - i * 3, action: { weapon: 'fists' } });
