@@ -192,11 +192,11 @@ export interface EnemyGear {
 }
 
 export const enemyGear: Record<string, EnemyGear> = {
-  guard: { weapon: 'staff', weaponHand: 1, other: 'relaxed', tint: [1.15, 1.0, 0.95], cloth: 0x2b3350, turn: 1.48 },
+  guard: { weapon: 'staff', weaponHand: 1, other: 'relaxed', tint: [0.95, 0.72, 0.8], cloth: 0x2b3350, turn: 1.48 },
   ninja: { weapon: 'sword', weaponHand: 1, other: 'fist', tint: [1.0, 0.9, 0.86], cloth: 0x121216 },
-  brute: { weapon: 'hammer', weaponHand: 1, other: 'fist', tint: [1.5, 1.2, 1.1], cloth: 0x3a2418, size: 1.25, turn: 1.48 },
-  brawler: { weapon: 'none', weaponHand: 1, other: 'fist', tint: [1.3, 1.1, 1.02], cloth: 0xd8d2c4 },
-  archer: { weapon: 'bow', weaponHand: -1, other: 'pinch', tint: [1.3, 1.12, 1.05], cloth: 0x4a2f1c },
+  brute: { weapon: 'hammer', weaponHand: 1, other: 'fist', tint: [1.2, 1.08, 1.3], cloth: 0x3a2418, size: 1.25, turn: 1.48 },
+  brawler: { weapon: 'none', weaponHand: 1, other: 'fist', tint: [0.95, 0.74, 0.86], cloth: 0xd0ebe0 },
+  archer: { weapon: 'bow', weaponHand: -1, other: 'pinch', tint: [1.2, 1.12, 1.35], cloth: 0x4a2f1c },
   shogun: { weapon: 'greatsword', weaponHand: 1, other: 'fist', tint: [0.12, 0.12, 0.14], cloth: 0x15151a, size: 1.2 },
 };
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { findBone } from '../../engine/view/index.ts';
-import { Hand } from './hand.ts';
-import type { HandDetail } from './hand.ts';
+import { codeHand, Hand } from './hand.ts';
+import type { HandModel } from './hand.ts';
 
 /** A vertex is part of the hand when this much of its weight is on the hand bones. */
 const HAND_CUT_WEIGHT = 0.6;
@@ -17,8 +17,8 @@ export interface HandFit {
   cloth?: number;
   /** Size of the hands relative to the body. */
   size?: number;
-  /** Mesh detail: `low` for characters that are not the player. */
-  detail?: HandDetail;
+  /** Other hands than those made in code. They have their own colours. */
+  model?: (side: 1 | -1) => HandModel;
 }
 
 const cutCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
@@ -79,7 +79,7 @@ function removeHandMesh(root: THREE.Object3D, hands: THREE.Object3D[]): void {
 }
 
 function attachHand(root: THREE.Object3D, side: 1 | -1, wrist: THREE.Object3D, tip: THREE.Object3D, fit: HandFit): Hand {
-  const hand = new Hand(side, fit.tint, fit.cloth, fit.detail);
+  const hand = new Hand(side, fit.model?.(side) ?? codeHand(side, fit.tint, fit.cloth));
   const scale = root.scale.x * (fit.size ?? 1);
   const from = wrist.getWorldPosition(new THREE.Vector3());
   const z = from.clone().sub(tip.getWorldPosition(new THREE.Vector3())).normalize();

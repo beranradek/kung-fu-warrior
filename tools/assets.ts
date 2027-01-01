@@ -134,6 +134,8 @@ export const ASSETS: Record<string, AssetEntry> = {
       'Attack', 'Axe_Spin_Attack', 'Weapon_Combo',
     ],
   },
+  /** Made by `tools/mpfb/hero_hand.py` with all its maps. */
+  'hero-hand': { source: 'mpfb/hero-hand.glb', target: 'characters/hero-hand.glb', textureSize: 1024, textureQuality: 88 },
   shogun: {
     source: 'meshy/shogun/anim.glb', target: 'characters/shogun.glb', textureSize: 1024, textureQuality: 86,
     surface: { outfit: 'armour', relief: 0.8 },
@@ -383,6 +385,10 @@ async function build(name: string, entry: AssetEntry): Promise<Record<string, un
       encoder: sharp, targetFormat: 'webp', resize: [entry.textureSize, entry.textureSize], quality: entry.textureQuality,
       slots: /^baseColorTexture$/,
     }),
+    // Maps that came with the source: those of `addSurface` are small already.
+    ...(entry.surface ? [] : [textureCompress({
+      encoder: sharp, targetFormat: 'webp', quality: entry.textureQuality, slots: /^(?!baseColorTexture$)/,
+    })]),
     meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
   );
   mkdirSync(dirname(target), { recursive: true });

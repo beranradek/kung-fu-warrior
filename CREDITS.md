@@ -5,7 +5,7 @@ Content from other people that is part of the game.
 | What | Author | License | Use and changes |
 |---|---|---|---|
 | Motion data "Male 2" (BVH) | [Open Motion Project][accad] by ACCAD/The Ohio State University | [CC BY 3.0][by] | 22 clips (list below), modified |
-| Base mesh and skins of MakeHuman (MPFB2) | [MakeHuman community][mh] | CC0 1.0 | Forearms and hands of the three villagers, modified |
+| Base mesh and skins of MakeHuman (MPFB2) | [MakeHuman community][mh] | CC0 1.0 | Forearms and hands of the hero and the three villagers, modified |
 
 Clips from the motion data: `G3_SidekickLeadingRight`, `G18_PushKickRight`, `E11_BackfistLeft`, `E17_BlockMiddleHigh`, `E19_DodgeLeft`,
 `E8_Bounce`, `E11_BlockLeftHigh`, `E13_BlockRightHigh`, `E18_BlockMiddleLow`, `E20_DodgeRight`, `E21_DuckLeft`, `E22_DuckRight`,

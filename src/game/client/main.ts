@@ -22,6 +22,7 @@ import type { FloraKind } from './world/flora.ts';
 import { createFurniture, FURNITURE } from './world/furniture.ts';
 import type { FurnitureKind } from './world/furniture.ts';
 import { modelNames } from './world/scenery.ts';
+import { loadHeroHand } from './heroHand.ts';
 import { startHandViewer } from './handViewer.ts';
 import type { HandViewerBridge } from './handViewer.ts';
 
@@ -94,9 +95,10 @@ async function boot(): Promise<void> {
     forceWebGL: params.get('gl') === '1', pixelRatio: harness ? 1 : undefined, antialias: params.has('scene'),
   });
 
-  // The hands are made in code and simplified.
+  // The hands of the enemies are made in code and simplified.
   await simplifierReady;
   if (params.get('scene') === 'hands') {
+    await loadHeroHand();
     window.__hands = startHandViewer(handle, canvas);
     return;
   }
@@ -119,7 +121,7 @@ async function boot(): Promise<void> {
     if (!templates.has(id)) templates.set(id, await loadCharacter(getCharacterDef(id)));
   };
   const people = [...game.level.enemies, ...(game.level.villagers ?? [])].map((c) => c.kind);
-  const [models] = await Promise.all([loadModels(game.level), ...[...new Set(['hero', ...people])].map(loadTemplate)]);
+  const [models] = await Promise.all([loadModels(game.level), loadHeroHand(), ...[...new Set(['hero', ...people])].map(loadTemplate)]);
   const store = harness ? undefined : window.localStorage;
   let quality = readQuality(params.get('quality'), store);
   const view = new SceneView(handle, game, templates, models, QUALITIES[quality]);

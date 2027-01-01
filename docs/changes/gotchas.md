@@ -118,7 +118,6 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
   `aim` in `STRIKES` (the body turns by the measured angle); for an enemy set `yaw` in the clip tuning (archer: -90 degrees).
 - Time an attack clip with the field `reach` of `npm run game -- asset --character <id>`: `start = reach - hit time x speed`.
 - Layer weights of `HeroView`: one `lower()` or `upper()` call per clip. A second call for the same clip overwrites the first weight.
-- `Hand` with detail `high` has about 60 000 triangles and is drawn in each pass. Use `low` for all hands that are not the player's.
 - The player has one weapon (`ActionFrame.weapon`); `attack` uses it and with `shuriken` it throws. There is no separate throw
   input. `AttackState.shown` is the weapon that the hands show (it changes in the middle of the swap), not the selected one.
 - `Nunchaku.loose` (chain and free stick) must be in a parent that does not move with the hand: camera space in first person,
@@ -239,4 +238,9 @@ State: What happens, why, how to avoid/fix. One to two sentences each. Remove en
 
 - The bone weights of the `mixamo` rig of MPFB2 do not add up to 1 (0.2 in the palm): divide by the sum before you select vertices.
 - A Meshy person is one surface: hat, hair, beard and head cannot be cut apart cleanly. Cut only where cloth hides the seam.
+- After `quantize`/meshopt each skinned mesh has its own inverse bind matrices (they hold the scale of its positions): meshes that share
+  bones need one `Skeleton` each (`hero-hand.glb`: `hand`, `arm-wrap`).
+- To make room between palm and handle move only the hand mesh (`makeRoom` in `heroView.ts`), never the target of the arm IK:
+  near the line of the shoulders a change of 9 mm makes the arm jump (`npm run game -- smooth`).
+- `tint` of an enemy hand also colours its cloth: correct `cloth` after a change of `tint`.
 - Test scenes: do not spawn a person at exactly (0, 0, 0) in the arena, it sinks into the ground. Use a height of 0.02.

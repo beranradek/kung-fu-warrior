@@ -29,7 +29,8 @@ Commands
   seq      Frame sequence as one tiled image.     --frames 8 --every 10 [--bot] --cam ...
   state    Game state as JSON, no image.          --steps N --bot N
   perf     Frame time and draw statistics.        --frames 300
-  hands    Hand close up from six sides.          --pose grip|relaxed|pinch|fist|open [--left] [--prop]
+  hands    Hand close up from six sides.          --pose katana|nunchaku|staff|pinch|fist|open|relaxed [--left] [--prop]
+                                                  [--plain] = hand of the enemies, with grip in place of the weapons
   asset    Character viewer.     --character guard [--clip walk --t 0.3 | --sheet 6 [--clip a,b --range 0.5,1.2]] --view side --skeleton
   smoke    Real-time loop + real keyboard input (end-to-end check of the playable build: keys, help, key settings).
   travel   Real-time build: the bot clears the level and goes through the exit; the next level must load.
@@ -117,6 +118,7 @@ function parse(argv: string[]) {
       pose: { type: 'string', default: 'relaxed' },
       left: { type: 'boolean', default: false },
       prop: { type: 'boolean', default: false },
+      plain: { type: 'boolean', default: false },
       script: { type: 'string' },
       weapon: { type: 'string' },
       gl: { type: 'boolean', default: false },
@@ -387,12 +389,12 @@ const commands: Record<string, (o: Options) => Promise<Record<string, unknown>>>
       ];
       const parts: ShotInfo[] = [];
       for (const [label, around, above] of views) {
-        await s.page.evaluate(async ({ pose, left, prop, around, above }) => {
+        await s.page.evaluate(async ({ pose, left, prop, plain, around, above }) => {
           const v = window.__hands!;
-          v.show(pose, left, prop);
+          v.show(pose, left, prop, plain);
           v.view(around, above);
           await v.render();
-        }, { pose: o.pose!, left: o.left ?? false, prop: o.prop ?? false, around, above });
+        }, { pose: o.pose!, left: o.left ?? false, prop: o.prop ?? false, plain: o.plain ?? false, around, above });
         parts.push(await capture(s, `${name}-${label}`));
       }
       return { pose: o.pose, shots: [tile(parts.map((p) => p.path), 3, name)], parts, consoleErrors: s.consoleErrors };

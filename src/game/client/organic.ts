@@ -233,8 +233,8 @@ export function createSkin(options: SkinOptions): THREE.BufferGeometry {
   const skin = new THREE.Color(options.color);
   const blood = new THREE.Color(options.color).lerp(new THREE.Color(0xb4483c), 0.55);
   const shade = new THREE.Color(options.color).lerp(new THREE.Color(0x4a2418), 0.85);
-  const nailColor = new THREE.Color(0xe0b3a2);
-  const nailTip = new THREE.Color(0xf3e6dc);
+  const nailColor = new THREE.Color(0xcf9a82);
+  const nailTip = new THREE.Color(0xdcb8a4);
   const foldShade = options.shade ?? 0.85;
   const c = new THREE.Color();
   const h = cell * 0.6;

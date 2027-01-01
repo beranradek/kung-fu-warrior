@@ -8,9 +8,10 @@ import { Tuning } from '../sim/index.ts';
 import type { StrikeKind, Weapon } from '../sim/index.ts';
 import type { AttackState } from './strikes.ts';
 import type { PlayerMotion } from './playerMotion.ts';
-import { HAND_POSES, KATANA_IN_HAND, KATANA_IN_LEFT_HAND, STAR_IN_HAND } from './hand.ts';
+import { KATANA_IN_HAND, KATANA_IN_LEFT_HAND, STAR_IN_HAND } from './hand.ts';
 import type { Hand } from './hand.ts';
 import { fitHands } from './handRig.ts';
+import { HERO_POSES, heroHand, heroHold } from './heroHand.ts';
 import { Nunchaku, OTHER_STICK } from './nunchaku.ts';
 import type { HandSide } from './nunchakuHands.ts';
 import { addBones, addPoint } from './poseTrack.ts';
@@ -174,8 +175,6 @@ const GUARD_BLEND = 0.1;
 const PASS_BLEND = 0.16;
 /** An arm slows down before it is straight, in this last part of its length: else the elbow snaps. */
 const ARM_SOFT = 0.1;
-/** Colour of the hands with fingers (multiplies the vertex colour), to match the skin of the model. */
-const HERO_SKIN_TINT = new THREE.Color().setRGB(1.5, 1.33, 1.28, THREE.LinearSRGBColorSpace);
 
 /** Left arm in a throw, as directions in the frame of the character (x = left, y = up, z = forward). */
 const THROW_COCK_UPPER = new THREE.Vector3(-0.3, -0.8, 0.5).normalize();
@@ -279,6 +278,8 @@ export class HeroView {
   private readonly star: THREE.Mesh;
   private readonly leftHand: Hand;
   private readonly rightHand: Hand;
+  /** Room between the palm and the middle of the handle, as `makeRoom` set it. */
+  private room = 0;
   private readonly katana: THREE.Group;
   /** The katana in its scabbard on the back, for the time when the hands are bare. */
   private readonly sheathed = new THREE.Group();
@@ -363,9 +364,8 @@ export class HeroView {
 
     // The model has hands without finger bones. Hands with fingers take their place and hold the weapons.
     this.root.updateMatrixWorld(true);
-    const fitted = fitHands(this.root, { tint: HERO_SKIN_TINT });
+    const fitted = fitHands(this.root, { model: heroHand });
     const rightHand = fitted.right;
-    rightHand.pose(HAND_POSES.grip);
     this.rightHand = rightHand;
     const katana = createKatana().group;
     this.katana = katana;
@@ -719,14 +719,16 @@ export class HeroView {
     this.sheathed.visible = shown !== 'katana';
     this.nunchaku.setVisible(sticks);
     this.tucked.visible = !sticks;
-    if (!armed) this.rightHand.pose(HAND_POSES.fist, HAND_POSES.open, palms);
-    else if (side < 0) this.rightHand.pose(HAND_POSES.relaxed, HAND_POSES.grip, both);
-    else this.rightHand.pose(HAND_POSES.grip);
-    if (u >= 0) this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.open, open);
-    else if (shown === 'shuriken') this.leftHand.pose(HAND_POSES.pinch, HAND_POSES.fist, smooth(clamp01(Math.max(this.empty, this.block))));
-    else if (side < 0) this.leftHand.pose(HAND_POSES.grip);
-    else if (armed) this.leftHand.pose(HAND_POSES.relaxed, HAND_POSES.grip, both);
-    else this.leftHand.pose(HAND_POSES.fist, HAND_POSES.open, palms);
+    const hold = heroHold(shown);
+    this.makeRoom(hold.room);
+    if (!armed) this.rightHand.pose(HERO_POSES.fist, HERO_POSES.open, palms);
+    else if (side < 0) this.rightHand.pose(HERO_POSES.relaxed, hold.pose, both);
+    else this.rightHand.pose(hold.pose);
+    if (u >= 0) this.leftHand.pose(HERO_POSES.pinch, HERO_POSES.open, open);
+    else if (shown === 'shuriken') this.leftHand.pose(HERO_POSES.pinch, HERO_POSES.fist, smooth(clamp01(Math.max(this.empty, this.block))));
+    else if (side < 0) this.leftHand.pose(hold.pose);
+    else if (armed) this.leftHand.pose(HERO_POSES.relaxed, hold.pose, both);
+    else this.leftHand.pose(HERO_POSES.fist, HERO_POSES.open, palms);
     if (shown === 'katana' || pole) {
       this.holdUp(pole ? STAFF_BLOCK : KATANA_BLOCK, this.block * alive, right);
       if (pole) this.levelStaff((1 - both) * alive, right);
@@ -768,6 +770,14 @@ export class HeroView {
       this.nunchaku.step(this.pending, DOWN, (side > 0 ? this.leftArm : this.rightArm).grip, both);
     }
     this.pending = 0;
+  }
+
+  /** Moves the hands on the wrists away from the middle of the handle (`heroHold`). The arms and the weapons stay as they are. */
+  private makeRoom(room: number): void {
+    if (room === this.room) return;
+    for (const { root } of [this.rightHand, this.leftHand]) root.translateY((room - this.room) * root.scale.y);
+    this.room = room;
+    for (const o of [this.katana, this.rightArm.grip, this.leftArm.grip]) o.position.y = KATANA_IN_HAND.position.y - room;
   }
 
   /**

@@ -9,10 +9,28 @@ import type { Triple } from './shapes.ts';
  * Hand with finger bones: one skinned surface (skin, nails, cloth wrap) over a wrist bone, three bones per finger
  * and three for the thumb. Frame of the right hand: wrist at the origin, fingers along -Z, back of the hand +Y,
  * thumb on -X. The left hand is the mirror image. A `HandPose` sets the joint angles; poses blend.
+ * `Hand` works with each `HandModel`: the one made here in code is for the enemies, the hero has `heroHand.ts`.
  */
 
-/** Bend of the three joints of a finger toward the palm (radians, knuckle first) and its turn to the side. */
-export type FingerPose = [number, number, number, number];
+/**
+ * Bend of the three joints of a finger toward the palm (radians, knuckle first) and its turn to the side. The fifth value tilts
+ * the finger about the length of the hand: it brings bent fingers together, where a turn does little.
+ */
+export type FingerPose = [number, number, number, number, number?];
+
+/** The shape of a hand (right or left) and the joints of its fingers. */
+export interface HandModel {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  /** Index, middle, ring and little finger, thumb: first joint, its turn in a pose without angles, length of the first two bones. */
+  chains: { base: THREE.Vector3; turn: THREE.Quaternion; lengths: [number, number] }[];
+  /** Inverse bind matrices: wrist, three for each chain, then the arm. Without them the geometry is in the pose without angles. */
+  inverses?: THREE.Matrix4[];
+  /** Turn of the arm bone at rest, when `inverses` has this bone. */
+  armRest?: THREE.Quaternion;
+  /** Cloth of the forearm, moved by the last bone. `dir` is the way from the wrist to the elbow at rest. */
+  arm?: { geometry: THREE.BufferGeometry; inverses: THREE.Matrix4[]; dir: THREE.Vector3 };
+}
 
 /** Joint angles of a hand. Thumb: per bone [bend to the palm, turn to the side, roll], from the base to the tip. */
 export interface HandPose {
@@ -42,14 +60,12 @@ export const HAND_POSES = {
     fingers: [[0.16, 0.22, 0.16, 0.03], [0.2, 0.28, 0.2, 0], [0.34, 0.44, 0.3, -0.01], [0.46, 0.54, 0.34, -0.03]],
     thumb: [[0.52, -0.1, 0.3], [0.18, 0, 0], [0.22, 0, 0]],
   },
-  /** Loose fist of an empty hand in a guard. */
+  /** Closed fist of an empty hand: the fingertips are in the palm, the thumb lies on the fingers. */
   fist: {
-    fingers: [[1.2, 1.55, 1.05, 0.02], [1.24, 1.58, 1.08, 0], [1.28, 1.6, 1.08, -0.01], [1.32, 1.6, 1.05, -0.03]],
-    thumb: [[0.5, 0.2, 0.55], [0.6, 0, 0], [0.6, 0, 0]],
+    fingers: [[1.38, 1.72, 1.1, 0], [1.42, 1.74, 1.1, 0], [1.44, 1.74, 1.1, 0], [1.46, 1.7, 1.05, 0]],
+    thumb: [[0.72, 0.12, 0.75], [0.5, 0, 0], [0.62, 0, 0]],
   },
 } satisfies Record<string, HandPose>;
-
-export type HandPoseName = keyof typeof HAND_POSES;
 
 const SKIN = 0xb98058;
 const CLOTH = 0x8c1f1a;
@@ -71,7 +87,7 @@ const THUMB = {
 };
 const TAPER = 0.93;
 /** The cloth wrap covers the hand between these two positions along the fingers: from the knuckles over the wrist. */
-const WRAP = { min: -0.081, max: 0.045, thickness: 0.002 };
+const WRAP = { min: -0.081, max: 0.045, thickness: 0.0027 };
 
 interface Chain {
   /** Joint positions in the rest pose and the end of the fingertip. */
@@ -109,7 +125,7 @@ function restChains(): Chain[] {
 }
 
 /**
- * Skin and cloth of the right hand in the rest pose, with bone weights. Built one time for each `HandDetail`.
+ * Skin and cloth of the right hand in the rest pose, with bone weights. Built one time.
  * The surface has small cells of one size; the simplifier then keeps triangles only where the hand has a shape.
  */
 function buildGeometry(chains: Chain[], { cell, triangles, error }: Detail): THREE.BufferGeometry {
@@ -198,7 +214,8 @@ function buildGeometry(chains: Chain[], { cell, triangles, error }: Detail): THR
   return simple;
 }
 
-function mirror(source: THREE.BufferGeometry): THREE.BufferGeometry {
+/** The same surface for the other hand. */
+export function mirror(source: THREE.BufferGeometry): THREE.BufferGeometry {
   const geometry = source.clone();
   for (const name of ['position', 'normal']) {
     const attribute = geometry.getAttribute(name);
@@ -214,32 +231,26 @@ function mirror(source: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 let chainsCache: Chain[] | undefined;
-/** `high` is for the hands of the player, close to the camera. `low` is for other characters: less than the body of its owner has. */
-export type HandDetail = 'high' | 'low';
 interface Detail {
   /** Size of a surface cell before the simplifier (metres), wanted number of triangles and largest error (metres). */
   cell: number;
   triangles: number;
   error: number;
 }
-const DETAILS: Record<HandDetail, Detail> = {
-  high: { cell: 0.0014, triangles: 16000, error: 0.0004 },
-  low: { cell: 0.0025, triangles: 2400, error: 0.0008 },
-};
-const geometryCache = new Map<string, THREE.BufferGeometry>();
+/** The enemies are not near the camera: a hand has less triangles than the body of its owner. */
+const DETAIL: Detail = { cell: 0.0025, triangles: 2400, error: 0.0008 };
+const geometryCache = new Map<1 | -1, THREE.BufferGeometry>();
 
 const clothCache = new Map<string, THREE.BufferGeometry>();
 
 /** Geometry of a hand. `cloth` gives the wrap a different colour; the positions and weights are shared data. */
-function handGeometry(side: 1 | -1, cloth?: number, detail: HandDetail = 'high'): THREE.BufferGeometry {
+function handGeometry(side: 1 | -1, cloth?: number): THREE.BufferGeometry {
   chainsCache ??= restChains();
-  const right = `1:${detail}`;
-  const own = `${side}:${detail}`;
-  if (!geometryCache.has(right)) geometryCache.set(right, buildGeometry(chainsCache, DETAILS[detail]));
-  if (!geometryCache.has(own)) geometryCache.set(own, mirror(geometryCache.get(right)!));
-  const base = geometryCache.get(own)!;
+  if (!geometryCache.has(1)) geometryCache.set(1, buildGeometry(chainsCache, DETAIL));
+  if (!geometryCache.has(side)) geometryCache.set(side, mirror(geometryCache.get(1)!));
+  const base = geometryCache.get(side)!;
   if (cloth === undefined || cloth === CLOTH) return base;
-  const key = `${own}:${cloth}`;
+  const key = `${side}:${cloth}`;
   let geometry = clothCache.get(key);
   if (!geometry) {
     geometry = new THREE.BufferGeometry();
@@ -260,98 +271,118 @@ function handGeometry(side: 1 | -1, cloth?: number, detail: HandDetail = 'high')
   return geometry;
 }
 
+const FORWARD = new THREE.Vector3(0, 0, 1);
+
 let sharedMaterial: THREE.MeshStandardMaterial | undefined;
+
+/** A rotation of the right hand, as the left hand does it. */
+export function mirrorTurn(q: THREE.Quaternion, side: 1 | -1): THREE.Quaternion {
+  return side < 0 ? q.set(q.x, -q.y, -q.z, q.w) : q;
+}
+
+/**
+ * The hand made in code. `tint` multiplies the colour, to match the skin of a character.
+ * `cloth` is the colour of the wrap around the palm (the default is red).
+ */
+export function codeHand(side: 1 | -1, tint?: THREE.Color, cloth?: number): HandModel {
+  const geometry = handGeometry(side, cloth);
+  sharedMaterial ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64 });
+  const material = tint === undefined
+    ? sharedMaterial
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64, color: tint });
+  const chains = chainsCache!.map(({ joints }, i) => ({
+    base: joints[0]!.clone().setX(joints[0]!.x * side),
+    turn: i === 4 ? mirrorTurn(thumbFrame(), side) : new THREE.Quaternion(),
+    lengths: [joints[1]!.distanceTo(joints[0]!), joints[2]!.distanceTo(joints[1]!)] as [number, number],
+  }));
+  return { geometry, material, chains };
+}
+
+/** Bounds for all poses of the fingers and all directions of the forearm. */
+const BOUNDS = new THREE.Sphere(new THREE.Vector3(), 0.3);
 
 export class Hand {
   /** Origin = the wrist. */
   readonly root = new THREE.Group();
   readonly mesh: THREE.SkinnedMesh;
   private readonly side: 1 | -1;
-  private readonly fingerBones: THREE.Bone[][] = [];
-  private readonly thumbBones: THREE.Bone[] = [];
-  /** All bones that `pose` turns, the tip of the index finger is the third one. */
+  private readonly model: HandModel;
+  /** All bones that `pose` turns, three for each chain; the tip of the index finger is the third one. */
   readonly fingers: THREE.Bone[] = [];
-  private readonly thumbRest: THREE.Quaternion;
+  private readonly arm = new THREE.Bone();
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly qa = new THREE.Quaternion();
   private readonly qb = new THREE.Quaternion();
+  private readonly tilt = new THREE.Quaternion();
+  private readonly dir = new THREE.Vector3();
 
-  /**
-   * `side`: 1 = right hand, -1 = left hand. `tint` multiplies the colour, to match the skin of a character.
-   * `cloth` is the colour of the wrap around the palm (the default is red).
-   */
-  constructor(side: 1 | -1, tint?: THREE.Color, cloth?: number, detail: HandDetail = 'high') {
+  /** `side`: 1 = right hand, -1 = left hand; the model must be for the same side. */
+  constructor(side: 1 | -1, model: HandModel) {
     this.side = side;
-    const geometry = handGeometry(side, cloth, detail);
-    const chains = chainsCache!;
-    sharedMaterial ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64 });
-    const material = tint === undefined
-      ? sharedMaterial
-      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64, color: tint });
-    this.mesh = new THREE.SkinnedMesh(geometry, material);
-    // Bounds for all poses of the fingers: a little more than the open hand.
-    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    this.mesh.boundingSphere = geometry.boundingSphere!.clone();
-    this.mesh.boundingSphere.radius *= 1.3;
+    this.model = model;
+    const { geometry, chains, inverses, armRest } = model;
+    this.mesh = new THREE.SkinnedMesh(geometry, model.material);
+    this.mesh.boundingSphere = BOUNDS.clone();
     const wrist = new THREE.Bone();
     const bones = [wrist];
-    this.thumbRest = this.mirrored(thumbFrame());
     chains.forEach((chain, i) => {
-      const list: THREE.Bone[] = [];
       let parent = wrist;
       for (let k = 0; k < 3; k++) {
         const bone = new THREE.Bone();
         bone.name = `${side > 0 ? 'Right' : 'Left'}Finger${i}-${k}`;
-        this.fingers.push(bone);
-        if (k === 0) bone.position.copy(chain.joints[0]!).setX(chain.joints[0]!.x * side);
-        else bone.position.set(0, 0, -chain.joints[k]!.distanceTo(chain.joints[k - 1]!));
+        if (k === 0) bone.position.copy(chain.base);
+        else bone.position.set(0, 0, -chain.lengths[k - 1]!);
+        if (k === 0) bone.quaternion.copy(chain.turn);
         parent.add(bone);
         parent = bone;
-        list.push(bone);
+        this.fingers.push(bone);
         bones.push(bone);
       }
-      if (i === 4) {
-        list[0]!.quaternion.copy(this.thumbRest);
-        this.thumbBones.push(...list);
-      } else {
-        this.fingerBones.push(list);
-      }
     });
+    if (armRest) {
+      // The skin of the wrist has weight on this bone too, also when the forearm is not shown.
+      this.arm.quaternion.copy(armRest);
+      wrist.add(this.arm);
+      bones.push(this.arm);
+    }
     this.mesh.add(wrist);
     this.root.add(this.mesh);
     this.root.updateMatrixWorld(true);
-    this.mesh.bind(new THREE.Skeleton(bones));
-    this.pose(HAND_POSES.relaxed);
+    this.mesh.bind(new THREE.Skeleton(bones, inverses), this.mesh.matrixWorld);
+    if (model.arm) {
+      const wrap = new THREE.SkinnedMesh(model.arm.geometry, model.material);
+      wrap.boundingSphere = BOUNDS.clone();
+      wrap.bind(new THREE.Skeleton(bones, model.arm.inverses), this.mesh.matrixWorld);
+      this.root.add(wrap);
+    }
+  }
+
+  /** Turns the cloth of the forearm to the elbow. `elbow` is a direction in the frame of the hand. */
+  aimArm(elbow: THREE.Vector3): void {
+    const { arm, armRest } = this.model;
+    if (arm && armRest) this.arm.quaternion.setFromUnitVectors(arm.dir, this.dir.copy(elbow).normalize()).multiply(armRest);
   }
 
   /** Sets the joint angles: pose `a`, or the blend from `a` to `b` by `k` (0..1). */
   pose(a: HandPose, b: HandPose = a, k = 0): void {
-    for (let i = 0; i < 4; i++) {
-      const fa = a.fingers[i]!;
-      const fb = b.fingers[i]!;
-      const bones = this.fingerBones[i]!;
+    this.model.chains.forEach((chain, i) => {
       for (let j = 0; j < 3; j++) {
-        this.joint(this.qa, fa[j]!, j === 0 ? fa[3] : 0, 0);
-        if (k > 0) this.qa.slerp(this.joint(this.qb, fb[j]!, j === 0 ? fb[3] : 0, 0), k);
-        bones[j]!.quaternion.copy(this.qa);
+        this.joint(this.qa, a, i, j);
+        if (k > 0) this.qa.slerp(this.joint(this.qb, b, i, j), k);
+        const bone = this.fingers[i * 3 + j]!;
+        if (j === 0) bone.quaternion.copy(chain.turn).multiply(this.qa);
+        else bone.quaternion.copy(this.qa);
       }
-    }
-    for (let j = 0; j < 3; j++) {
-      this.joint(this.qa, ...a.thumb[j]!);
-      if (k > 0) this.qa.slerp(this.joint(this.qb, ...b.thumb[j]!), k);
-      if (j === 0) this.thumbBones[0]!.quaternion.copy(this.thumbRest).multiply(this.qa);
-      else this.thumbBones[j]!.quaternion.copy(this.qa);
-    }
+    });
   }
 
-  private joint(out: THREE.Quaternion, bend: number, turn: number, roll: number): THREE.Quaternion {
-    return this.mirrored(out.setFromEuler(this.euler.set(-bend, turn, roll)));
-  }
-
-  /** A rotation of the right hand, as the left hand does it. */
-  private mirrored(q: THREE.Quaternion): THREE.Quaternion {
-    if (this.side < 0) q.set(q.x, -q.y, -q.z, q.w);
-    return q;
+  private joint(out: THREE.Quaternion, { fingers, thumb }: HandPose, chain: number, j: number): THREE.Quaternion {
+    const finger = fingers[chain];
+    if (finger) this.euler.set(-finger[j]!, j === 0 ? finger[3] : 0, 0);
+    else this.euler.set(-thumb[j]![0], thumb[j]![1], thumb[j]![2]);
+    out.setFromEuler(this.euler);
+    if (j === 0 && finger?.[4]) out.premultiply(this.tilt.setFromAxisAngle(FORWARD, finger[4]));
+    return mirrorTurn(out, this.side);
   }
 }
 

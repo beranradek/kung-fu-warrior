@@ -737,6 +737,11 @@
    "sha256": "fb0b6e46011edf5e28bc7e875df7e38eef383ee71974a3965ccfd14664b54b0f"
   },
   {
+   "path": "mpfb/hero-hand.glb",
+   "bytes": 2432908,
+   "sha256": "4e9dca08663a3ba8f18279288fb95d75cd268b54c85ff8361792b9474c9a5fcc"
+  },
+  {
    "path": "mpfb/makehuman_system_assets_cc0.zip",
    "bytes": 280737770,
    "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107"

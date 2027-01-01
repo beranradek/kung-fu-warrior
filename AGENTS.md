@@ -64,6 +64,7 @@ These documents serve as a living up-to-date implementation log for the project.
 | `tools/mocap.ts` | Motion capture (BVH) -> clips for the rigs of the game |
 | `tools/mpfb/villager.py` | Trial: villager from the MPFB2 base mesh (Blender without a window) with our bones; not in the game |
 | `tools/mpfb/hands.py` | Puts the hands of MPFB2 on a Meshy person, seam inside the sleeve (the three villagers) |
+| `tools/mpfb/hero_hand.py` | Makes the hand of the hero (MPFB2 skin, red wrap, finger bones) -> `assets-raw/mpfb/hero-hand.glb` |
 | `tools/backup.ts` | Backup of raw assets: manifest with checksums, push, verify, pull |
 | `public/` | Runtime assets served as they are (`/characters/<name>.glb`) |
 | `docs/research` | Research reports that the architecture is based on |
@@ -173,7 +174,8 @@ flowchart LR
 - Enemy kinds: numbers in `EnemyKinds` (`src/game/sim/tuning.ts`), model and clips in `characters.ts`, weapon and hands in
   `enemyGear` (same file). Strikes of the player: `StrikeKind` (sim), `STRIKES` in `heroView.ts`, poses in `viewModel.ts`.
 - The player model is the character `hero`. `HeroView` shows it for the camera behind the player; first person uses `ViewModel`
-  (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` (finger bones, poses in `HAND_POSES`) and
+  (hands) and `PlayerBody` (belly, legs, shadow). The two views use the same `Hand` with the model `heroHand` (`heroHand.ts`:
+  finger poses `HERO_POSES`, distance of the palm from a handle `heroHold`; enemies: `codeHand` and `HAND_POSES` in `hand.ts`) and
   the same order of katana cuts (`CUTS` in `viewModel.ts` and in `heroView.ts`).
 - Each change of a pose goes through `PoseBlend` (`src/engine/view/poseBlend.ts`): `restore`, write the pose, `apply(dt)`; `start(seconds)`
   at a change. Never set a new clip or pose without it. After a new move run `npm run game -- smooth`.
@@ -198,7 +200,7 @@ Each command prints one JSON object and writes PNG files to `.agent/`.
 | `state` | Game state JSON with state hash, no image |
 | `perf` | Simulation and render time per frame, draw calls, triangles |
 | `asset` | Character viewer: `--sheet 6` = contact sheet (`--clip a,b --range 0.5,1.2` = a part); `--skeleton`. JSON: `groundSpeed`, `reach` |
-| `hands` | One hand from six sides: `--pose grip\|pinch\|fist\|open\|relaxed`, `--left`, `--prop` (katana or star) |
+| `hands` | Hand of the hero from six sides: `--pose katana\|nunchaku\|staff\|pinch\|fist\|open\|relaxed`, `--left`, `--prop`; `--plain` = enemy hand |
 | `smoke` | Real-time loop + real keyboard input: movement keys, stealth, score, help panel, change of a key (end-to-end check) |
 | `smooth` | Plays all moves of each weapon (both views) and the enemies at 240 pictures/s; fails when a bone jumps. `--weapon katana,guard` = a part |
 | `travel` | Real-time build: the bot clears the level and goes through the exit; the next level must load |

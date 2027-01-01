@@ -809,7 +809,7 @@ export class SceneView {
       const gear = enemyGear[renderable.character];
       if (gear) {
         const tint = new THREE.Color().setRGB(...gear.tint, THREE.LinearSRGBColorSpace);
-        const hands = fitHands(object, { tint, cloth: gear.cloth, size: gear.size, detail: 'low' });
+        const hands = fitHands(object, { tint, cloth: gear.cloth, size: gear.size });
         const armed = gear.weaponHand > 0 ? hands.right : hands.left;
         const other = gear.weaponHand > 0 ? hands.left : hands.right;
         letGo = () => armed.pose(HAND_POSES.relaxed);
