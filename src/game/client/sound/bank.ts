@@ -158,7 +158,6 @@ export const SOUNDS = {
   'level-start': signal(-19, [clip('gong')]),
   'level-clear': signal(-18, [clip('bell'), made('notes-ready', -4, 0.5)]),
   victory: signal(-14, [made('notes-victory'), clip('gong', -4), clip('bell', -5, 1, 1.35)], { priority: 9 }),
-  death: signal(-15, [made('notes-death'), clip('gong', -2, 0.55)], { priority: 9 }),
 } satisfies Record<string, SoundDef>;
 
 export type SoundId = keyof typeof SOUNDS;

@@ -257,10 +257,8 @@ export class SoundDirector {
         cue({ sound: 'door-open', at: event.centre });
         break;
       case 'game-over':
-        if (event.result === 'dead') {
-          cue({ sound: 'death', delay: 0.25 });
-          cue({ sound: 'body-fall', delay: PLAYER_FALLS });
-        } else cue({ sound: game.level.exit?.next === undefined ? 'victory' : 'level-clear' });
+        if (event.result === 'dead') cue({ sound: 'body-fall', delay: PLAYER_FALLS });
+        else cue({ sound: game.level.exit?.next === undefined ? 'victory' : 'level-clear' });
         break;
       // The view shows nothing for these, or another event has the sound.
       case 'villager-state':
