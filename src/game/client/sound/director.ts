@@ -232,8 +232,8 @@ export class SoundDirector {
         this.take(event.kind, player.weapons);
         break;
       case 'score':
-        if (event.reason === 'kill') cue({ sound: 'points-won', delay: 0.2 });
-        else cue({ sound: 'points-lost' });
+        // Points for a kill are silent on purpose.
+        if (event.reason !== 'kill') cue({ sound: 'points-lost' });
         break;
       case 'stealth':
         cue({ sound: event.state === 'on' ? 'stealth-on' : event.state === 'off' ? 'stealth-off' : 'stealth-ready' });

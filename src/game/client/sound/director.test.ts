@@ -164,14 +164,14 @@ describe('Other sounds', () => {
     expect(list.indexOf('wood-break')).toBeGreaterThan(list.indexOf('wood-hit'));
   });
 
-  it('come from each event of the game; only two events have none', async () => {
+  it('come from each event of the game; only a few have none', async () => {
     const { game, heard, director } = await play();
     const enemy = game.spawnEnemy('shogun', 0, 0, 0, 0);
     const point = { x: 0, y: 1, z: 0 };
     const entity = enemy;
     const events = [
       { type: 'rage', entity }, { type: 'stealth', state: 'on' }, { type: 'stealth', state: 'off' }, { type: 'exit-open', centre: point },
-      { type: 'score', reason: 'kill', points: 5 }, { type: 'score', reason: 'villager-hurt', points: -5 },
+      { type: 'score', reason: 'villager-hurt', points: -5 },
       { type: 'pickup-taken', kind: 'potion', entity }, { type: 'pickup-taken', kind: 'shurikens', entity },
       { type: 'pickup-dropped', kind: 'katana', entity }, { type: 'died', entity }, { type: 'game-over', result: 'dead' },
       { type: 'game-over', result: 'won' }, { type: 'arrow-shot', entity, projectile: entity },
@@ -182,6 +182,13 @@ describe('Other sounds', () => {
       director.event(event);
       expect(heard.length, JSON.stringify(event)).toBeGreaterThan(0);
     }
+  });
+
+  it('are silent for the points of a kill', async () => {
+    const { heard, director } = await play();
+    heard.length = 0;
+    director.event({ type: 'score', reason: 'kill', points: 5 } as unknown as GameEvent);
+    expect(heard).toEqual([]);
   });
 
   it('do not change the game', async () => {

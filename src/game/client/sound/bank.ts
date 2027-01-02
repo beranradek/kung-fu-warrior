@@ -146,7 +146,6 @@ export const SOUNDS = {
 
   'new-weapon': signal(-18, [made('notes-weapon')]),
   heal: signal(-23, [made('notes-heal')]),
-  'points-won': signal(-25, [made('notes-won')], { priority: 5, max: 2 }),
   'points-lost': signal(-18, [made('notes-lost')]),
   'stealth-on': signal(-19, [made('veil-on')]),
   'stealth-off': signal(-20, [made('veil-off')]),
